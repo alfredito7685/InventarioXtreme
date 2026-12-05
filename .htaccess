@@ -1,0 +1,25 @@
+# Inventario Xtremechiwas · reglas para Hostinger (LiteSpeed/Apache)
+
+Options -Indexes
+DirectoryIndex index.php
+
+<IfModule mod_rewrite.c>
+  RewriteEngine On
+  # Siempre por https (necesario para la cámara y para proteger contraseñas)
+  RewriteCond %{HTTPS} !=on
+  RewriteCond %{HTTP:X-Forwarded-Proto} !=https
+  RewriteRule ^ https://%{HTTP_HOST}%{REQUEST_URI} [L,R=301]
+
+  # Nada de app/, sql/, herramientas/ ni archivos sueltos de configuración se sirve al público
+  RewriteRule ^(app|sql|herramientas)(/|$) - [F,L]
+  RewriteRule ^(config\.php|config\.example\.php|README\.md|LEEME\.md)$ - [F,L]
+  RewriteRule (^|/)\. - [F,L]
+</IfModule>
+
+<IfModule mod_headers.c>
+  Header always set Strict-Transport-Security "max-age=31536000"
+</IfModule>
+
+<FilesMatch "\.(sql|md|log|bak|gs)$">
+  Require all denied
+</FilesMatch>

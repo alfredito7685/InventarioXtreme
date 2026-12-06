@@ -9,9 +9,12 @@ header('X-Content-Type-Options: nosniff');
 header('Referrer-Policy: same-origin');
 header("Permissions-Policy: camera=(self)");
 
-iniciar_sesion();
-
 $p = preg_replace('/[^a-z_]/', '', (string)($_GET['p'] ?? 'inicio'));
+$es_api = str_starts_with($p, 'api_');
+
+// El fetch periódico de contadores no cuenta como uso de la pantalla (si no, nunca se cerraría por inactividad).
+iniciar_sesion($p !== 'api_contadores');
+
 $metodo = $_SERVER['REQUEST_METHOD'];
 if ($metodo === 'POST') validar_csrf();
 
@@ -19,7 +22,11 @@ if ($metodo === 'POST') validar_csrf();
 if ((int)valor('SELECT COUNT(*) FROM usuarios') === 0 && $p !== 'primer_admin') redirigir('?p=primer_admin');
 
 $publicas = ['login', 'primer_admin'];
-if (!in_array($p, $publicas, true) && !usuario()) redirigir('?p=login');
+if (!in_array($p, $publicas, true) && !usuario()) {
+    // Las pantallas que llaman por fetch reciben JSON y mandan a la entrada (app.js).
+    if ($es_api) json_respuesta(['sesion' => 'cerrada', 'error' => 'Tu sesión se cerró. Vuelve a entrar.'], 401);
+    redirigir('?p=login');
+}
 
 require APP_DIR . '/controladores.php';
 

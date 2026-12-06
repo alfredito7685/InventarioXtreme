@@ -1,6 +1,18 @@
 <?php
 declare(strict_types=1);
 
+// Controladores por área (sección 6): este archivo carga los demás.
+require __DIR__ . '/controladores/productos.php';
+require __DIR__ . '/controladores/listas.php';
+require __DIR__ . '/controladores/movimientos.php';
+require __DIR__ . '/controladores/ventas.php';
+require __DIR__ . '/controladores/resurtir.php';
+require __DIR__ . '/controladores/cuentas.php';
+require __DIR__ . '/controladores/compras.php';
+require __DIR__ . '/controladores/conteo.php';
+require __DIR__ . '/controladores/integraciones.php';
+require __DIR__ . '/controladores/full.php';
+
 /* ---------- Acceso ---------- */
 
 function pagina_primer_admin(string $metodo): void
@@ -16,6 +28,8 @@ function pagina_primer_admin(string $metodo): void
         else {
             q('INSERT INTO usuarios (nombre, usuario, email, pass_hash, rol) VALUES (?,?,?,?,?)',
                 [$nombre, $usuario, trim($_POST['email'] ?? '') ?: null, password_hash($pass, PASSWORD_DEFAULT), 'admin']);
+            $nuevo = (int)db()->lastInsertId();
+            bitacora('usuario_alta', "Se creó el primer administrador: $nombre", 'usuario', $nuevo, $nuevo);
             flash('Administrador creado. Ya puedes entrar.');
             redirigir('?p=login');
         }
@@ -28,31 +42,41 @@ function pagina_login(string $metodo): void
     if (usuario()) redirigir('?p=inicio');
     $error = null;
     if ($metodo === 'POST') {
-        $usuario = mb_strtolower(trim((string)($_POST['usuario'] ?? '')));
+        $usuario = mb_strtolower(mb_substr(trim((string)($_POST['usuario'] ?? '')), 0, 50));
         $ip = ip_cliente();
         $fallos = (int)valor('SELECT COUNT(*) FROM intentos_login WHERE (ip = ? OR usuario = ?) AND creado > NOW() - INTERVAL 15 MINUTE', [$ip, $usuario]);
         if ($fallos >= 8) {
             $error = 'Demasiados intentos. Espera 15 minutos.';
+            bitacora('acceso_fallido', "Entrada bloqueada por demasiados intentos con el usuario \"$usuario\"", 'usuario', null, null);
         } else {
-            $u = fila('SELECT id, pass_hash FROM usuarios WHERE usuario = ? AND activo = 1', [$usuario]);
+            $u = fila('SELECT id, nombre, pass_hash FROM usuarios WHERE usuario = ? AND activo = 1', [$usuario]);
             if ($u && password_verify((string)($_POST['pass'] ?? ''), $u['pass_hash'])) {
-                session_regenerate_id(true);
-                $_SESSION['uid'] = (int)$u['id'];
+                $uid = (int)$u['id'];
+                abrir_sesion_registrada($uid);
                 q('DELETE FROM intentos_login WHERE usuario = ?', [$usuario]);
                 if (password_needs_rehash($u['pass_hash'], PASSWORD_DEFAULT)) {
-                    q('UPDATE usuarios SET pass_hash = ? WHERE id = ?', [password_hash((string)$_POST['pass'], PASSWORD_DEFAULT), $u['id']]);
+                    q('UPDATE usuarios SET pass_hash = ? WHERE id = ?', [password_hash((string)$_POST['pass'], PASSWORD_DEFAULT), $uid]);
                 }
+                bitacora('acceso', $u['nombre'] . ' entró desde ' . describir_agente((string)($_SERVER['HTTP_USER_AGENT'] ?? '')), 'usuario', $uid, $uid);
                 redirigir('?p=inicio');
             }
             q('INSERT INTO intentos_login (ip, usuario) VALUES (?,?)', [$ip, $usuario]);
+            // Se registra el usuario intentado y la IP; nunca la contraseña.
+            $existe = valor('SELECT id FROM usuarios WHERE usuario = ?', [$usuario]);
+            bitacora('acceso_fallido', "Contraseña o usuario incorrectos con el usuario \"$usuario\"", 'usuario', $existe ? (int)$existe : null, null);
             $error = 'Usuario o contraseña incorrectos.';
         }
     }
     vista('login', ['error' => $error, 'titulo' => 'Entrar', 'sin_menu' => true]);
 }
 
+/** Salir: cierra la sesión registrada y la de PHP. */
 function pagina_salir(string $metodo): void
 {
+    $u = usuario();
+    $id = sesion_actual_id();
+    if ($id) cerrar_sesion_registrada($id);
+    if ($u) bitacora('salida', $u['nombre'] . ' salió del sistema', 'usuario', (int)$u['id'], (int)$u['id']);
     $_SESSION = [];
     session_destroy();
     redirigir('?p=login');
@@ -63,184 +87,88 @@ function pagina_salir(string $metodo): void
 function pagina_inicio(string $metodo): void
 {
     $u = usuario();
-    if (in_array($u['rol'], ['paqueteria'], true)) redirigir('?p=escanear');
+    // Paquetería no tiene panel: entra directo a lo suyo.
+    if (!puede('dashboard')) redirigir(puede('ventas_validar') ? '?p=salidas' : '?p=escanear');
+    // Admin y compras ven el panel completo; bodega solo el estado y sus propios números.
+    $completo = in_array($u['rol'], ['admin', 'compras'], true);
+    $r = rango_periodo(is_string($_GET['periodo'] ?? null) ? $_GET['periodo'] : 'mes', fecha_get('ref', date('Y-m-d')));
+    $mi_trabajador = trabajador_de_usuario((int)$u['id']);
+
+    if ($completo && ($_GET['csv'] ?? '') === '1') exportar_panel($r);
+
     $datos = [
-        'titulo' => 'Inicio',
-        'total' => (int)valor('SELECT COUNT(*) FROM productos WHERE activo = 1 AND es_kit = 0'),
-        'piezas' => (int)valor('SELECT COALESCE(SUM(stock),0) FROM productos WHERE activo = 1 AND es_kit = 0 AND stock > 0'),
-        'bajo_min' => (int)valor('SELECT COUNT(*) FROM productos WHERE activo = 1 AND es_kit = 0 AND stock_min > 0 AND stock > 0 AND stock <= stock_min'),
-        'agotados' => (int)valor('SELECT COUNT(*) FROM productos WHERE activo = 1 AND es_kit = 0 AND stock <= 0'),
-        'hoy' => filas("SELECT tipo, COUNT(*) n, SUM(ABS(cantidad)) piezas FROM movimientos WHERE creado >= CURDATE() GROUP BY tipo"),
-        'alertas' => puede('alertas') ? filas(
-            "SELECT a.id, a.mensaje, a.creada, r.nombre regla, p.id pid, p.sku, p.marca, p.modelo
-               FROM alertas a JOIN reglas_alerta r ON r.id = a.regla_id JOIN productos p ON p.id = a.producto_id
-              WHERE a.estado = 'abierta' ORDER BY a.creada DESC LIMIT 8") : [],
+        'titulo' => 'Panel de la bodega',
+        'saludo' => saludo() . ', ' . explode(' ', trim($u['nombre']))[0],
+        'r' => $r,
+        'completo' => $completo,
+        'productos' => (int)valor('SELECT COUNT(*) FROM productos WHERE activo = 1'),
+        'piezas' => (int)valor('SELECT COALESCE(SUM(stock), 0) FROM productos WHERE activo = 1 AND es_kit = 0'),
+        'resurtir' => contar_resurtir(),
+        'etapas' => pedidos_por_etapa($r['inicio'], $r['fin']),
+        'por_vencer' => ventas_por_vencer(),
+        'full' => puede_alguno('full_planear', 'full_preparar') ? resumen_full() : null,
     ];
+    if ($completo) {
+        $act = metricas_periodo($r['inicio'], $r['fin']);
+        $ant = metricas_periodo($r['ant_inicio'], $r['ant_fin']);
+        $datos += [
+            'act' => $act,
+            'comp' => array_map(fn($k) => comparacion_periodo($act[$k], $ant[$k], $r['nombre_anterior']),
+                array_combine(array_keys($act), array_keys($act))),
+            'serie' => serie_periodo($r),
+            'productividad' => productividad_periodo($r['inicio'], $r['fin']),
+            'canales' => ventas_por_canal($r['inicio'], $r['fin']),
+            'por_cuenta_ml' => ventas_por_cuenta_ml($r['inicio'], $r['fin']),
+            'min_surtido' => minutos_promedio_surtido($r['inicio'], $r['fin']),
+            'vendedores' => vendedores_periodo($r['inicio'], $r['fin']),
+            'top' => top_productos_periodo($r['inicio'], $r['fin']),
+        ];
+        // Ventas en dinero y utilidad: solo admin y compras (permiso costos).
+        if (puede('costos')) {
+            $din = dinero_periodo($r['inicio'], $r['fin']);
+            $din_ant = dinero_periodo($r['ant_inicio'], $r['ant_fin']);
+            $datos['dinero'] = $din + [
+                'comp_ventas' => comparacion_dinero($din['ventas'], $din_ant['ventas'], $r['nombre_anterior']),
+                'comp_utilidad' => comparacion_dinero($din['utilidad'], $din_ant['utilidad'], $r['nombre_anterior']),
+            ];
+        }
+    } else {
+        $datos['propios'] = $mi_trabajador ? (productividad_periodo($r['inicio'], $r['fin'], $mi_trabajador)[0] ?? null) : null;
+    }
     vista('inicio', $datos);
 }
 
-/* ---------- Inventario ---------- */
-
-function filtros_inventario(): array
+/** CSV del panel: las tablas del periodo en un solo archivo, por secciones. */
+function exportar_panel(array $r): void
 {
-    $where = ['p.activo = 1'];
-    $par = [];
-    $buscar = trim((string)($_GET['q'] ?? ''));
-    if ($buscar !== '') {
-        $like = '%' . str_replace(['%', '_'], ['\%', '\_'], $buscar) . '%';
-        $where[] = '(p.sku LIKE ? OR p.modelo LIKE ? OR p.marca LIKE ? OR EXISTS (SELECT 1 FROM codigos c WHERE c.producto_id = p.id AND c.codigo LIKE ?))';
-        array_push($par, $like, $like, $like, $like);
+    $out = csv_descarga('panel-' . $r['periodo'] . '-' . $r['inicio'] . '.csv', ['Panel de la bodega', $r['etiqueta']]);
+    $act = metricas_periodo($r['inicio'], $r['fin']);
+    fputcsv($out, []);
+    fputcsv($out, ['Resumen', 'Valor']);
+    foreach (['ventas' => 'Ventas', 'vendidas' => 'Piezas vendidas', 'salieron' => 'Piezas que salieron de bodega',
+              'entraron' => 'Piezas que entraron', 'devoluciones' => 'Devoluciones', 'danados' => 'Piezas dañadas'] as $k => $t) {
+        fputcsv($out, [$t, $act[$k]]);
     }
-    $marca = trim((string)($_GET['marca'] ?? ''));
-    if ($marca !== '') { $where[] = 'p.marca = ?'; $par[] = $marca; }
-    switch ($_GET['f'] ?? '') {
-        case 'minimo': $where[] = 'p.es_kit = 0 AND p.stock_min > 0 AND p.stock > 0 AND p.stock <= p.stock_min'; break;
-        case 'agotado': $where[] = 'p.es_kit = 0 AND p.stock <= 0'; break;
-        case 'sin_upc': $where[] = "NOT EXISTS (SELECT 1 FROM codigos c WHERE c.producto_id = p.id)"; break;
-        case 'kits': $where[] = 'p.es_kit = 1'; break;
+    if (puede('costos')) {
+        $din = dinero_periodo($r['inicio'], $r['fin']);
+        fputcsv($out, ['Ventas en dinero', number_format($din['ventas'], 2, '.', '')]);
+        fputcsv($out, ['Utilidad', number_format($din['utilidad'], 2, '.', '')]);
+        if ($din['sin_precio']) fputcsv($out, ['Piezas vendidas sin precio', $din['sin_precio']]);
+        if ($din['sin_costo']) fputcsv($out, ['Piezas vendidas sin costo', $din['sin_costo']]);
     }
-    return [implode(' AND ', $where), $par];
-}
-
-function orden_inventario(): string
-{
-    $cols = ['marca' => 'p.marca', 'modelo' => 'p.modelo', 'sku' => 'p.sku', 'stock' => 'p.stock', 'min' => 'p.stock_min'];
-    $o = $_GET['o'] ?? 'marca';
-    $col = $cols[$o] ?? 'p.marca';
-    $dir = ($_GET['d'] ?? 'a') === 'd' ? 'DESC' : 'ASC';
-    return "$col $dir, p.modelo ASC";
-}
-
-function pagina_inventario(string $metodo): void
-{
-    exigir('ver');
-    [$where, $par] = filtros_inventario();
-    $por_pagina = 50;
-    $pag = max(1, entero($_GET['pag'] ?? 1, 1));
-    $total = (int)valor("SELECT COUNT(*) FROM productos p WHERE $where", $par);
-    $offset = ($pag - 1) * $por_pagina;
-    $rows = filas(
-        "SELECT p.id, p.marca, p.modelo, p.sku, p.stock, p.stock_min, p.es_kit,
-                (SELECT GROUP_CONCAT(c.codigo ORDER BY c.tipo SEPARATOR ', ') FROM codigos c WHERE c.producto_id = p.id) upc
-           FROM productos p WHERE $where ORDER BY " . orden_inventario() . " LIMIT $por_pagina OFFSET $offset",
-        $par
-    );
-    $marcas = filas('SELECT marca, COUNT(*) n FROM productos WHERE activo = 1 AND marca <> "" GROUP BY marca ORDER BY marca');
-    vista('inventario', compact('rows', 'total', 'pag', 'por_pagina', 'marcas') + ['titulo' => 'Inventario']);
-}
-
-function pagina_exportar(string $metodo): void
-{
-    exigir('ver');
-    [$where, $par] = filtros_inventario();
-    header('Content-Type: text/csv; charset=utf-8');
-    header('Content-Disposition: attachment; filename="inventario-' . date('Y-m-d-Hi') . '.csv"');
-    $out = fopen('php://output', 'w');
-    fwrite($out, "\xEF\xBB\xBF");
-    fputcsv($out, ['Marca', 'Modelo', 'SKU', 'UPC', 'Stock', 'Stock minimo']);
-    $st = q("SELECT p.marca, p.modelo, p.sku,
-                (SELECT GROUP_CONCAT(c.codigo SEPARATOR ' ') FROM codigos c WHERE c.producto_id = p.id) upc,
-                p.stock, p.stock_min
-           FROM productos p WHERE $where ORDER BY " . orden_inventario(), $par);
-    while ($r = $st->fetch()) fputcsv($out, array_values($r));
+    fputcsv($out, []);
+    fputcsv($out, ['Vendedores', 'Ventas', 'Piezas']);
+    foreach (vendedores_periodo($r['inicio'], $r['fin']) as $x) fputcsv($out, array_map('celda_csv', [$x['nombre'], $x['ventas'], $x['piezas']]));
+    fputcsv($out, []);
+    fputcsv($out, ['Canal', 'Ventas', 'Piezas']);
+    foreach (ventas_por_canal($r['inicio'], $r['fin']) as $x) fputcsv($out, array_map('celda_csv', [$x['nombre'], $x['ventas'], $x['piezas']]));
+    fputcsv($out, []);
+    fputcsv($out, ['Productos más vendidos', 'Piezas']);
+    foreach (top_productos_periodo($r['inicio'], $r['fin'], 50) as $x) fputcsv($out, array_map('celda_csv', [$x['nombre'], $x['piezas']]));
+    fputcsv($out, []);
+    fputcsv($out, ['Trabajador', 'Vendió', 'Surtió']);
+    foreach (productividad_periodo($r['inicio'], $r['fin']) as $x) fputcsv($out, array_map('celda_csv', [$x['nombre'], $x['vendio'], $x['surtio']]));
     exit;
-}
-
-/* ---------- Producto ---------- */
-
-function pagina_producto(string $metodo): void
-{
-    exigir('ver');
-    $id = entero($_GET['id'] ?? 0);
-    $p = $id ? producto($id) : null;
-    if ($id && !$p) { vista('error', ['titulo' => 'No encontrado', 'mensaje' => 'Ese producto no existe.']); return; }
-
-    if ($metodo === 'POST') {
-        exigir('editar_producto');
-        $accion = $_POST['accion'] ?? 'guardar';
-        try {
-            switch ($accion) {
-                case 'guardar':
-                    $sku = limpiar_codigo($_POST['sku'] ?? '');
-                    if ($sku === '') throw new RuntimeException('El SKU es obligatorio.');
-                    $dup = valor('SELECT id FROM productos WHERE sku = ? AND id <> ?', [$sku, $id]);
-                    if ($dup) throw new RuntimeException('Ya existe otro producto con ese SKU.');
-                    $datos = [$sku, trim($_POST['marca'] ?? ''), trim($_POST['modelo'] ?? ''), max(0, entero($_POST['stock_min'] ?? 0)),
-                              isset($_POST['es_kit']) ? 1 : 0, isset($_POST['activo']) || !$id ? 1 : 0];
-                    if ($id) {
-                        q('UPDATE productos SET sku=?, marca=?, modelo=?, stock_min=?, es_kit=?, activo=? WHERE id=?', array_merge($datos, [$id]));
-                        flash('Producto guardado.');
-                    } else {
-                        q('INSERT INTO productos (sku, marca, modelo, stock_min, es_kit, activo) VALUES (?,?,?,?,?,?)', $datos);
-                        $id = (int)db()->lastInsertId();
-                        $upc = normalizar_upc($_POST['upc'] ?? '');
-                        if ($upc !== '') q("INSERT IGNORE INTO codigos (producto_id, codigo, tipo) VALUES (?,?,'upc')", [$id, $upc]);
-                        $ini = entero($_POST['stock_inicial'] ?? 0);
-                        if ($ini > 0 && !isset($_POST['es_kit'])) registrar_movimiento($id, 'entrada', $ini, null, 'Stock inicial al crear el producto', usuario()['id']);
-                        flash('Producto creado.');
-                    }
-                    break;
-                case 'agregar_codigo':
-                    $c = normalizar_upc($_POST['codigo'] ?? '');
-                    if ($c === '') throw new RuntimeException('Escribe o escanea el código.');
-                    $otros = filas('SELECT p.sku FROM codigos c JOIN productos p ON p.id = c.producto_id WHERE c.codigo = ? AND c.producto_id <> ?', [$c, $id]);
-                    q('INSERT IGNORE INTO codigos (producto_id, codigo, tipo) VALUES (?,?,?)', [$id, $c, in_array($_POST['tipo'] ?? '', ['upc', 'otro'], true) ? $_POST['tipo'] : 'upc']);
-                    flash($otros ? 'Código agregado. Ojo: también lo tiene ' . implode(', ', array_column($otros, 'sku')) . '; al escanearlo la app preguntará cuál es.' : 'Código agregado.', $otros ? 'aviso' : 'ok');
-                    break;
-                case 'quitar_codigo':
-                    q('DELETE FROM codigos WHERE id = ? AND producto_id = ?', [entero($_POST['codigo_id'] ?? 0), $id]);
-                    flash('Código quitado.');
-                    break;
-                case 'codigo_interno':
-                    $c = asignar_codigo_interno($id);
-                    flash("Código interno $c asignado. Imprime la etiqueta y pégala al producto.");
-                    break;
-                case 'agregar_pieza':
-                    $encontrados = buscar_por_codigo($_POST['pieza'] ?? '');
-                    if (count($encontrados) !== 1) throw new RuntimeException(count($encontrados) ? 'Ese código es de varios productos; usa el SKU exacto.' : 'No encontré esa pieza.');
-                    $pz = $encontrados[0];
-                    if ((int)$pz['id'] === $id || $pz['es_kit']) throw new RuntimeException('Una pieza no puede ser el mismo kit ni otro kit.');
-                    q('INSERT INTO kit_piezas (kit_id, pieza_id, cantidad) VALUES (?,?,?) ON DUPLICATE KEY UPDATE cantidad = VALUES(cantidad)',
-                        [$id, $pz['id'], max(1, entero($_POST['cantidad'] ?? 1, 1))]);
-                    flash('Pieza agregada al kit.');
-                    break;
-                case 'quitar_pieza':
-                    q('DELETE FROM kit_piezas WHERE kit_id = ? AND pieza_id = ?', [$id, entero($_POST['pieza_id'] ?? 0)]);
-                    flash('Pieza quitada.');
-                    break;
-            }
-        } catch (Throwable $ex) {
-            flash($ex->getMessage(), 'error');
-        }
-        redirigir('?p=producto&id=' . $id . ($id ? '' : '&nuevo=1'));
-    }
-
-    $datos = ['titulo' => $p ? ($p['marca'] . ' ' . $p['modelo']) : 'Nuevo producto', 'p' => $p];
-    if ($p) {
-        $datos['codigos'] = codigos_de($id);
-        $datos['piezas'] = $p['es_kit'] ? piezas_kit($id) : [];
-        $datos['en_kits'] = filas('SELECT k.kit_id, p.sku, p.modelo FROM kit_piezas k JOIN productos p ON p.id = k.kit_id WHERE k.pieza_id = ?', [$id]);
-        $datos['ritmo'] = $p['es_kit'] ? null : ritmo_venta($id, (int)$p['stock']);
-        $datos['movs'] = filas(
-            'SELECT m.*, u.nombre usuario FROM movimientos m LEFT JOIN usuarios u ON u.id = m.usuario_id
-              WHERE m.producto_id = ? ORDER BY m.id DESC LIMIT 30', [$id]);
-        $datos['alertas'] = filas("SELECT a.mensaje, a.creada, r.nombre regla FROM alertas a JOIN reglas_alerta r ON r.id = a.regla_id WHERE a.producto_id = ? AND a.estado = 'abierta'", [$id]);
-    } else {
-        $datos['nuevo_codigo'] = normalizar_upc($_GET['codigo'] ?? '');
-    }
-    vista('producto', $datos);
-}
-
-function pagina_etiquetas(string $metodo): void
-{
-    exigir('ver');
-    $id = entero($_GET['id'] ?? 0);
-    $p = producto($id);
-    if (!$p) { vista('error', ['titulo' => 'No encontrado', 'mensaje' => 'Ese producto no existe.']); return; }
-    $codigo = (string)($_GET['codigo'] ?? '');
-    $cods = array_column(codigos_de($id), 'codigo');
-    if (!in_array($codigo, $cods, true)) $codigo = $cods[0] ?? $p['sku'];
-    vista('etiquetas', ['p' => $p, 'codigo' => $codigo, 'cantidad' => min(200, max(1, entero($_GET['n'] ?? 1, 1))), 'sin_plantilla' => true]);
 }
 
 /* ---------- Escanear ---------- */
@@ -256,15 +184,19 @@ function pagina_escanear(string $metodo): void
 function api_producto(array $p): array
 {
     return [
-        'id' => (int)$p['id'], 'sku' => $p['sku'], 'marca' => $p['marca'], 'modelo' => $p['modelo'],
+        'id' => (int)$p['id'], 'sku' => $p['sku'], 'nombre' => $p['nombre'], 'marca' => $p['marca'] ?? null,
+        'descripcion' => descripcion_producto($p), 'ubicacion' => texto_ubicacion($p['piso'] ?? null, $p['seccion'] ?? null),
         'stock' => (int)$p['stock'], 'stock_min' => (int)$p['stock_min'], 'es_kit' => (bool)$p['es_kit'],
+        'reservado' => (int)($p['reservado'] ?? 0), 'disponible' => disponible_producto($p),
     ];
 }
 
 function pagina_api_buscar(string $metodo): void
 {
     exigir('ver');
-    $res = buscar_por_codigo((string)($_GET['codigo'] ?? ''));
+    // Por defecto solo códigos exactos (escáner). Con &texto=1 también busca por nombre, marca, SKU y códigos.
+    $buscado = (string)($_GET['codigo'] ?? '');
+    $res = ($_GET['texto'] ?? '') === '1' ? buscar_productos($buscado) : buscar_por_codigo($buscado);
     json_respuesta(['productos' => array_map('api_producto', $res)]);
 }
 
@@ -278,17 +210,34 @@ function pagina_api_mover(string $metodo): void
             entero($_POST['producto_id'] ?? 0), $tipo, entero($_POST['cantidad'] ?? 1, 1),
             mb_substr(trim((string)($_POST['referencia'] ?? '')), 0, 120),
             mb_substr(trim((string)($_POST['nota'] ?? '')), 0, 255),
-            (int)usuario()['id']
+            (int)usuario()['id'],
+            ['motivo' => (string)($_POST['motivo'] ?? ''), 'id_cliente' => id_cliente_valido($_POST['id_cliente'] ?? null)]
         );
-        $out = [];
-        foreach ($movs as $m) {
-            $p = producto($m['producto_id']);
-            $out[] = $m + ['producto' => api_producto($p)];
-        }
-        json_respuesta(['ok' => true, 'movimientos' => $out]);
+        json_respuesta(['ok' => true, 'movimientos' => movimientos_para_api($movs)]);
     } catch (Throwable $ex) {
-        json_respuesta(['error' => $ex->getMessage()], 422);
+        json_respuesta(['error' => mensaje_error($ex)], 422);
     }
+}
+
+/** Movimientos creados + el producto como quedó, para las respuestas JSON. */
+function movimientos_para_api(array $movs): array
+{
+    $out = [];
+    foreach ($movs as $m) {
+        $p = producto((int)$m['producto_id']);
+        $out[] = $m + ['producto' => $p ? api_producto($p) : null];
+    }
+    return $out;
+}
+
+/** Mensaje para el usuario: los errores de base de datos no se muestran tal cual (se registran). */
+function mensaje_error(Throwable $ex): string
+{
+    if ($ex instanceof PDOException) {
+        error_log('BD: ' . $ex->getMessage());
+        return 'No se pudo guardar. Intenta de nuevo.';
+    }
+    return $ex->getMessage();
 }
 
 function pagina_api_chequeo(string $metodo): void
@@ -328,13 +277,32 @@ function pagina_api_deshacer(string $metodo): void
         $r = deshacer_movimiento(entero($_POST['id'] ?? 0), usuario());
         json_respuesta(['ok' => true] + $r);
     } catch (Throwable $ex) {
-        json_respuesta(['error' => $ex->getMessage()], 422);
+        json_respuesta(['error' => mensaje_error($ex)], 422);
     }
 }
 
+/** Números del menú según los permisos: alertas abiertas, por resurtir y ventas por validar. */
+function contadores_menu(): array
+{
+    $c = [];
+    if (puede('alertas')) $c['alertas'] = contar_alertas_abiertas();
+    if (puede('resurtir')) $c['resurtir'] = contar_resurtir();
+    if (puede('ventas_validar')) $c['salidas'] = (int)valor("SELECT COUNT(*) FROM ventas WHERE estado = 'pendiente_surtir'");
+    if (puede('conteo_aprobar')) $c['conteo'] = contar_conteos_por_aprobar();
+    if (puede('integraciones')) $c['integraciones'] = (int)valor("SELECT COUNT(*) FROM eventos_entrantes WHERE estado = 'error'") + contar_avisos_pendientes();
+    return $c;
+}
+
+/** Endpoint ligero para refrescar los contadores del menú. */
+function pagina_api_contadores(string $metodo): void
+{
+    json_respuesta(contadores_menu());
+}
+
+// Nombre anterior; se conserva por compatibilidad.
 function pagina_api_alertas(string $metodo): void
 {
-    json_respuesta(['abiertas' => contar_alertas_abiertas()]);
+    json_respuesta(['abiertas' => puede('alertas') ? contar_alertas_abiertas() : 0]);
 }
 
 /* ---------- Alertas ---------- */
@@ -357,8 +325,9 @@ function pagina_alertas(string $metodo): void
     if ($u['rol'] !== 'admin') { $where[] = "FIND_IN_SET(?, REPLACE(r.roles, ' ', ''))"; $par[] = $u['rol']; }
     if (!empty($_GET['regla'])) { $where[] = 'r.id = ?'; $par[] = entero($_GET['regla']); }
     $rows = filas(
-        'SELECT a.*, r.nombre regla, r.tipo, p.id pid, p.sku, p.marca, p.modelo, p.stock, p.stock_min
+        'SELECT a.*, r.nombre regla, r.tipo, p.id pid, p.sku, p.nombre, mc.valor marca, p.stock, p.stock_min
            FROM alertas a JOIN reglas_alerta r ON r.id = a.regla_id JOIN productos p ON p.id = a.producto_id
+           LEFT JOIN catalogo mc ON mc.id = p.marca_id
           WHERE ' . implode(' AND ', $where) . ' ORDER BY a.creada DESC LIMIT 500', $par);
     $reglas = filas('SELECT id, nombre FROM reglas_alerta ORDER BY nombre');
     vista('alertas', compact('rows', 'estado', 'reglas') + ['titulo' => 'Alertas']);
@@ -380,12 +349,14 @@ function pagina_reglas(string $metodo): void
                 if (in_array($tipo, ['stock_menor_a', 'ajuste_grande', 'sin_movimiento'], true) && !is_numeric($umbral)) throw new RuntimeException('Esta alerta necesita un número.');
                 $roles = array_intersect((array)($_POST['roles'] ?? []), array_keys(NOMBRES_ROL));
                 if (!$roles) $roles = ['admin'];
+                $canales = array_values(array_intersect(array_keys(CANALES_ALERTA), (array)($_POST['canales'] ?? [])));
+                if (!$canales) throw new RuntimeException('Elige por dónde avisa: correo, WhatsApp o los dos.');
                 $nombre = trim((string)($_POST['nombre'] ?? '')) ?: TIPOS_ALERTA[$tipo][0];
                 $datos = [$nombre, $tipo, $alcance, $alcance === 'todos' ? null : $valor, is_numeric($umbral) ? $umbral : null,
-                          implode(',', $roles), trim((string)($_POST['correos'] ?? '')) ?: null, isset($_POST['activa']) ? 1 : 0];
+                          implode(',', $roles), trim((string)($_POST['correos'] ?? '')) ?: null, implode(',', $canales), isset($_POST['activa']) ? 1 : 0];
                 $id = entero($_POST['id'] ?? 0);
-                if ($id) q('UPDATE reglas_alerta SET nombre=?, tipo=?, alcance=?, alcance_valor=?, umbral=?, roles=?, correos=?, activa=? WHERE id=?', array_merge($datos, [$id]));
-                else q('INSERT INTO reglas_alerta (nombre, tipo, alcance, alcance_valor, umbral, roles, correos, activa, creado_por) VALUES (?,?,?,?,?,?,?,?,?)', array_merge($datos, [usuario()['id']]));
+                if ($id) q('UPDATE reglas_alerta SET nombre=?, tipo=?, alcance=?, alcance_valor=?, umbral=?, roles=?, correos=?, canales=?, activa=? WHERE id=?', array_merge($datos, [$id]));
+                else q('INSERT INTO reglas_alerta (nombre, tipo, alcance, alcance_valor, umbral, roles, correos, canales, activa, creado_por) VALUES (?,?,?,?,?,?,?,?,?,?)', array_merge($datos, [usuario()['id']]));
                 evaluar_todas_las_alertas();
                 flash('Alerta guardada y revisada contra todo el inventario. Después se revisa en cada movimiento y cada hora.');
             } elseif ($accion === 'borrar') {
@@ -420,16 +391,23 @@ function pagina_sugeridos(string $metodo): void
     $dias = max(14, (int)ajuste_app('dias_historial', 60));
     if ($metodo === 'POST') {
         $n = 0;
+        $quien = usuario()['nombre'];
         foreach ((array)($_POST['aplicar'] ?? []) as $pid => $valor) {
-            q('UPDATE productos SET stock_min = ? WHERE id = ?', [max(0, entero($valor)), entero($pid)]);
+            $p = fila('SELECT id, nombre, stock_min FROM productos WHERE id = ?', [entero($pid)]);
+            if (!$p) continue;
+            $nuevo = max(0, entero($valor)) ?: null;
+            if ((int)$p['stock_min'] === (int)$nuevo) continue;
+            q('UPDATE productos SET stock_min = ? WHERE id = ?', [$nuevo, $p['id']]);
+            bitacora('producto_cambio', "$quien cambió el mínimo de \"{$p['nombre']}\" " . antes_despues($p['stock_min'] ?: 'sin aviso', $nuevo ?? 'sin aviso') . ' (mínimos sugeridos)', 'producto', (int)$p['id']);
             $n++;
         }
         flash("Stock mínimo actualizado en $n producto(s).");
         redirigir('?p=sugeridos');
     }
     $base = filas(
-        "SELECT p.id, p.marca, p.modelo, p.sku, p.stock, p.stock_min, -SUM(m.cantidad) vendidas
+        "SELECT p.id, mc.valor marca, p.nombre, p.sku, p.stock, p.stock_min, -SUM(m.cantidad) vendidas
            FROM movimientos m JOIN productos p ON p.id = m.producto_id
+           LEFT JOIN catalogo mc ON mc.id = p.marca_id
           WHERE m.tipo IN ('salida','devolucion') AND m.creado >= NOW() - INTERVAL ? DAY AND p.activo = 1 AND p.es_kit = 0
           GROUP BY p.id HAVING vendidas > 0 ORDER BY vendidas DESC LIMIT 1000",
         [$dias]
@@ -450,20 +428,41 @@ function pagina_sugeridos(string $metodo): void
 
 /* ---------- Historial ---------- */
 
+// Filtro "Movimiento" del Historial (5.8). La salida se separa en "por venta" y "sin venta".
+const FILTRO_MOVIMIENTO_HISTORIAL = [
+    'entrada' => ['Entrada', "m.tipo = 'entrada'"],
+    'devolucion' => ['Devolución', "m.tipo = 'devolucion'"],
+    'danado' => ['Dañado', "m.tipo = 'danado'"],
+    'salida_venta' => ['Salida por venta', "m.tipo = 'salida' AND m.venta_id IS NOT NULL"],
+    'salida' => ['Salida (sin venta)', "m.tipo = 'salida' AND m.venta_id IS NULL"],
+    'ajuste' => ['Corrección', "m.tipo = 'ajuste'"],
+    'envio_full' => ['Envío a Full', "m.tipo = 'envio_full'"],
+    'retorno_full' => ['Retorno de Full', "m.tipo = 'retorno_full'"],
+];
+
+/** WHERE del Historial: fechas, movimiento, canal, vendedor, quién y producto. */
 function filtros_historial(): array
 {
     $w = ['1=1'];
     $par = [];
-    $desde = $_GET['desde'] ?? date('Y-m-d', strtotime('-7 days'));
-    $hasta = $_GET['hasta'] ?? date('Y-m-d');
+    $desde = fecha_get('desde', date('Y-m-d', strtotime('-7 days')));
+    $hasta = fecha_get('hasta', date('Y-m-d'));
     $w[] = 'm.creado >= ?'; $par[] = $desde . ' 00:00:00';
     $w[] = 'm.creado <= ?'; $par[] = $hasta . ' 23:59:59';
-    if (!empty($_GET['tipo']) && isset(TIPOS_MOVIMIENTO[$_GET['tipo']])) { $w[] = 'm.tipo = ?'; $par[] = $_GET['tipo']; }
-    if (!empty($_GET['usuario'])) { $w[] = 'm.usuario_id = ?'; $par[] = entero($_GET['usuario']); }
-    if (!empty($_GET['q'])) {
-        $like = '%' . trim((string)$_GET['q']) . '%';
-        $w[] = '(p.sku LIKE ? OR p.modelo LIKE ? OR m.referencia LIKE ?)';
-        array_push($par, $like, $like, $like);
+    $tipo = is_string($_GET['tipo'] ?? null) ? $_GET['tipo'] : '';
+    if (isset(FILTRO_MOVIMIENTO_HISTORIAL[$tipo])) $w[] = '(' . FILTRO_MOVIMIENTO_HISTORIAL[$tipo][1] . ')';
+    foreach (['usuario' => 'm.usuario_id', 'canal' => 'v.canal_id', 'vendedor' => 'v.vendedor_id'] as $k => $col) {
+        $id = entero($_GET[$k] ?? 0);
+        if ($id > 0) { $w[] = "$col = ?"; $par[] = $id; }
+    }
+    if (is_string($_GET['q'] ?? null) && trim($_GET['q']) !== '') {
+        $q = trim($_GET['q']);
+        $like = patron_like($q);
+        $variantes = variantes_codigo($q) ?: [$q];
+        $marcas = implode(',', array_fill(0, count($variantes), '?'));
+        $w[] = "(p.sku LIKE ? OR p.nombre LIKE ? OR m.referencia LIKE ? OR v.folio LIKE ? OR v.numero_venta LIKE ?
+                 OR EXISTS (SELECT 1 FROM codigos c WHERE c.producto_id = p.id AND c.codigo IN ($marcas)))";
+        array_push($par, $like, $like, $like, $like, $like, ...$variantes);
     }
     return [implode(' AND ', $w), $par, $desde, $hasta];
 }
@@ -472,33 +471,34 @@ function pagina_historial(string $metodo): void
 {
     exigir('historial');
     [$w, $par, $desde, $hasta] = filtros_historial();
-    $sql = "SELECT m.*, p.sku, p.marca, p.modelo, u.nombre usuario, k.sku kit_sku
-              FROM movimientos m JOIN productos p ON p.id = m.producto_id
-              LEFT JOIN usuarios u ON u.id = m.usuario_id LEFT JOIN productos k ON k.id = m.kit_id
-             WHERE $w ORDER BY m.id DESC";
+    $desde_sql = 'FROM movimientos m JOIN productos p ON p.id = m.producto_id LEFT JOIN ventas v ON v.id = m.venta_id';
     if (($_GET['csv'] ?? '') === '1') {
-        header('Content-Type: text/csv; charset=utf-8');
-        header('Content-Disposition: attachment; filename="movimientos-' . $desde . '-a-' . $hasta . '.csv"');
-        $out = fopen('php://output', 'w');
-        fwrite($out, "\xEF\xBB\xBF");
-        fputcsv($out, ['Fecha', 'Tipo', 'SKU', 'Marca', 'Modelo', 'Cantidad', 'Stock antes', 'Stock despues', 'Referencia', 'Nota', 'Kit', 'Usuario']);
-        $st = q($sql, $par);
-        while ($r = $st->fetch()) fputcsv($out, [$r['creado'], $r['tipo'], $r['sku'], $r['marca'], $r['modelo'], $r['cantidad'], $r['stock_antes'], $r['stock_despues'], $r['referencia'], $r['nota'], $r['kit_sku'], $r['usuario']]);
+        $out = csv_descarga('movimientos-' . $desde . '-a-' . $hasta . '.csv',
+            ['Fecha', 'Movimiento', 'Producto', 'Marca', 'Color', 'Tipo', 'SKU', 'Cantidad', 'Antes', 'Quedaron', 'Venta', 'Canal', 'Vendedor',
+             'Referencia', 'Motivo', 'Nota', 'Kit', 'Quien']);
+        $st = q(sql_movimientos() . " WHERE $w ORDER BY m.id DESC", $par);
+        while ($r = $st->fetch()) {
+            fputcsv($out, array_map('celda_csv', [$r['creado'], etiqueta_movimiento($r), $r['nombre'], $r['marca'], $r['color'], $r['tipo_producto'],
+                $r['sku'], $r['cantidad'], $r['stock_antes'], $r['stock_despues'], $r['venta_folio'] ?? $r['envio_full_folio'], $r['canal'], $r['vendedor'],
+                $r['referencia'], $r['motivo'], $r['nota'], $r['nombre_kit'], $r['usuario']]));
+        }
         exit;
     }
-    $rows = filas($sql . ' LIMIT 500', $par);
+    $pg = paginar("SELECT COUNT(*) $desde_sql WHERE $w", sql_movimientos() . " WHERE $w ORDER BY m.id DESC", $par, 25);
+    $rows = marcar_revertidos($pg['filas']);
     $usuarios = filas('SELECT id, nombre FROM usuarios ORDER BY nombre');
     $chequeos = filas(
         "SELECT resultado, COUNT(*) n FROM chequeos WHERE creado >= ? AND creado <= ? GROUP BY resultado",
         [$desde . ' 00:00:00', $hasta . ' 23:59:59']);
-    vista('historial', compact('rows', 'usuarios', 'desde', 'hasta', 'chequeos') + ['titulo' => 'Historial de movimientos']);
+    vista('historial', compact('pg', 'rows', 'usuarios', 'desde', 'hasta', 'chequeos') + ['titulo' => 'Historial de movimientos']);
 }
 
 /* ---------- Importar ---------- */
 
 const ALIAS_COLUMNAS = [
     'marca' => ['marca', 'brand', 'fabricante'],
-    'modelo' => ['modelo', 'model', 'descripcion', 'descripción', 'producto', 'nombre'],
+    // "Modelo" se sigue aceptando: en la base ahora se llama nombre.
+    'nombre' => ['nombre', 'modelo', 'model', 'descripcion', 'descripción', 'producto'],
     'sku' => ['sku', 'clave'],
     'upc' => ['upc', 'codigo de barras', 'código de barras', 'codigo barras', 'ean', 'barcode'],
     'stock' => ['stock', 'existencia', 'existencias', 'cantidad', 'unid', 'unidades', 'piezas'],
@@ -536,6 +536,7 @@ function importar_csv(string $archivo, bool $actualizar_stock, int $usuario_id):
     $pdo->beginTransaction();
     $fila_n = 1;
     $en_lote = 0;
+    $marcas_cache = [];
     try {
         while (($r = fgetcsv($fh, 0, $sep, '"', '\\')) !== false) {
             $fila_n++;
@@ -544,27 +545,46 @@ function importar_csv(string $archivo, bool $actualizar_stock, int $usuario_id):
             $upc = normalizar_upc($get('upc'));
             if ($sku === '' && $upc === '') { $res['omitidos']++; continue; }
             if ($sku === '') $sku = $upc; // complemento sin SKU: su UPC funciona como SKU
-            $marca = mb_substr($get('marca'), 0, 100);
-            $modelo = mb_substr($get('modelo'), 0, 255);
-            $min = isset($mapa['stock_min']) ? max(0, entero($get('stock_min'))) : null;
+            $marca = mb_substr(trim(preg_replace('/\s+/u', ' ', $get('marca'))), 0, 100);
+            $nombre = mb_substr(trim(preg_replace('/\s+/u', ' ', $get('nombre'))), 0, 255);
+            $min = isset($mapa['stock_min']) ? (max(0, entero($get('stock_min'))) ?: null) : false; // false = no viene la columna
             $stock_txt = $get('stock');
+            $marca_id = null;
+            if ($marca !== '') {
+                if (!isset($marcas_cache[mb_strtolower($marca)])) $marcas_cache[mb_strtolower($marca)] = agregar_a_catalogo('marca', $marca)['id'];
+                $marca_id = $marcas_cache[mb_strtolower($marca)];
+            }
 
             $p = fila('SELECT id, stock FROM productos WHERE sku = ?', [$sku]);
             if ($p) {
                 $sets = []; $par = [];
-                if ($marca !== '') { $sets[] = 'marca = ?'; $par[] = $marca; }
-                if ($modelo !== '') { $sets[] = 'modelo = ?'; $par[] = $modelo; }
-                if ($min !== null) { $sets[] = 'stock_min = ?'; $par[] = $min; }
+                if ($marca_id) { $sets[] = 'marca_id = ?'; $par[] = $marca_id; }
+                if ($nombre !== '') { $sets[] = 'nombre = ?'; $par[] = $nombre; }
+                if ($min !== false) { $sets[] = 'stock_min = ?'; $par[] = $min; }
                 if ($sets) q('UPDATE productos SET ' . implode(', ', $sets) . ' WHERE id = ?', array_merge($par, [$p['id']]));
                 $pid = (int)$p['id'];
                 $res['actualizados']++;
             } else {
-                q('INSERT INTO productos (sku, marca, modelo, stock_min) VALUES (?,?,?,?)', [$sku, $marca, $modelo, $min ?? 0]);
+                $duenos = duenos_de_codigo($sku);
+                if ($duenos) {
+                    if (count($res['avisos']) < 200) $res['avisos'][] = "Fila $fila_n: el SKU $sku ya es código de " . nombres_duenos($duenos) . '; no se creó el producto.';
+                    $res['omitidos']++;
+                    continue;
+                }
+                q('INSERT INTO productos (sku, nombre, marca_id, stock_min) VALUES (?,?,?,?)', [$sku, $nombre !== '' ? $nombre : $sku, $marca_id, $min === false ? null : $min]);
                 $pid = (int)$pdo->lastInsertId();
                 $p = ['id' => $pid, 'stock' => 0];
                 $res['nuevos']++;
             }
-            if ($upc !== '' && $upc !== $sku) q("INSERT IGNORE INTO codigos (producto_id, codigo, tipo) VALUES (?,?,'upc')", [$pid, $upc]);
+            if ($upc !== '' && $upc !== $sku && !valor('SELECT id FROM codigos WHERE producto_id = ? AND codigo = ?', [$pid, $upc])) {
+                // Regla de códigos únicos: si otro producto ya lo tiene, no se agrega (se revisa a mano).
+                $duenos = duenos_de_codigo($upc, $pid);
+                if ($duenos) {
+                    if (count($res['avisos']) < 200) $res['avisos'][] = "Fila $fila_n ($sku): el código $upc ya lo tiene " . nombres_duenos($duenos) . '; no se agregó.';
+                } else {
+                    q("INSERT INTO codigos (producto_id, codigo, tipo) VALUES (?,?,'upc')", [$pid, $upc]);
+                }
+            }
 
             if ($actualizar_stock && $stock_txt !== '') {
                 if (!is_numeric(str_replace(',', '', $stock_txt))) {
@@ -577,6 +597,7 @@ function importar_csv(string $archivo, bool $actualizar_stock, int $usuario_id):
                         q("INSERT INTO movimientos (producto_id, tipo, cantidad, stock_antes, stock_despues, nota, usuario_id) VALUES (?, 'ajuste', ?, ?, ?, 'Importación', ?)",
                             [$pid, $nuevo - $actual, $actual, $nuevo, $usuario_id]);
                         $res['ajustes']++;
+                        encolar_stock([$pid]);
                     }
                 }
             }
@@ -608,61 +629,3 @@ function pagina_importar(string $metodo): void
     vista('importar', ['titulo' => 'Importar inventario', 'resultado' => $resultado]);
 }
 
-/* ---------- Usuarios ---------- */
-
-function pagina_usuarios(string $metodo): void
-{
-    exigir('usuarios');
-    if ($metodo === 'POST') {
-        try {
-            $id = entero($_POST['id'] ?? 0);
-            $nombre = trim((string)($_POST['nombre'] ?? ''));
-            $usr = mb_strtolower(trim((string)($_POST['usuario'] ?? '')));
-            $rol = (string)($_POST['rol'] ?? '');
-            $email = trim((string)($_POST['email'] ?? ''));
-            $pass = (string)($_POST['pass'] ?? '');
-            if ($nombre === '' || !preg_match('/^[a-z0-9._-]{3,50}$/', $usr)) throw new RuntimeException('Nombre y usuario (3 a 50 letras o números, sin espacios) son obligatorios.');
-            if (!isset(NOMBRES_ROL[$rol])) throw new RuntimeException('Rol no válido.');
-            if ($email !== '' && !filter_var($email, FILTER_VALIDATE_EMAIL)) throw new RuntimeException('Correo no válido.');
-            if (valor('SELECT id FROM usuarios WHERE usuario = ? AND id <> ?', [$usr, $id])) throw new RuntimeException('Ese usuario ya existe.');
-            $activo = isset($_POST['activo']) ? 1 : 0;
-            if ($id === (int)usuario()['id'] && (!$activo || $rol !== 'admin')) throw new RuntimeException('No puedes quitarte a ti mismo el rol de administrador ni desactivarte.');
-            if ($id) {
-                q('UPDATE usuarios SET nombre=?, usuario=?, email=?, rol=?, activo=? WHERE id=?', [$nombre, $usr, $email ?: null, $rol, $activo, $id]);
-                if ($pass !== '') {
-                    if (strlen($pass) < 10) throw new RuntimeException('La contraseña debe tener al menos 10 caracteres.');
-                    q('UPDATE usuarios SET pass_hash = ? WHERE id = ?', [password_hash($pass, PASSWORD_DEFAULT), $id]);
-                }
-                flash('Usuario guardado.');
-            } else {
-                if (strlen($pass) < 10) throw new RuntimeException('La contraseña debe tener al menos 10 caracteres.');
-                q('INSERT INTO usuarios (nombre, usuario, email, pass_hash, rol, activo) VALUES (?,?,?,?,?,?)',
-                    [$nombre, $usr, $email ?: null, password_hash($pass, PASSWORD_DEFAULT), $rol, $activo]);
-                flash('Usuario creado.');
-            }
-        } catch (Throwable $ex) {
-            flash($ex->getMessage(), 'error');
-        }
-        redirigir('?p=usuarios');
-    }
-    $editar = !empty($_GET['id']) ? fila('SELECT * FROM usuarios WHERE id = ?', [entero($_GET['id'])]) : null;
-    $rows = filas('SELECT id, nombre, usuario, email, rol, activo, creado FROM usuarios ORDER BY activo DESC, nombre');
-    vista('usuarios', compact('rows', 'editar') + ['titulo' => 'Usuarios']);
-}
-
-function pagina_cuenta(string $metodo): void
-{
-    $u = usuario();
-    if ($metodo === 'POST') {
-        $h = valor('SELECT pass_hash FROM usuarios WHERE id = ?', [$u['id']]);
-        $nueva = (string)($_POST['nueva'] ?? '');
-        if (!password_verify((string)($_POST['actual'] ?? ''), $h)) flash('La contraseña actual no es correcta.', 'error');
-        elseif (strlen($nueva) < 10) flash('La nueva contraseña debe tener al menos 10 caracteres.', 'error');
-        else {
-            q('UPDATE usuarios SET pass_hash = ? WHERE id = ?', [password_hash($nueva, PASSWORD_DEFAULT), $u['id']]);
-            flash('Contraseña cambiada.');
-        }
-        redirigir('?p=cuenta');
-    }
-    vista('cuenta', ['titulo' => 'Mi cuenta']);
-}

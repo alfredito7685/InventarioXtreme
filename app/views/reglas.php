@@ -1,6 +1,7 @@
 <?php
-$r = $editar ?: ['id' => 0, 'nombre' => '', 'tipo' => 'stock_minimo', 'alcance' => 'todos', 'alcance_valor' => '', 'umbral' => '', 'roles' => 'admin,compras', 'correos' => '', 'activa' => 1];
+$r = $editar ?: ['id' => 0, 'nombre' => '', 'tipo' => 'stock_minimo', 'alcance' => 'todos', 'alcance_valor' => '', 'umbral' => '', 'roles' => 'admin,compras', 'correos' => '', 'canales' => 'correo', 'activa' => 1];
 $roles_sel = array_map('trim', explode(',', $r['roles']));
+$canales_sel = array_map('trim', explode(',', (string)($r['canales'] ?? 'correo')));
 $alc = function ($x) {
     return match ($x['alcance']) { 'marca' => 'Marca: ' . $x['alcance_valor'], 'sku' => 'SKU: ' . $x['alcance_valor'], default => 'Todos los productos' };
 };
@@ -37,6 +38,12 @@ $alc = function ($x) {
         <label class="check"><input type="checkbox" name="roles[]" value="<?= $k ?>" <?= in_array($k, $roles_sel, true) ? 'checked' : '' ?>> <?= e($t) ?></label>
       <?php endforeach; ?>
     </fieldset>
+    <fieldset><legend>¿Por dónde avisa?</legend>
+      <?php foreach (CANALES_ALERTA as $k => $t): ?>
+        <label class="check"><input type="checkbox" name="canales[]" value="<?= $k ?>" <?= in_array($k, $canales_sel, true) ? 'checked' : '' ?>> <?= e($t) ?></label>
+      <?php endforeach; ?>
+      <small class="ayuda">WhatsApp llega al número de cada cuenta (en Cuentas). Por ahora solo queda en el registro del servidor: el envío real se conecta después.</small>
+    </fieldset>
     <label>Correos extra (separados por coma) <input name="correos" value="<?= e($r['correos']) ?>" placeholder="compras@xtremechiwas.com"></label>
     <label>Nombre de la alerta (opcional) <input name="nombre" value="<?= e($r['nombre']) ?>"></label>
     <label class="check"><input type="checkbox" name="activa" <?= $r['activa'] ? 'checked' : '' ?>> Activa</label>
@@ -52,7 +59,7 @@ $alc = function ($x) {
       <tr class="<?= $x['activa'] ? '' : 'tachado' ?>">
         <td><strong><?= e($x['nombre']) ?></strong><?php $sub = (TIPOS_ALERTA[$x['tipo']][0] !== $x['nombre'] ? TIPOS_ALERTA[$x['tipo']][0] : '') . ($x['umbral'] !== null ? ($x['tipo'] === 'sin_movimiento' || $x['tipo'] === 'baja_acelerada' ? ' · ' . (int)$x['umbral'] . ' días' : ' · ' . (int)$x['umbral'] . ' piezas') : ''); if ($sub !== ''): ?><br><span class="sutil"><?= e(ltrim($sub, ' ·')) ?></span><?php endif; ?></td>
         <td><?= e($alc($x)) ?></td>
-        <td><?= e(implode(', ', array_map(fn($k) => NOMBRES_ROL[trim($k)] ?? $k, explode(',', $x['roles'])))) ?><?= $x['correos'] ? '<br><span class="sutil">' . e($x['correos']) . '</span>' : '' ?></td>
+        <td><?= e(implode(', ', array_map(fn($k) => NOMBRES_ROL[trim($k)] ?? $k, explode(',', $x['roles'])))) ?><?= $x['correos'] ? '<br><span class="sutil">' . e($x['correos']) . '</span>' : '' ?><br><span class="sutil">Por <?= e(texto_canales_alerta((string)($x['canales'] ?? 'correo'))) ?></span></td>
         <td class="num"><a href="?p=alertas&regla=<?= (int)$x['id'] ?>"><?= (int)$x['abiertas'] ?></a></td>
         <td class="der">
           <a href="?p=reglas&id=<?= (int)$x['id'] ?>">Editar</a>

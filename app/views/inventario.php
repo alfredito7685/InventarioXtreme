@@ -1,69 +1,87 @@
 <?php
-$f = $_GET['f'] ?? '';
+$f = is_scalar($_GET['f'] ?? null) ? (string)$_GET['f'] : '';
 $orden = function (string $col, string $txt): string {
-    $act = ($_GET['o'] ?? 'marca') === $col;
+    $act = ($_GET['o'] ?? 'nombre') === $col;
     $d = $act && ($_GET['d'] ?? 'a') === 'a' ? 'd' : 'a';
     $flecha = $act ? (($_GET['d'] ?? 'a') === 'a' ? ' ▲' : ' ▼') : '';
     return '<a href="' . e(url_pagina(['o' => $col, 'd' => $d, 'pag' => null])) . '">' . e($txt) . $flecha . '</a>';
 };
-$paginas = max(1, (int)ceil($total / $por_pagina));
+$puede_editar = puede('editar_producto');
+$claves_filtro = ['piso', 'ubicacion', 'marca', 'color', 'tipo'];
 ?>
 <div class="titulo-fila">
-  <h1>Inventario <span class="sutil">· <?= number_format($total) ?> producto(s)</span></h1>
+  <h1>Productos <span class="sutil">· <?= number_format($total_catalogo) ?> en el catálogo</span></h1>
   <div class="acciones">
-    <a class="btn" href="<?= e(url_pagina(['p' => 'exportar', 'pag' => null])) ?>">Descargar CSV</a>
-    <?php if (puede('editar_producto')): ?><a class="btn btn-primario" href="?p=producto">+ Nuevo producto</a><?php endif; ?>
+    <a class="btn" href="<?= e(url_pagina(['p' => 'exportar', 'pag' => null, 'por' => null])) ?>">Descargar CSV</a>
+    <?php if ($puede_editar): ?><a class="btn btn-primario" href="?p=producto">+ Nuevo producto</a><?php endif; ?>
   </div>
 </div>
 
-<form class="filtros" method="get">
-  <input type="hidden" name="p" value="inventario">
-  <input type="search" name="q" value="<?= e($_GET['q'] ?? '') ?>" placeholder="Buscar por SKU, UPC, modelo o marca" class="buscar" autofocus>
-  <select name="marca" onchange="this.form.submit()">
-    <option value="">Todas las marcas</option>
-    <?php foreach ($marcas as $m): ?>
-      <option value="<?= e($m['marca']) ?>" <?= ($_GET['marca'] ?? '') === $m['marca'] ? 'selected' : '' ?>><?= e($m['marca']) ?> (<?= (int)$m['n'] ?>)</option>
-    <?php endforeach; ?>
-  </select>
-  <button class="btn">Buscar</button>
-</form>
+<div class="barra-herramientas">
+  <?php parcial('buscador_escaneo', ['conservar' => array_merge($claves_filtro, ['f', 'o', 'd']), 'placeholder' => 'Busca por nombre, marca o código', 'autofocus' => true]); ?>
+  <?php parcial('filtros', ['conservar' => ['q', 'f', 'o', 'd'], 'filtros' => [
+      ['nombre' => 'piso', 'etiqueta' => 'Piso', 'opciones' => $opciones['piso']],
+      ['nombre' => 'ubicacion', 'etiqueta' => 'Anaquel o sección', 'opciones' => $opciones['ubicacion']],
+      ['nombre' => 'marca', 'etiqueta' => 'Marca', 'opciones' => $opciones['marca']],
+      ['nombre' => 'color', 'etiqueta' => 'Color', 'opciones' => $opciones['color']],
+      ['nombre' => 'tipo', 'etiqueta' => 'Tipo', 'opciones' => $opciones['tipo']],
+  ]]); ?>
+</div>
 <div class="chips">
-  <?php foreach (['' => 'Todos', 'minimo' => 'En stock mínimo', 'agotado' => 'Agotados', 'sin_upc' => 'Sin código', 'kits' => 'Kits'] as $k => $t): ?>
+  <?php foreach (FILTROS_RAPIDOS_PRODUCTOS as $k => $t): ?>
     <a class="chip <?= $f === $k ? 'chip-activo' : '' ?>" href="<?= e(url_pagina(['f' => $k, 'pag' => null])) ?>"><?= e($t) ?></a>
   <?php endforeach; ?>
 </div>
 
+<?php if ($f === 'compartidos' && $rows): ?>
+  <div class="aviso aviso-aviso">Estos productos tienen un código que también tiene otro producto. Si son variantes del mismo artículo está bien: al escanear, la app pregunta cuál es. Si no, abre el producto y quita el código equivocado.</div>
+<?php endif; ?>
+
+<?php if ($codigo_nuevo !== ''): ?>
+  <div class="tarjeta vacio">
+    <strong>No hay ningún producto con el código <span class="mono"><?= e($codigo_nuevo) ?></span>.</strong>
+    <?php if ($puede_editar): ?>
+      <a class="btn btn-primario" href="?p=producto&amp;codigo=<?= urlencode($codigo_nuevo) ?>">Dar de alta con este código</a>
+    <?php else: ?>
+      <span>Avisa a Compras o a un administrador para darlo de alta.</span>
+    <?php endif; ?>
+  </div>
+<?php else: ?>
 <div class="tabla-scroll">
-<table class="tabla tabla-inventario">
+<table class="tabla tabla-inventario tabla-responsiva">
   <thead><tr>
-    <th><?= $orden('marca', 'Marca') ?></th>
-    <th><?= $orden('modelo', 'Modelo') ?></th>
-    <th><?= $orden('sku', 'SKU') ?></th>
-    <th>UPC</th>
-    <th class="num"><?= $orden('stock', 'Stock') ?></th>
-    <th class="num"><?= $orden('min', 'Stock mínimo') ?></th>
+    <th><?= $orden('nombre', 'Producto') ?></th>
+    <th>Código</th>
+    <th><?= $orden('ubicacion', 'Ubicación') ?></th>
+    <th class="num"><?= $orden('stock', 'Existencia') ?></th>
+    <th class="num"><?= $orden('min', 'Mínimo') ?></th>
+    <th></th>
   </tr></thead>
   <tbody>
-  <?php if (!$rows): ?><tr><td colspan="6" class="sutil">No hay productos con ese filtro.</td></tr><?php endif; ?>
+  <?php if (!$rows): ?>
+    <tr class="fila-vacia"><td colspan="6"><?php parcial('vacio', ['titulo' => 'No hay productos con ese filtro.', 'texto' => 'Prueba con otra búsqueda o quita los filtros.']); ?></td></tr>
+  <?php endif; ?>
   <?php foreach ($rows as $r):
-      $clase = $r['es_kit'] ? '' : ((int)$r['stock'] <= 0 ? 'fila-rojo' : (((int)$r['stock_min'] > 0 && (int)$r['stock'] <= (int)$r['stock_min']) ? 'fila-aviso' : '')); ?>
-    <tr class="<?= $clase ?>" onclick="location='?p=producto&id=<?= (int)$r['id'] ?>'">
-      <td><?= e($r['marca']) ?></td>
-      <td><a href="?p=producto&id=<?= (int)$r['id'] ?>"><?= e($r['modelo']) ?></a><?= $r['es_kit'] ? ' <span class="chip chip-mini">Kit</span>' : '' ?></td>
-      <td class="mono"><?= e($r['sku']) ?></td>
-      <td class="mono"><?= e($r['upc']) ?></td>
-      <td class="num fuerte"><?= $r['es_kit'] ? '—' : (int)$r['stock'] ?></td>
-      <td class="num"><?= $r['es_kit'] ? '—' : (int)$r['stock_min'] ?></td>
+      $min = (int)$r['stock_min'];
+      $en_min = !$r['es_kit'] && $min > 0 && (int)$r['stock'] <= $min;
+      $agotado = !$r['es_kit'] && (int)$r['stock'] <= 0;
+      $desc = descripcion_producto($r);
+      $ubic = texto_ubicacion($r['piso'], $r['seccion']); ?>
+    <tr class="<?= $agotado ? 'fila-rojo' : ($en_min ? 'fila-aviso' : '') ?>" data-href="?p=producto&amp;id=<?= (int)$r['id'] ?>">
+      <td data-etiqueta="Producto" class="celda-principal">
+        <a href="?p=producto&amp;id=<?= (int)$r['id'] ?>"><strong><?= e($r['nombre']) ?></strong></a>
+        <?= $r['es_kit'] ? ' <span class="chip chip-mini">Kit</span>' : '' ?><?= $r['activo'] ? '' : ' <span class="chip chip-mini">Desactivado</span>' ?>
+        <?php if ($desc !== ''): ?><div class="mov-sub"><?= e($desc) ?></div><?php endif; ?>
+      </td>
+      <td data-etiqueta="Código" class="mono"><?= $r['codigo_principal'] !== null ? e($r['codigo_principal']) : ($r['sku'] ? e($r['sku']) . ' <span class="sutil">(SKU)</span>' : '<span class="sutil">Sin código</span>') ?></td>
+      <td data-etiqueta="Ubicación"><?= $ubic !== '' ? e($ubic) : '<span class="sutil">—</span>' ?></td>
+      <td data-etiqueta="Existencia" class="num fuerte"><?= $r['es_kit'] ? '—' : (int)$r['stock'] ?></td>
+      <td data-etiqueta="Mínimo" class="num <?= $en_min ? 'rojo fuerte' : '' ?>"><?= $r['es_kit'] || $min <= 0 ? '<span class="sutil">Sin aviso</span>' : $min ?></td>
+      <td class="der celda-accion"><a class="btn btn-chico" href="?p=producto&amp;id=<?= (int)$r['id'] ?>"><?= $puede_editar ? 'Editar' : 'Ver' ?></a></td>
     </tr>
   <?php endforeach; ?>
   </tbody>
 </table>
 </div>
-
-<?php if ($paginas > 1): ?>
-<nav class="paginas">
-  <?php if ($pag > 1): ?><a class="btn" href="<?= e(url_pagina(['pag' => $pag - 1])) ?>">← Anterior</a><?php endif; ?>
-  <span>Página <?= $pag ?> de <?= $paginas ?></span>
-  <?php if ($pag < $paginas): ?><a class="btn" href="<?= e(url_pagina(['pag' => $pag + 1])) ?>">Siguiente →</a><?php endif; ?>
-</nav>
+<?php parcial('paginacion', ['pg' => $pg]); ?>
 <?php endif; ?>

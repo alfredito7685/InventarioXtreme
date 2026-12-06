@@ -1,0 +1,144 @@
+<?php
+// Simulador de la API de Mercado Libre para pruebas (etapa 9). No sale a internet.
+// Uso:
+//   require 'tests/simuladores/ml_falso.php';
+//   ml_falso_iniciar();                       // estado vacío y transporte simulado
+//   ml_falso_item('MLM1', ['seller_sku' => 'ABC', 'available_quantity' => 3]);
+//   ml_falso_orden(2000001, [...]);
+//   ml_falso_fallar('PUT', '/items/MLM1', 429, 2);  // las 2 siguientes llamadas responden 429
+//   …código de la app…
+//   $GLOBALS['ml_falso']['llamadas']        // lo que la app pidió, para revisar
+// Responde a: POST /oauth/token, GET /users/me, GET /users/{id}/items/search, GET /items?ids=,
+//   GET|PUT /items/{id}, PUT /items/{id}/variations/{v}, GET /orders/{id}, GET /orders/search,
+//   GET /packs/{id}, GET /shipments/{id}, GET|PUT /user-products/{id}/stock.
+declare(strict_types=1);
+
+function ml_falso_iniciar(int $user_id = 111): void
+{
+    $GLOBALS['ml_falso'] = ['user_id' => $user_id, 'nickname' => 'VENDEDOR_PRUEBA', 'items' => [], 'ordenes' => [], 'packs' => [],
+                            'envios' => [], 'stock_up' => [], 'fallas' => [], 'llamadas' => [], 'tokens' => 0];
+    $GLOBALS['__sin_esperas'] = true;
+    usar_transporte('ml_falso_transporte');
+}
+
+function ml_falso_item(string $id, array $d = []): void
+{
+    $GLOBALS['ml_falso']['items'][$id] = $d + ['id' => $id, 'title' => "Publicación $id", 'status' => 'active', 'available_quantity' => 0,
+        'seller_sku' => null, 'variations' => [], 'shipping' => ['logistic_type' => 'cross_docking'], 'inventory_id' => null];
+}
+
+function ml_falso_orden(int $id, array $d = []): void
+{
+    $GLOBALS['ml_falso']['ordenes'][$id] = $d + ['id' => $id, 'status' => 'paid', 'pack_id' => null, 'date_created' => gmdate('Y-m-d\TH:i:s.000-00:00'),
+        'order_items' => [], 'shipping' => ['id' => null], 'seller' => ['id' => $GLOBALS['ml_falso']['user_id']]];
+}
+
+/** Las siguientes $veces llamadas que coincidan responden con $http (429, 500, 401…). */
+function ml_falso_fallar(string $metodo, string $ruta, int $http, int $veces = 1): void
+{
+    $GLOBALS['ml_falso']['fallas'][] = ['metodo' => $metodo, 'ruta' => $ruta, 'http' => $http, 'veces' => $veces];
+}
+
+function ml_falso_transporte(string $metodo, string $url, array $enc, ?string $cuerpo): array
+{
+    $s = &$GLOBALS['ml_falso'];
+    $partes = parse_url($url);
+    $ruta = $partes['path'] ?? '/';
+    parse_str($partes['query'] ?? '', $qs);
+    $s['llamadas'][] = ['metodo' => $metodo, 'ruta' => $ruta, 'query' => $qs, 'cuerpo' => $cuerpo];
+    $res = fn(int $http, $datos, array $h = []) => ['http' => $http, 'cuerpo' => json_encode($datos), 'encabezados' => $h, 'error' => null];
+
+    foreach ($s['fallas'] as $i => &$f) {
+        if ($f['veces'] > 0 && $f['metodo'] === $metodo && $f['ruta'] === $ruta) {
+            $f['veces']--;
+            return $res($f['http'], ['message' => 'falla simulada', 'error' => $f['http'] === 401 ? 'invalid_token' : 'simulada'], $f['http'] === 429 ? ['retry-after' => '1'] : []);
+        }
+    }
+    unset($f);
+    $datos = $cuerpo !== null ? (json_decode($cuerpo, true) ?? []) : [];
+    if (!str_starts_with($ruta, '/oauth') && !preg_match('/^Authorization: Bearer .+/i', implode("\n", $enc))) return $res(401, ['message' => 'sin token']);
+
+    if ($metodo === 'POST' && $ruta === '/oauth/token') {
+        parse_str((string)$cuerpo, $form);
+        if (($form['refresh_token'] ?? '') === 'revocado') return $res(400, ['error' => 'invalid_grant']);
+        $s['tokens']++;
+        return $res(200, ['access_token' => 'APP_USR-falso-' . $s['tokens'], 'refresh_token' => 'TG-falso-' . $s['tokens'], 'expires_in' => 21600, 'user_id' => $s['user_id']]);
+    }
+    if ($metodo === 'GET' && $ruta === '/users/me') return $res(200, ['id' => $s['user_id'], 'nickname' => $s['nickname'], 'site_id' => 'MLM']);
+    if ($metodo === 'GET' && preg_match('#^/users/\d+/items/search$#', $ruta)) {
+        $ids = array_keys($s['items']);
+        $ini = (int)($qs['offset'] ?? 0);
+        $lim = (int)($qs['limit'] ?? 50);
+        if (isset($qs['scroll_id'])) $ini = (int)$qs['scroll_id'];
+        $pag = array_slice($ids, $ini, $lim);
+        return $res(200, ['results' => $pag, 'scroll_id' => $pag ? (string)($ini + count($pag)) : null, 'paging' => ['total' => count($ids)]]);
+    }
+    if ($metodo === 'GET' && $ruta === '/items') {
+        $out = [];
+        foreach (explode(',', (string)($qs['ids'] ?? '')) as $id) {
+            $out[] = isset($s['items'][$id]) ? ['code' => 200, 'body' => ml_falso_item_json($s['items'][$id])] : ['code' => 404, 'body' => ['message' => 'not found']];
+        }
+        return $res(200, $out);
+    }
+    if (preg_match('#^/items/([A-Z0-9]+)(?:/variations/(\d+))?$#', $ruta, $m)) {
+        if (!isset($s['items'][$m[1]])) return $res(404, ['message' => 'item not found']);
+        $it = &$s['items'][$m[1]];
+        if ($metodo === 'GET') return $res(200, ml_falso_item_json($it));
+        if ($metodo === 'PUT') {
+            if (($it['shipping']['logistic_type'] ?? '') === 'fulfillment') return $res(400, ['message' => 'item in fulfillment']);
+            $una_variacion = isset($m[2]);
+            if ($una_variacion) $datos = ['variations' => [['id' => $m[2]] + $datos]];
+            if (isset($datos['available_quantity'])) $it['available_quantity'] = (int)$datos['available_quantity'];
+            if (isset($datos['variations'])) {
+                $mandadas = array_map(fn($v) => (string)$v['id'], $datos['variations']);
+                // Como ML: en PUT /items con "variations", las que NO vienen se ELIMINAN.
+                if (!$una_variacion) {
+                    $antes = count($it['variations']);
+                    $it['variations'] = array_values(array_filter($it['variations'], fn($vv) => in_array((string)$vv['id'], $mandadas, true)));
+                    $s['variaciones_borradas'] = ($s['variaciones_borradas'] ?? 0) + $antes - count($it['variations']);
+                }
+                foreach ($datos['variations'] as $v) {
+                    foreach ($it['variations'] as &$vv) if ((string)$vv['id'] === (string)$v['id'] && isset($v['available_quantity'])) $vv['available_quantity'] = (int)$v['available_quantity'];
+                    unset($vv);
+                }
+            }
+            // Como ML: con 0 se pausa por falta de stock; con más de 0 se reactiva.
+            $total = $it['variations'] ? array_sum(array_column($it['variations'], 'available_quantity')) : (int)$it['available_quantity'];
+            if ($total === 0 && $it['status'] === 'active') { $it['status'] = 'paused'; $it['sub_status'] = ['out_of_stock']; }
+            elseif ($total > 0 && $it['status'] === 'paused' && in_array('out_of_stock', $it['sub_status'] ?? [], true)) { $it['status'] = 'active'; $it['sub_status'] = []; }
+            return $res(200, ml_falso_item_json($it));
+        }
+    }
+    if ($metodo === 'GET' && $ruta === '/orders/search') {
+        return $res(200, ['results' => array_values($s['ordenes']), 'paging' => ['total' => count($s['ordenes'])]]);
+    }
+    if ($metodo === 'GET' && preg_match('#^/orders/(\d+)$#', $ruta, $m)) {
+        return isset($s['ordenes'][(int)$m[1]]) ? $res(200, $s['ordenes'][(int)$m[1]]) : $res(404, ['message' => 'order not found']);
+    }
+    if ($metodo === 'GET' && preg_match('#^/packs/(\d+)$#', $ruta, $m)) {
+        $ords = array_values(array_filter($s['ordenes'], fn($o) => (string)$o['pack_id'] === $m[1]));
+        return $ords ? $res(200, ['id' => (int)$m[1], 'orders' => array_map(fn($o) => ['id' => $o['id']], $ords), 'shipment' => ['id' => $ords[0]['shipping']['id'] ?? null]])
+                     : $res(404, ['message' => 'pack not found']);
+    }
+    if ($metodo === 'GET' && preg_match('#^/shipments/(\d+)$#', $ruta, $m)) {
+        return isset($s['envios'][$m[1]]) ? $res(200, $s['envios'][$m[1]]) : $res(404, ['message' => 'shipment not found']);
+    }
+    if (preg_match('#^/user-products/([A-Z0-9]+)/stock(?:/type/selling_address)?$#', $ruta, $m)) {
+        if ($metodo === 'PUT') $s['stock_up'][$m[1]] = (int)($datos['quantity'] ?? 0);
+        return $res(200, ['user_product_id' => $m[1], 'locations' => [['type' => 'selling_address', 'quantity' => $s['stock_up'][$m[1]] ?? 0]]], ['x-version' => '1']);
+    }
+    return $res(404, ['message' => "ruta simulada no existe: $metodo $ruta"]);
+}
+
+/** Forma del item como lo regresa ML: el SKU va en el atributo SELLER_SKU. */
+function ml_falso_item_json(array $it): array
+{
+    $attr = fn(?string $sku) => $sku !== null ? [['id' => 'SELLER_SKU', 'value_name' => $sku]] : [];
+    return [
+        'id' => $it['id'], 'title' => $it['title'], 'status' => $it['status'], 'sub_status' => $it['sub_status'] ?? [], 'available_quantity' => $it['available_quantity'],
+        'attributes' => $attr($it['seller_sku']), 'seller_custom_field' => $it['seller_custom_field'] ?? null,
+        'shipping' => $it['shipping'], 'inventory_id' => $it['inventory_id'], 'user_product_id' => $it['user_product_id'] ?? null,
+        'variations' => array_map(fn($v) => ['id' => $v['id'], 'available_quantity' => $v['available_quantity'] ?? 0,
+            'attributes' => $attr($v['seller_sku'] ?? null), 'user_product_id' => $v['user_product_id'] ?? null], $it['variations']),
+    ];
+}

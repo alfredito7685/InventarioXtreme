@@ -8,7 +8,7 @@ Solo aparecen productos con ventas cuyo mínimo actual es distinto del sugerido.
   <table class="tabla">
     <thead><tr>
       <th><input type="checkbox" id="todos-sug" aria-label="Seleccionar todos"></th>
-      <th>Marca</th><th>Modelo</th><th>SKU</th><th class="num">Vendidas</th><th class="num">Al día</th>
+      <th>Marca</th><th>Producto</th><th>SKU</th><th class="num">Vendidas</th><th class="num">Al día</th>
       <th class="num">Stock</th><th class="num">Alcanza (días)</th><th class="num">Mínimo actual</th><th class="num">Sugerido</th>
     </tr></thead>
     <tbody>
@@ -17,13 +17,13 @@ Solo aparecen productos con ventas cuyo mínimo actual es distinto del sugerido.
       <tr class="<?= $r['dias_alcanza'] !== null && $r['dias_alcanza'] < $reab ? 'fila-aviso' : '' ?>">
         <td><input type="checkbox" class="sel-sug" data-id="<?= (int)$r['id'] ?>"></td>
         <td><?= e($r['marca']) ?></td>
-        <td><a href="?p=producto&id=<?= (int)$r['id'] ?>"><?= e($r['modelo']) ?></a></td>
+        <td><a href="?p=producto&id=<?= (int)$r['id'] ?>"><?= e($r['nombre']) ?></a></td>
         <td class="mono"><?= e($r['sku']) ?></td>
         <td class="num"><?= (int)$r['vendidas'] ?></td>
         <td class="num"><?= number_format($r['prom'], 2) ?></td>
         <td class="num"><?= (int)$r['stock'] ?></td>
         <td class="num"><?= $r['dias_alcanza'] === null ? '—' : (int)floor($r['dias_alcanza']) ?></td>
-        <td class="num"><?= (int)$r['stock_min'] ?></td>
+        <td class="num"><?= (int)$r['stock_min'] ?: '—' ?></td>
         <td class="num"><input type="number" min="0" value="<?= (int)$r['sugerido'] ?>" class="val-sug" data-id="<?= (int)$r['id'] ?>" style="width:6em"></td>
       </tr>
     <?php endforeach; ?>

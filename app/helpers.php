@@ -26,6 +26,27 @@ function vista(string $nombre, array $datos = []): void
     require APP_DIR . '/views/_plantilla.php';
 }
 
+/**
+ * Vista parcial reutilizable (app/views/_<nombre>.php). No usa la plantilla.
+ * Ejemplo: parcial('paginacion', ['pg' => $pg]);
+ */
+function parcial(string $nombre, array $datos = []): void
+{
+    extract($datos, EXTR_SKIP);
+    require APP_DIR . '/views/_' . preg_replace('/[^a-z_]/', '', $nombre) . '.php';
+}
+
+// Fecha AAAA-MM-DD válida o el valor por defecto (para filtros que llegan por GET).
+function fecha_get(string $clave, string $defecto): string
+{
+    $v = (string)($_GET[$clave] ?? '');
+    if (preg_match('/^\d{4}-\d{2}-\d{2}$/', $v)) {
+        [$a, $m, $d] = array_map('intval', explode('-', $v));
+        if (checkdate($m, $d, $a)) return $v;
+    }
+    return $defecto;
+}
+
 function token_csrf(): string
 {
     if (empty($_SESSION['csrf'])) $_SESSION['csrf'] = bin2hex(random_bytes(32));
@@ -41,6 +62,10 @@ function validar_csrf(): void
 {
     $t = $_POST['csrf'] ?? ($_SERVER['HTTP_X_CSRF'] ?? '');
     if (!is_string($t) || !hash_equals(token_csrf(), $t)) {
+        // Las llamadas por fetch reciben JSON; si la sesión ya no existe, app.js manda a la entrada.
+        if (str_starts_with((string)($_GET['p'] ?? ''), 'api_')) {
+            json_respuesta(['error' => 'La sesión expiró. Recarga la página e intenta de nuevo.'] + (usuario() ? [] : ['sesion' => 'cerrada']), 419);
+        }
         http_response_code(419);
         exit('La sesión expiró. Recarga la página e intenta de nuevo.');
     }
@@ -109,4 +134,36 @@ function url_pagina(array $cambios = []): string
 function ip_cliente(): string
 {
     return substr($_SERVER['REMOTE_ADDR'] ?? '0.0.0.0', 0, 45);
+}
+
+/**
+ * Empieza una descarga CSV para Excel: UTF-8 con BOM y separador de coma (5.16).
+ * Regresa el recurso para fputcsv(); quien llama termina con exit.
+ */
+function csv_descarga(string $nombre_archivo, array $encabezados)
+{
+    $nombre_archivo = preg_replace('/[^A-Za-z0-9._-]/', '-', $nombre_archivo);
+    header('Content-Type: text/csv; charset=utf-8');
+    header('Content-Disposition: attachment; filename="' . $nombre_archivo . '"');
+    header('Cache-Control: no-store');
+    $out = fopen('php://output', 'w');
+    fwrite($out, "\xEF\xBB\xBF");
+    fputcsv($out, $encabezados);
+    return $out;
+}
+
+/** Celda segura para CSV: evita que Excel interprete =, +, -, @ al inicio como fórmula. */
+function celda_csv($v): string
+{
+    $v = (string)$v;
+    return ($v !== '' && strpbrk($v[0], '=+-@') !== false && !is_numeric($v)) ? "'" . $v : $v;
+}
+
+/** UUID v4 para formularios sin JS (id_cliente: un doble envío no duplica). */
+function uuid_v4(): string
+{
+    $b = random_bytes(16);
+    $b[6] = chr((ord($b[6]) & 0x0f) | 0x40);
+    $b[8] = chr((ord($b[8]) & 0x3f) | 0x80);
+    return vsprintf('%s%s-%s-%s-%s-%s%s%s', str_split(bin2hex($b), 4));
 }

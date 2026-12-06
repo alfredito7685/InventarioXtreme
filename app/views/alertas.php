@@ -34,10 +34,10 @@
         <?php if ($estado === 'abierta'): ?><td><input type="checkbox" name="ids[]" value="<?= (int)$a['id'] ?>"></td><?php endif; ?>
         <td><?= e(fecha_corta($a['creada'])) ?></td>
         <td><?= e($a['regla']) ?></td>
-        <td><a href="?p=producto&id=<?= (int)$a['pid'] ?>"><?= e($a['marca'] . ' ' . $a['modelo']) ?></a></td>
+        <td><a href="?p=producto&id=<?= (int)$a['pid'] ?>"><?= e(trim(($a['marca'] ?? '') . ' ' . $a['nombre'])) ?></a></td>
         <td class="mono"><?= e($a['sku']) ?></td>
         <td class="num"><?= (int)$a['stock'] ?></td>
-        <td class="num"><?= (int)$a['stock_min'] ?></td>
+        <td class="num"><?= (int)$a['stock_min'] ?: '—' ?></td>
         <td><?= e($a['mensaje']) ?></td>
       </tr>
     <?php endforeach; ?>

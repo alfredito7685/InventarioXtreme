@@ -10,9 +10,14 @@ DirectoryIndex index.php
   RewriteCond %{HTTP:X-Forwarded-Proto} !=https
   RewriteRule ^ https://%{HTTP_HOST}%{REQUEST_URI} [L,R=301]
 
-  # Nada de app/, sql/, herramientas/ ni archivos sueltos de configuración se sirve al público
-  RewriteRule ^(app|sql|herramientas)(/|$) - [F,L]
-  RewriteRule ^(config\.php|config\.example\.php|README\.md|LEEME\.md)$ - [F,L]
+  # API: /api/<ruta> → api.php/<ruta>, y que el encabezado Authorization llegue a PHP (Apache a veces lo quita)
+  RewriteCond %{HTTP:Authorization} .
+  RewriteRule .* - [E=HTTP_AUTHORIZATION:%{HTTP:Authorization}]
+  RewriteRule ^api/(.*)$ api.php/$1 [L,QSA]
+
+  # Nada de app/, sql/, herramientas/, docs/, tests/ ni archivos sueltos de configuración se sirve al público
+  RewriteRule ^(app|sql|herramientas|docs|tests)(/|$) - [F,L]
+  RewriteRule ^(config[^/]*\.php|README\.md|LEEME\.md)$ - [F,L]
   RewriteRule (^|/)\. - [F,L]
 </IfModule>
 
@@ -21,5 +26,8 @@ DirectoryIndex index.php
 </IfModule>
 
 <FilesMatch "\.(sql|md|log|bak|gs)$">
+  Require all denied
+</FilesMatch>
+<FilesMatch "^config.*\.php$">
   Require all denied
 </FilesMatch>

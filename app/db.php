@@ -42,10 +42,17 @@ function valor(string $sql, array $params = [])
 
 function ajuste_app(string $clave, $defecto = null)
 {
-    static $cache = null;
+    // Caché por petición (en $GLOBALS para que las pruebas puedan vaciarla con olvidar_caches()).
+    $cache = &$GLOBALS['__cache_ajustes'];
     if ($cache === null) {
         $cache = [];
         foreach (filas('SELECT clave, valor FROM ajustes_app') as $r) $cache[$r['clave']] = $r['valor'];
     }
     return $cache[$clave] ?? $defecto;
+}
+
+/** Vacía las cachés por petición (ajustes, reglas, publicaciones ligadas). La usan las pruebas y los procesos largos. */
+function olvidar_caches(): void
+{
+    unset($GLOBALS['__cache_ajustes'], $GLOBALS['__cache_reglas'], $GLOBALS['__cache_hay_ligadas']);
 }

@@ -3,7 +3,7 @@ $info = [
     'entrada' => ['Entrada', 'Llega mercancía: suma al stock.'],
     'salida' => ['Salida', 'Se vende o se surte: resta del stock. Un kit descuenta cada pieza.'],
     'devolucion' => ['Devolución', 'Regresa un producto vendido: suma al stock.'],
-    'ajuste' => ['Ajuste (conteo)', 'Escanea y escribe cuántas hay físicamente. La app corrige la diferencia.'],
+    'ajuste' => ['Corrección (conteo)','Escanea y escribe cuántas hay físicamente. La app corrige la diferencia.'],
     'chequeo' => ['Chequeo', 'Solo revisa si el producto es el correcto. No cambia el stock.'],
 ];
 ?>
@@ -35,12 +35,6 @@ $info = [
 
   <div id="resultado" class="resultado" hidden></div>
 
-  <div id="camara" class="camara" hidden>
-    <video id="video" playsinline muted></video>
-    <div class="camara-guia"></div>
-    <button type="button" class="btn" id="cerrar-camara">Cerrar cámara</button>
-  </div>
-
   <div id="elegir" class="modal" hidden>
     <div class="modal-caja">
       <h2>Este código es de varios productos</h2>
@@ -58,5 +52,6 @@ $info = [
     </table></div>
   </section>
 </div>
-<script src="assets/vendor/zxing.min.js"></script>
-<script src="assets/escaner.js?v=1"></script>
+<?php /* ZXing se precarga aquí para que la cámara abra rápido en iPhone; en otras pantallas se carga al abrir la cámara. */ ?>
+<script src="assets/vendor/zxing.min.js" defer></script>
+<script src="assets/escanear.js?v=3" defer></script>

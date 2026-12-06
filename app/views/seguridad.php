@@ -1,0 +1,74 @@
+<?php
+/** Seguridad (5.11): sesiones abiertas y bitácora. */
+$q = is_scalar($_GET['q'] ?? null) ? (string)$_GET['q'] : '';
+?>
+<div class="titulo-fila">
+  <h1>Seguridad</h1>
+  <?php if ($pestana === 'bitacora'): ?>
+    <div class="acciones"><a class="btn" href="<?= e(url_pagina(['csv' => '1', 'pag' => null])) ?>">Exportar CSV</a></div>
+  <?php endif; ?>
+</div>
+<p class="sutil">Quién tiene el sistema abierto ahora y el registro de accesos y cambios.</p>
+
+<nav class="pestanas" aria-label="Secciones de seguridad">
+  <a href="?p=seguridad" class="pestana <?= $pestana === 'sesiones' ? 'activa' : '' ?>">Sesiones abiertas<?php if ($pestana === 'sesiones'): ?> <span class="chip chip-mini"><?= count($sesiones) ?></span><?php endif; ?></a>
+  <a href="?p=seguridad&amp;pestana=bitacora" class="pestana <?= $pestana === 'bitacora' ? 'activa' : '' ?>">Bitácora</a>
+</nav>
+
+<?php if ($pestana === 'sesiones'): ?>
+  <p class="sutil"><?= e(texto_duracion_sesion()) ?></p>
+  <div class="tabla-scroll">
+  <table class="tabla tabla-responsiva">
+    <thead><tr><th>Quién</th><th>Tipo</th><th>Dispositivo</th><th>Entró</th><th>Último uso</th><th></th></tr></thead>
+    <tbody>
+    <?php foreach ($sesiones as $s): $esta = hash_equals($s['id'], (string)$actual); ?>
+      <tr>
+        <td class="celda-principal"><?= e($s['nombre']) ?><?php if ($esta): ?> <span class="chip chip-mini esta-pantalla">esta pantalla</span><?php endif; ?>
+          <?php if ($s['email']): ?><div class="mov-sub"><?= e($s['email']) ?></div><?php endif; ?></td>
+        <td data-etiqueta="Tipo"><?= e(NOMBRES_ROL[$s['rol']] ?? $s['rol']) ?></td>
+        <td data-etiqueta="Dispositivo"><?= e(describir_agente($s['agente'])) ?><div class="mov-sub mono"><?= e($s['ip']) ?></div></td>
+        <td data-etiqueta="Entró"><?= e(fecha_corta($s['creada'])) ?></td>
+        <td data-etiqueta="Último uso"><?= e(hace_tiempo($s['ultimo_uso'])) ?></td>
+        <td class="der celda-accion"><?php if (!$esta): ?>
+          <form method="post" onsubmit="return confirm('¿Cerrar la sesión de <?= e(addslashes($s['nombre'])) ?>? Esa pantalla regresará a la entrada.')">
+            <?= campo_csrf() ?><input type="hidden" name="sesion" value="<?= e($s['id']) ?>">
+            <button class="btn btn-chico">Cerrar sesión</button>
+          </form>
+        <?php endif; ?></td>
+      </tr>
+    <?php endforeach; ?>
+    </tbody>
+  </table>
+  </div>
+
+<?php else: ?>
+  <div class="barra-herramientas">
+    <form method="get" class="buscador-escaneo" role="search">
+      <input type="hidden" name="p" value="seguridad"><input type="hidden" name="pestana" value="bitacora">
+      <?php foreach (['desde', 'hasta', 'tipo'] as $k): if (!is_scalar($_GET[$k] ?? null) || (string)$_GET[$k] === '') continue; ?>
+        <input type="hidden" name="<?= $k ?>" value="<?= e((string)$_GET[$k]) ?>">
+      <?php endforeach; ?>
+      <input type="search" name="q" value="<?= e($q) ?>" placeholder="Busca por nombre o texto" autocomplete="off">
+    </form>
+    <?php parcial('filtros', ['conservar' => ['pestana', 'q'], 'filtros' => $filtros]); ?>
+  </div>
+  <div class="tabla-scroll">
+  <table class="tabla tabla-responsiva">
+    <thead><tr><th>Fecha y hora</th><th>Tipo</th><th>Quién</th><th>Detalle</th></tr></thead>
+    <tbody>
+    <?php if (!$pg['filas']): ?>
+      <tr class="fila-vacia"><td colspan="4"><?php parcial('vacio', ['titulo' => 'Sin registros en este periodo.', 'texto' => 'Cambia las fechas o quita los filtros.']); ?></td></tr>
+    <?php endif; ?>
+    <?php foreach ($pg['filas'] as $b): ?>
+      <tr>
+        <td class="celda-principal mono"><?= e(date('d/m/y H:i:s', strtotime($b['creado']))) ?></td>
+        <td data-etiqueta="Tipo" class="tipo-bitacora"><?= e(TIPOS_BITACORA[$b['tipo']] ?? $b['tipo']) ?></td>
+        <td data-etiqueta="Quién"><?= e($b['nombre'] ?? '—') ?><?php if ($b['ip']): ?><div class="mov-sub mono"><?= e($b['ip']) ?></div><?php endif; ?></td>
+        <td class="bitacora-detalle"><?= e($b['detalle']) ?></td>
+      </tr>
+    <?php endforeach; ?>
+    </tbody>
+  </table>
+  </div>
+  <?php parcial('paginacion', ['pg' => $pg]); ?>
+<?php endif; ?>

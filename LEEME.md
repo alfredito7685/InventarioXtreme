@@ -2,14 +2,23 @@
 
 App web para llevar el inventario de la bodega con lectores de código de barras (USB o Bluetooth) y con la cámara del celular.
 
-- **Inventario:** marca, modelo, SKU, UPC, stock y stock mínimo.
-- **Escanear:** entrada, salida, devolución, ajuste (conteo físico) y chequeo.
+- **Productos:** nombre, marca, color, tipo (de listas), códigos de barras, SKU, ubicación (piso y anaquel), existencia y aviso de mínimo.
+- **Listas:** marcas, colores, tipos y ubicaciones que se eligen sin teclear.
+- **Códigos únicos:** un código (UPC, otro código o SKU) solo puede ser de un producto. Un administrador puede marcarlo como compartido entre variantes.
+- **Entradas, Devoluciones y Dañados:** pantallas propias con lector o cámara. Entradas tiene modo "pieza por pieza". Una devolución que llega dañada entra y se aparta como dañado. Un dañado se puede "Recuperar".
+- **Escanear:** entrada, salida, devolución, corrección (conteo físico) y chequeo.
+- **La existencia nunca queda negativa:** si no alcanzan las piezas, el movimiento se rechaza. Las correcciones con diferencia y los dañados piden motivo.
 - **Alertas** que crea el equipo. Las que vienen listas son: stock mínimo, agotado, ajuste grande y **baja acelerada**. La baja acelerada avisa antes de llegar al mínimo si un producto se vende más rápido de lo normal.
 - **Stock mínimo sugerido** según la venta real.
 - **Historial completo:** quién movió qué, cuándo y por qué. El stock nunca se edita a mano.
 - **Kits:** al vender un kit se descuenta cada pieza.
 - **Complementos sin UPC:** la app genera un código interno (XC0000123) y lo imprime en etiqueta.
 - **Usuarios con roles:** administrador, compras, bodega y paquetería.
+- **Ventas con apartado y validación en puerta:** cada venta aparta sus piezas, se escanea pieza por pieza al armarla y pasa por surtida, empacada y despachada. Folio V-00001 sin huecos.
+- **11 cuentas de Mercado Libre y de 1 a 3 tiendas WooCommerce:** las ventas entran solas (con modo sombra para empezar), y el disponible se publica en cada cuenta y tienda en segundos. Colchones por producto y por publicación contra la sobreventa.
+- **Mercado Libre Full:** envíos con escaneo, piezas en tránsito, stock en los centros de ML, alertas de cobertura y "Armar sugerido".
+- **Compras, conteo físico por anaquel, panel con periodos y bitácora de todo.**
+- **API** con llaves para conectar otros sistemas con las mismas reglas.
 
 Requisitos: PHP 8.1 o mayor y MySQL 8 o MariaDB 10.6. Funciona en el hosting de Hostinger que ya tienen.
 
@@ -36,6 +45,40 @@ Pónganla en un **subdominio propio**, por ejemplo `inventario.xtremechiwas.com`
    ```
    La ruta exacta aparece en el Administrador de archivos. Si su plan no permite correr PHP en el cron, usen la URL:
    `https://inventario.xtremechiwas.com/cron/alertas.php?llave=SU_CRON_LLAVE`
+   **Cron de integraciones** (Mercado Libre y WooCommerce). Hostinger corre los cron en **horario UTC** (Chihuahua + 6 horas). Tipo PHP, con la ruta desde la carpeta principal:
+
+   | Tarea | Ruta | Horario (UTC) | Cuándo |
+   |---|---|---|---|
+   | Procesar eventos | `domains/inventario.xtremechiwas.com/public_html/cron/procesar_eventos.php` | `* * * * *` | Cada minuto |
+   | Sincronizar stock | `domains/inventario.xtremechiwas.com/public_html/cron/sincronizar_stock.php` | `* * * * *` | Cada minuto (espera 20 s al arrancar para no encimarse) |
+   | Renovar tokens de ML | `domains/inventario.xtremechiwas.com/public_html/cron/renovar_tokens_ml.php` | `*/10 * * * *` | Cada 10 minutos |
+   | Reconciliar órdenes (ML y Woo) | `domains/inventario.xtremechiwas.com/public_html/cron/reconciliar_ordenes.php` | `*/15 * * * *` | Cada 15 minutos |
+   | Reconciliar stock | `domains/inventario.xtremechiwas.com/public_html/cron/reconciliar_stock.php` | `*/10 8-11 * * *` | Cada 10 min de 2:00 a 5:59 a.m. en Chihuahua |
+   | Importar publicaciones de ML | `domains/inventario.xtremechiwas.com/public_html/cron/importar_publicaciones_ml.php` | `0 9 * * *` | 3:00 a.m. en Chihuahua |
+   | Purgar logs | `domains/inventario.xtremechiwas.com/public_html/cron/purgar_logs.php` | `30 8 * * *` | 2:30 a.m. en Chihuahua |
+   | Stock en Full | `domains/inventario.xtremechiwas.com/public_html/cron/stock_full.php` | `5 * * * *` | Cada hora (lee el stock de Full, las recepciones de los envíos y revisa las alertas de Full) |
+
+   **Encender el stock, cuenta por cuenta.** Una cuenta solo puede mandar stock si está conectada, en modo real y sin publicaciones activas sin ligar. Empiecen por la de menos ventas, revisen un día la pestaña Diferencias de stock y sigan con la siguiente. Mandar 0 pausa la publicación en ML por falta de stock; cuando vuelve a haber, se reactiva sola. Las pausadas a mano en ML no se tocan.
+
+   **Conectar Mercado Libre.** En developers.mercadolibre.com.mx → Mis aplicaciones, creen **una sola** app para las 11 cuentas:
+   - Desde el 30/08/2026, ML exige que la app de Mercado Libre esté separada de la de Mercado Pago y sin permisos de Mercado Pago (confirmen en el panel de developers al crearla).
+   - Permisos: lectura y escritura de publicaciones, ventas y envíos, y **offline_access** (sin él, ML no entrega el token para renovar).
+   - URI de redirección: `https://inventario.xtremechiwas.com/integraciones/ml_callback.php` (exacta).
+   - Copien el client_id y el client_secret a `config.php` (`ml_client_id`, `ml_client_secret`).
+   - En la app: Listas → Cuentas de Mercado Libre (una por cuenta) y luego Integraciones → **Conectar**. Inicien sesión en ML con la cuenta correcta antes de autorizar: la app rechaza un usuario de ML que ya esté conectado en otra cuenta.
+   - **Notificaciones:** en la app de ML, URL de notificaciones `https://inventario.xtremechiwas.com/integraciones/ml_notificaciones.php` y tópicos **orders_v2**, **shipments** e **items** (no activen `created_orders`: duplica avisos). Para Full activen también el tópico de **operaciones de stock de Fulfillment** (en la documentación vigente aparece como `fbm_stock_operations`; confirmen el nombre exacto en el panel de la app). Sin él, Full se actualiza igual cada hora con la tarea "Stock en Full".
+   - **Modo sombra:** cada cuenta nace en modo sombra: sus órdenes NO crean ventas, solo se comparan contra las que la bodega captura a mano (Integraciones → Modo sombra). Después de una semana sin diferencias, pasen esa cuenta a **modo real** desde el Resumen y dejen de capturar a mano sus ventas.
+   - Las ventas que entran solas las firma el usuario "Integraciones (automático)", que aparece inactivo en Cuentas: no se edita ni sirve para entrar.
+   - **Prueben primero con una sola cuenta**, con la sincronización de stock apagada. Al conectar se importan sus publicaciones; liguen las que falten en Integraciones → Publicaciones sin ligar. La pestaña **Integraciones → Resumen** pone en rojo cualquier tarea que deje de correr.
+   **Conectar las tiendas WooCommerce** (una por una):
+   - En WordPress → WooCommerce → Ajustes → Avanzado → **API REST** → Agregar clave: usuario administrador, permisos **Lectura/Escritura**. Copien la consumer key (`ck_…`) y el consumer secret (`cs_…`): Woo solo los muestra una vez.
+   - Inventen un secreto largo para los webhooks (por ejemplo, 40 letras y números al azar).
+   - En la app: Integraciones → Tiendas WooCommerce → Agregar tienda, con la dirección (`https://…`), las dos llaves, el secreto y los estados que crean venta ("Procesando" = pagado). Al guardar se prueba la conexión; también está el botón **Probar conexión**. Cada tienda crea su canal "Página: nombre".
+   - En WooCommerce → Ajustes → Avanzado → **Webhooks**, creen tres, activos, con API **WP REST API v3**, el mismo secreto y la URL que muestra la app (`…/integraciones/woo_webhook.php?tienda=N`): **Pedido creado**, **Pedido actualizado** y **Pedido eliminado**. Opcional: **Producto actualizado**.
+   - En cada producto que se vende en la tienda, activen **Gestionar inventario** (pestaña Inventario del producto o de cada variación). Los que no lo tengan aparecen con error en Integraciones.
+   - **Importar productos** desde la tarjeta de la tienda, liguen los que falten y, cuando estén todos, **Encender sincronización**. Revisen un día "Diferencias de stock" antes de conectar la siguiente tienda.
+   - Si la tienda está en un hosting que borra el encabezado de autorización, la app lo detecta y manda las llaves en la dirección (siempre por https; en el log aparecen tapadas).
+   Antes de programarlas, agreguen `llave_cifrado` en `config.php` (ver `config.example.php`) y confirmen en hPanel → Avanzado → Configuración de PHP que estén activas las extensiones `curl`, `sodium`, `pdo_mysql` y `mbstring`. Si falta algo, la app sigue funcionando y solo las integraciones se detienen, con el aviso en Integraciones.
 9. **Primer administrador:** abran `https://inventario.xtremechiwas.com`. La primera vez la app pide crear el administrador.
 10. **Usuarios:** creen uno por persona en Usuarios. Nunca compartan cuentas.
 
@@ -64,10 +107,10 @@ Pónganla en un **subdominio propio**, por ejemplo `inventario.xtremechiwas.com`
 
 | Rol | Puede |
 |---|---|
-| Administrador | Todo: importar, usuarios, deshacer cualquier movimiento, ajustes |
-| Compras | Ver, entradas, chequeo, crear y editar productos, alertas, mínimos sugeridos |
-| Bodega | Entradas, salidas, devoluciones, conteos, chequeo, ver alertas, deshacer lo propio (15 min) |
-| Paquetería | Salidas y chequeo |
+| Administrador | Todo: correcciones, aprobar conteos, cancelar ventas, usuarios, seguridad, configuración, integraciones y llaves de la API, importar, deshacer cualquier movimiento |
+| Compras | Ver, entradas, chequeo, crear y editar productos, costos, alertas y reglas, mínimos sugeridos, por resurtir, compras, registrar ventas, ligar publicaciones, planear envíos a Full, panel |
+| Bodega | Entradas, salidas, devoluciones, dañados, conteo físico, chequeo, ver alertas, deshacer lo propio (15 min), registrar, validar, empacar y despachar ventas, preparar envíos a Full y retornos, por resurtir, panel |
+| Paquetería | Salidas, chequeo, validar, empacar y despachar ventas |
 
 Para cambiar permisos, editen solo la lista `PERMISOS` en `app/permisos.php`.
 
@@ -84,26 +127,123 @@ Para cambiar permisos, editen solo la lista `PERMISOS` en `app/permisos.php`.
 9. **Actualizaciones.** Mantengan PHP actualizado en hPanel (8.2 o 8.3) y prueben en un subdominio de pruebas antes de cambiar la app en producción.
 10. **Midan.** Anoten cada semana los paquetes con error y las ventas sin stock. Si no bajan, algo del proceso no se está siguiendo.
 
-## 7. Siguientes fases (ya contempladas en la estructura)
+## 7. Actualizar la base que ya está en Hostinger (migraciones)
 
-- **Conexión con la API de Mercado Libre** para las 11 cuentas: descontar stock con cada venta y mandar el stock a las publicaciones.
-- **Amazon, web (WooCommerce) y notas de venta de WhatsApp** sobre el mismo stock.
+Cada cambio de estructura viene en `sql/migraciones/`, numerado. Se corren **en orden y una sola vez**:
+
+1. phpMyAdmin → **Exportar** → descarguen un respaldo completo y guárdenlo.
+2. Pruébenla primero en la base del sitio de pruebas (sección 8).
+3. phpMyAdmin → elijan la base → **Importar** → suban la migración (por ejemplo `002_fase2_etapa1.sql`).
+4. Revisen los reportes del final de la migración (si phpMyAdmin no los muestra, copien esas consultas en la pestaña SQL).
+5. Suban los archivos nuevos de la app **justo después** de correr la migración: el código nuevo necesita la estructura nueva.
+
+| Migración | Qué hace |
+|---|---|
+| `002_fase2_etapa1.sql` | Listas (marca, color, tipo), ubicaciones, `modelo` → `nombre`, SKU opcional, mínimo opcional, códigos compartidos, bitácora |
+| `002_fase2_etapa2.sql` | Tipo de movimiento "Dañado", motivo, `id_cliente` contra dobles envíos, devoluciones por cancelación, movimiento de origen. Al final reporta productos con existencia negativa |
+| `002_fase2_etapa3.sql` | Trabajadores, canales de venta, cuentas de Mercado Libre y de pago, paqueterías, ventas con folio, partidas, avance de la validación en puerta y apartado (`reservado`) |
+| `002_fase2_etapa7.sql` | Sesiones registradas (pantalla Seguridad), último acceso de cada cuenta y configuración de la empresa (nombre, logo, colores, duración de la sesión). Al correrla, todos tienen que volver a entrar una vez |
+| `002_fase2_etapa8.sql` | Proveedores, órdenes de compra, conteo físico por anaquel, costo y precio de los productos (y de cada partida vendida), proveedor y costo opcionales en las entradas, canal WhatsApp en las alertas y teléfono en las cuentas |
+| `003_integraciones.sql` | Base de las integraciones: cuentas de ML con tokens cifrados, tiendas WooCommerce, publicaciones externas y su liga con los productos, bandeja de eventos entrantes, cola de stock, log de llamadas, órdenes de ML por venta y el "colchón para publicaciones" de cada producto. No conecta nada todavía |
+| `004_ventas_ml.sql` | Ventas de Mercado Libre que entran solas: modo sombra por cuenta (comparación contra lo capturado a mano) y avisos de integraciones (venta cancelada que ya se armó, paquete que salió sin escanear, sobreventa…) |
+| `005_full.sql` | Mercado Libre Full: envíos a Full con folio F, movimientos "Envío a Full" y "Retorno de Full", stock que ML reporta en sus centros, operaciones de Full, días de reabasto y objetivo, y las alertas de Full (cobertura baja, agotado, sin stock en bodega, no disponible, envío con diferencias) |
+| `006_api.sql` | Llaves de la API interna (solo se guarda su hash) y el conteo por minuto para el límite de 60 peticiones |
+
+## 8. Entorno para programar y probar
+
+Nunca se prueba directo en Hostinger. En la Mac:
+
+1. **Herramientas de Apple** (para git): `xcode-select --install`.
+2. **Homebrew** (https://brew.sh) y luego: `brew install php mysql` y `brew services start mysql`.
+   - Otra opción es Docker Desktop: `docker run -d --name inv-mysql -e MYSQL_ROOT_PASSWORD=local -p 3306:3306 mysql:8`.
+3. **Base de datos local:**
+   ```
+   mysql -u root -e "CREATE DATABASE inventario_local CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci"
+   mysql -u root inventario_local < sql/schema.sql
+   ```
+   Cuando existan migraciones (`sql/migraciones/*.sql`), en una base que ya existe se corren en orden. En una base nueva basta `schema.sql`.
+4. **config.php local:** copia `config.example.php` a `config.php`, pon `host` `127.0.0.1`, la base `inventario_local`, usuario `root`, y `'depurar' => true`. Ese archivo nunca se sube.
+5. **Arrancar:** desde la carpeta del proyecto:
+   ```
+   php -S localhost:8000 -t . herramientas/router_local.php
+   ```
+   Abre http://localhost:8000. El router bloquea `app/`, `sql/`, `herramientas/` y `config.php`, igual que el `.htaccess` en Hostinger.
+6. **La cámara** solo funciona en `localhost` o con https. Para probarla desde el celular hace falta https (por ejemplo, un subdominio de pruebas en Hostinger).
+7. **Datos de prueba** (solo en una base cuyo nombre diga prueba, test, local o dev): `php herramientas/datos_prueba.php` crea 4 trabajadores, 2 cuentas de ML, 2 cuentas de pago, 200 productos con código y ubicación, 1,000 movimientos y 50 ventas en todos los estados.
+8. **Pruebas automáticas** (sección 8 del documento de la fase 2: ventas, apartado, kits, cancelaciones, permisos por URL, Mercado Libre y WooCommerce con simuladores, Full, API y la prueba de carga de 500 ventas). Usan **otra base**, porque la borran en cada prueba:
+   ```
+   mysql -u root -e "CREATE DATABASE inventario_pruebas CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci"
+   cp config.example.php config.pruebas.php      # base inventario_pruebas, depurar => true y una llave_cifrado
+   INVENTARIO_CONFIG=config.pruebas.php php tests/correr.php              # todas
+   INVENTARIO_CONFIG=config.pruebas.php php tests/correr.php --sin-carga  # sin la de carga (la más lenta)
+   INVENTARIO_CONFIG=config.pruebas.php php tests/correr.php woo          # solo las que digan "woo"
+   ```
+   Nunca llaman a Mercado Libre ni a WooCommerce de verdad: usan `tests/simuladores/`. `config.pruebas.php` tampoco se sube.
+9. **Consistencia:** `php herramientas/verificar_existencias.php` revisa que cada existencia sea la suma de sus movimientos y que lo apartado cuadre con las ventas pendientes y los envíos a Full en preparación. No corrige nada.
+10. **Rendimiento:** en la base local, `php herramientas/datos_prueba.php --movimientos=100000` y luego `php herramientas/medir_rendimiento.php`: el panel, el historial y los contadores deben quedar abajo de 1 segundo.
+
+## 9. API para otros sistemas
+
+`https://inventario.xtremechiwas.com/api.php/<ruta>` (o `/api/<ruta>`). Las llaves se crean en **Integraciones → API**: se muestran una sola vez y se guardan como hash. Cada llave tiene sus permisos y un límite de 60 peticiones por minuto; todo lo que escribe queda en la bitácora con su nombre.
+
+- La llave va **siempre** en el encabezado `Authorization: Bearer ixk_…`. Si llega en la dirección, la API la rechaza: revóquenla y creen otra.
+- Cuerpo y respuestas en JSON. Errores: `{"error":{"codigo":"…","mensaje":"…"}}` con 400 (petición mal hecha), 401 (llave), 403 (permiso), 404, 409 (duplicado o estado que no lo permite), 422 (regla del negocio, por ejemplo "no hay suficientes piezas") y 429 (límite; trae `Retry-After`).
+- Listas con `?pagina=` y `?por_pagina=` (máximo 100).
+
+| Método | Ruta | Permiso | Qué hace |
+|---|---|---|---|
+| GET | `/productos` (`?q=`, `?activo=`) | consultar | Productos con existencia, apartado y disponible |
+| GET | `/productos/buscar?codigo=` | consultar | Por SKU o código de barras |
+| GET | `/productos/por-resurtir` | consultar | Los que llegaron a su mínimo, con sugerido |
+| GET | `/productos/{id}`, `/productos/{id}/disponible`, `/productos/{id}/movimientos` | consultar | Ficha, disponible por publicación, kardex |
+| POST, PATCH | `/productos`, `/productos/{id}` | productos | Alta (nace en 0) y edición parcial |
+| POST | `/productos/{id}/codigos` | productos | Agrega un código (`codigo`, `tipo`: upc u otro) |
+| GET | `/movimientos` (`?producto_id=`, `?tipo=`, `?desde=`, `?hasta=`) | consultar | Historial |
+| POST | `/movimientos` | movimientos / correcciones | `{"tipo":"entrada","producto_id":1,"cantidad":5,"id_cliente":"uuid"}` o `{"movimientos":[…]}` en una sola transacción. Con el mismo `id_cliente` no se duplica |
+| GET | `/ventas` (`?estado=`, `?canal_id=`, `?numero_venta=`, `?desde=`), `/ventas/{id}` | consultar | Ventas con partidas y avance |
+| POST | `/ventas` | ventas | Registra y aparta. Mismo canal + cuenta + número (o mismo `id_cliente`) regresa la que ya existe con 200 |
+| PATCH | `/ventas/{id}` | ventas | Edita una venta pendiente capturada a mano |
+| POST | `/ventas/{id}/escaneos`, `/surtir`, `/empacar`, `/despachar` | ventas_proceso | Ciclo de la venta (`{"codigo":"…"}`, `{"paqueteria_id":1,"guia":"…"}`) |
+| POST | `/ventas/{id}/cancelar` | ventas_cancelar | `{"motivo":"…"}`. Una despachada no se cancela (409) |
+| GET | `/panel` (`?periodo=dia|semana|mes`, `?fecha=`) | consultar | Cifras del panel |
+| GET | `/bitacora`, `/integraciones/estado` | estado | Bitácora; cron, bandeja, cola de stock y avisos |
+
+Ejemplo: `curl -H "Authorization: Bearer ixk_…" https://inventario.xtremechiwas.com/api.php/productos/buscar?codigo=7501234567893`
+
+## 10. Siguientes fases (ya contempladas en la estructura)
+
+- **Amazon y notas de venta de WhatsApp** sobre el mismo stock.
 - **Estudio de mercado para los mínimos:** cruzar las ventas propias con la demanda en Mercado Libre.
 - **Guías de mensajería** generadas con los datos de la orden.
 
-## 8. Estructura de archivos
+## 11. Estructura de archivos
 
 ```
-index.php              Entrada de la app (todas las páginas)
-config.example.php     Plantilla de configuración → copiar como config.php
-app/                   Lógica (no accesible desde internet)
-  controladores.php    Páginas y acciones
-  inventario.php       Movimientos, kits, ritmo de venta
-  alertas.php          Motor de alertas y correos
-  permisos.php         Roles y permisos
-  views/               Pantallas
-assets/                Estilos, scripts y lectores de código (ZXing, JsBarcode)
-cron/alertas.php       Revisión de alertas cada hora
-sql/schema.sql         Estructura de la base de datos
-herramientas/          Script para consolidar las hojas de Google
+index.php                Entrada de la app (todas las pantallas)
+api.php                  API para otros sistemas (sección 9)
+config.example.php       Plantilla de configuración → copiar como config.php (y config.pruebas.php para las pruebas)
+app/                     Lógica (no accesible desde internet)
+  bootstrap.php          Carga todo; lee config.php
+  controladores.php      Entrada, panel, escanear, alertas, historial… y carga controladores/
+  controladores/         productos, listas, movimientos, ventas, resurtir, cuentas (usuarios, seguridad, configuración),
+                         compras, conteo, integraciones (incluye llaves de la API) y full
+  inventario.php         Movimientos (única forma de cambiar existencias), kits, ritmo de venta, búsqueda
+  ventas.php             Ventas: registrar, apartar, escanear, surtir, empacar, despachar, cancelar
+  compras.php, conteo.php, full.php, dashboard.php, alertas.php, seguridad.php, configuracion.php, catalogos.php
+  permisos.php           Roles y permisos (la matriz está aquí)
+  api.php                Llaves, permisos y rutas de la API
+  integraciones/         cifrado, transporte (HTTP), eventos (bandeja), stock_publicado (cola y disponible_para),
+                         publicaciones, mercadolibre (OAuth, importación), ml_ventas, ml_stock, ml_full,
+                         ventas_externas (ventas que entran solas y avisos), woocommerce
+  views/                 Pantallas; las que empiezan con _ son componentes (parcial())
+integraciones/           Puntos públicos: ml_notificaciones.php, ml_callback.php y woo_webhook.php
+cron/                    Tareas programadas (sección 2): alertas, procesar_eventos, sincronizar_stock, renovar_tokens_ml,
+                         importar_publicaciones_ml, reconciliar_ordenes, reconciliar_stock, stock_full, purgar_logs
+assets/                  Estilos y scripts (escaner.js: lector USB/Bluetooth y cámara para cualquier pantalla)
+sql/schema.sql           Estructura completa para una instalación nueva
+sql/migraciones/         Cambios para una base que ya existe (sección 7)
+herramientas/            router_local.php (php -S), verificar_existencias.php, datos_prueba.php, medir_rendimiento.php,
+                         consolidar-inventarios.gs (pasar las hojas de Google)
+tests/                   correr.php y prueba_*.php; simuladores/ de Mercado Libre y WooCommerce
+docs/                    Documento de la fase 2
 ```

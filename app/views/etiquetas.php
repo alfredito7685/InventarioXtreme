@@ -2,7 +2,7 @@
 <html lang="es">
 <head>
 <meta charset="utf-8">
-<title>Etiqueta <?= e($p['sku']) ?></title>
+<title>Etiqueta <?= e($codigo) ?></title>
 <style>
   @page { size: 50mm 25mm; margin: 0; }
   body { margin: 0; font-family: Arial, Helvetica, sans-serif; }
@@ -26,7 +26,7 @@
 </form>
 <?php for ($i = 0; $i < $cantidad; $i++): ?>
   <div class="etiqueta">
-    <div class="txt"><?= e(mb_substr($p['marca'] . ' ' . $p['modelo'], 0, 60)) ?></div>
+    <div class="txt"><?= e(mb_substr(trim(($p['marca'] ?? '') . ' ' . $p['nombre']), 0, 60)) ?></div>
     <svg class="barcode" data-codigo="<?= e($codigo) ?>"></svg>
   </div>
 <?php endfor; ?>

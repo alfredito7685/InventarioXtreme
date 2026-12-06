@@ -118,7 +118,10 @@ const LISTAS_REGISTRO = [
     ],
     'cuenta_pago' => [
         'tabla' => 'cuentas_pago', 'columna' => 'nombre', 'singular' => 'cuenta de pago', 'plural' => 'Cuentas de pago',
-        'campos' => ['nombre' => ['Nombre', 'texto', 80, true]],
+        'campos' => [
+            'nombre' => ['Nombre', 'texto', 80, true],
+            'terminacion' => ['Terminación de la tarjeta', 'terminacion', 4, false],
+        ],
         'usos' => 'SELECT COUNT(*) FROM ventas v WHERE v.cuenta_pago_id = x.id',
         'orden' => 'x.nombre',
     ],
@@ -126,6 +129,16 @@ const LISTAS_REGISTRO = [
         'tabla' => 'paqueterias', 'columna' => 'nombre', 'singular' => 'paquetería', 'plural' => 'Paqueterías',
         'campos' => ['nombre' => ['Nombre', 'texto', 60, true]],
         'usos' => 'SELECT COUNT(*) FROM ventas v WHERE v.paqueteria_id = x.id',
+        'orden' => 'x.nombre',
+    ],
+    // Teléfonos (WhatsApp) de la empresa donde se hacen las ventas: se eligen en cada nota de venta.
+    'linea_venta' => [
+        'tabla' => 'lineas_venta', 'columna' => 'nombre', 'singular' => 'teléfono de venta', 'plural' => 'Teléfonos de venta',
+        'campos' => [
+            'nombre' => ['Nombre', 'texto', 60, true],
+            'numero' => ['Número', 'texto', 20, false],
+        ],
+        'usos' => 'SELECT COUNT(*) FROM ventas v WHERE v.linea_venta_id = x.id',
         'orden' => 'x.nombre',
     ],
     // Clientes de las notas de venta: se manejan en ?p=clientes (no es pestaña de Listas).
@@ -154,6 +167,32 @@ function opciones_lista(string $lista, ?int $incluir_id = null): array
     $op = [];
     foreach (filas("SELECT x.id, x.$col n FROM {$d['tabla']} x WHERE x.activo = 1 OR x.id = ? ORDER BY {$d['orden']}", [(int)$incluir_id]) as $r) {
         $op[(int)$r['id']] = $r['n'];
+    }
+    return $op;
+}
+
+/** Cuentas de pago para elegir: "BBVA ·· 1234" (activas, más la actual). */
+function opciones_cuentas_pago(?int $incluir_id = null): array
+{
+    $op = [];
+    foreach (filas('SELECT id, nombre, terminacion FROM cuentas_pago WHERE activo = 1 OR id = ? ORDER BY nombre', [(int)$incluir_id]) as $r) {
+        $op[(int)$r['id']] = texto_cuenta_pago($r['nombre'], $r['terminacion']);
+    }
+    return $op;
+}
+
+function texto_cuenta_pago(?string $nombre, ?string $terminacion): string
+{
+    if ($nombre === null) return '—';
+    return $terminacion ? "$nombre ·· $terminacion" : $nombre;
+}
+
+/** Teléfonos de venta para elegir: "WHATSAPP 1 · 6141234567". */
+function opciones_lineas_venta(?int $incluir_id = null): array
+{
+    $op = [];
+    foreach (filas('SELECT id, nombre, numero FROM lineas_venta WHERE activo = 1 OR id = ? ORDER BY nombre', [(int)$incluir_id]) as $r) {
+        $op[(int)$r['id']] = $r['numero'] ? "{$r['nombre']} · {$r['numero']}" : $r['nombre'];
     }
     return $op;
 }

@@ -6,6 +6,10 @@
 --     imprime: cliente, condiciones, envío, descuento, IVA y anticipo. Los datos del cliente se
 --     leen de `clientes` al mostrar la nota: si se corrigen, la nota sale corregida.
 --     El precio de cada producto ya vive en venta_partidas.
+--   - lineas_venta: los teléfonos (WhatsApp) de la empresa donde se hacen las ventas.
+--   - cuentas_pago.terminacion: últimos 4 dígitos de la tarjeta donde se recibe el pago.
+--     Cada nota guarda quién vendió (vendedor_id), en qué teléfono (linea_venta_id) y a qué
+--     tarjeta se pagó (cuenta_pago_id), para el resumen de ventas y pagos por vendedor.
 --   - Todo el texto capturado a mano pasa a MAYÚSCULAS (desde ahora la app lo guarda así).
 --     No se tocan correos, usuarios de acceso, contraseñas, llaves, URLs, la bitácora (es historia)
 --     ni lo que llega de Mercado Libre o WooCommerce (títulos y números externos).
@@ -36,10 +40,23 @@ CREATE TABLE clientes (
   UNIQUE KEY nombre (nombre)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
+-- Teléfonos de la empresa donde se vende (Listas → Teléfonos de venta).
+CREATE TABLE lineas_venta (
+  id INT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+  nombre VARCHAR(60) NOT NULL,                 -- "WHATSAPP VENTAS 1"
+  numero VARCHAR(20) NULL,                     -- el número del teléfono
+  activo TINYINT(1) NOT NULL DEFAULT 1,
+  UNIQUE KEY nombre (nombre)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+-- Terminación de la tarjeta de cada cuenta de pago (Listas → Cuentas de pago).
+ALTER TABLE cuentas_pago ADD COLUMN terminacion CHAR(4) NULL AFTER nombre;
+
 ALTER TABLE ventas
   ADD COLUMN es_nota TINYINT(1) NOT NULL DEFAULT 0 AFTER es_full,
   ADD COLUMN cliente_id INT UNSIGNED NULL AFTER es_nota,
-  ADD COLUMN condiciones VARCHAR(40) NULL AFTER cliente_id,          -- CONTADO, CRÉDITO 15 DÍAS…
+  ADD COLUMN linea_venta_id INT UNSIGNED NULL AFTER cliente_id,     -- teléfono donde se vendió
+  ADD COLUMN condiciones VARCHAR(40) NULL AFTER linea_venta_id,          -- CONTADO, CRÉDITO 15 DÍAS…
   ADD COLUMN envio_via VARCHAR(60) NULL AFTER condiciones,           -- paquetería o "RECOGE EN TIENDA"
   ADD COLUMN costo_envio DECIMAL(10,2) NOT NULL DEFAULT 0 AFTER envio_via,
   ADD COLUMN descuento DECIMAL(10,2) NOT NULL DEFAULT 0 AFTER costo_envio,
@@ -47,7 +64,9 @@ ALTER TABLE ventas
   ADD COLUMN anticipo DECIMAL(10,2) NOT NULL DEFAULT 0 AFTER iva_tasa,
   ADD INDEX es_nota (es_nota, id),
   ADD INDEX cliente_id (cliente_id),
-  ADD CONSTRAINT fk_ventas_cliente FOREIGN KEY (cliente_id) REFERENCES clientes(id);
+  ADD INDEX linea_venta_id (linea_venta_id),
+  ADD CONSTRAINT fk_ventas_cliente FOREIGN KEY (cliente_id) REFERENCES clientes(id),
+  ADD CONSTRAINT fk_ventas_linea FOREIGN KEY (linea_venta_id) REFERENCES lineas_venta(id);
 
 -- Folio propio de las notas: N-00001, N-00002… (las demás ventas siguen con V-).
 INSERT INTO folios (clave, ultimo) VALUES ('nota', 0);

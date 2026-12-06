@@ -96,7 +96,8 @@ $quien_cuando = function (?string $nombre, ?string $fecha) { return $fecha ? e((
       <dt>Día de la venta</dt><dd><?= e(date('d/m/Y', strtotime($v['fecha_venta']))) ?></dd>
       <dt>Vendió</dt><dd><?= e($v['vendedor'] ?? '—') ?></dd>
       <dt>Saca</dt><dd><?= e($v['surtidor'] ?? 'Sin asignar') ?></dd>
-      <dt>Pago</dt><dd><?= e($v['cuenta_pago'] ?? '—') ?></dd>
+      <?php if ($v['linea_venta']): ?><dt>Teléfono de venta</dt><dd><?= e($v['linea_venta'] . ($v['linea_numero'] ? ' · ' . $v['linea_numero'] : '')) ?></dd><?php endif; ?>
+      <dt>Pago</dt><dd><?= e(texto_cuenta_pago($v['cuenta_pago'], $v['cuenta_pago_terminacion'])) ?></dd>
       <?php if ($v['nota']): ?><dt>Nota</dt><dd><?= e($v['nota']) ?></dd><?php endif; ?>
     </dl>
   </section>

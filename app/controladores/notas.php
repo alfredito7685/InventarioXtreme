@@ -3,6 +3,7 @@ declare(strict_types=1);
 
 /* ---------- Notas de venta · ?p=notas (migración 007) ----------
    ?p=notas              lista de notas con búsqueda y filtro por estado
+   ?p=notas&tab=resumen  ventas y pagos por vendedor, teléfono de venta y tarjeta en un periodo (&csv=1 para Excel)
    ?p=nota_nueva         crear: cliente, productos con precio, condiciones, envío, descuento, IVA, anticipo
    ?p=nota_editar&id=N   editar mientras está pendiente de surtir (igual que una venta)
    ?p=clientes           catálogo de clientes
@@ -13,6 +14,7 @@ declare(strict_types=1);
 function pagina_notas(string $metodo): void
 {
     exigir('ventas_registrar');
+    if (($_GET['tab'] ?? '') === 'resumen') { pantalla_resumen_notas(); return; }
     $w = ['v.es_nota = 1'];
     $par = [];
     $estado = is_string($_GET['estado'] ?? null) && isset(ESTADOS_VENTA[$_GET['estado']]) ? $_GET['estado'] : '';
@@ -42,6 +44,31 @@ function pagina_notas(string $metodo): void
             ['nombre' => 'estado', 'etiqueta' => 'Estado', 'opciones' => ESTADOS_VENTA],
             ['nombre' => 'cliente', 'etiqueta' => 'Cliente', 'opciones' => todos_lista('cliente')],
         ],
+    ]);
+}
+
+/** Resumen del periodo (por día de la venta; sin canceladas). Por omisión, el mes en curso. */
+function pantalla_resumen_notas(): void
+{
+    $fecha = fn(string $k, string $def) => is_string($_GET[$k] ?? null) && preg_match('/^\d{4}-\d{2}-\d{2}$/', $_GET[$k]) ? $_GET[$k] : $def;
+    $desde = $fecha('desde', date('Y-m-01'));
+    $hasta = $fecha('hasta', date('Y-m-d'));
+    if ($hasta < $desde) [$desde, $hasta] = [$hasta, $desde];
+    $notas = notas_del_periodo($desde, $hasta);
+    if (($_GET['csv'] ?? '') === '1') {
+        $out = csv_descarga("notas-$desde-a-$hasta.csv", ['Folio', 'Dia', 'Cliente', 'Vendedor', 'Telefono de venta', 'Tarjeta del pago', 'Piezas', 'Total', 'Pagado', 'Saldo', 'Estado']);
+        foreach ($notas as $n) {
+            fputcsv($out, array_map('celda_csv', [$n['folio'], date('d/m/Y', strtotime($n['fecha_venta'])), $n['cliente'] ?? '', $n['vendedor'] ?? '',
+                $n['texto_linea'], $n['texto_tarjeta'], $n['piezas'], number_format($n['totales']['total'], 2, '.', ''),
+                number_format($n['totales']['anticipo'], 2, '.', ''), number_format($n['totales']['saldo'], 2, '.', ''), etiqueta_estado_venta($n['estado'])]));
+        }
+        exit;
+    }
+    vista('notas_resumen', [
+        'titulo' => 'Resumen de notas de venta',
+        'desde' => $desde,
+        'hasta' => $hasta,
+        'res' => resumen_notas($notas),
     ]);
 }
 
@@ -147,10 +174,12 @@ function pantalla_nota(?array $v, string $metodo): void
             $canal = fila('SELECT pide_cuenta_ml FROM canales_venta WHERE id = ?', [$d['canal_id']]);
             if ($canal['pide_cuenta_ml'] && (!$v || (int)$v['canal_id'] !== (int)$d['canal_id'])) throw new RuntimeException('Las ventas de Mercado Libre llegan solas: elige otro canal para la nota.');
             $cliente = cliente_de_formulario($_POST, $v ? (int)$v['cliente_id'] : null);
-            $nota = datos_nota_de_formulario($_POST, $partidas, $cliente);   // valida todo antes de guardar el cliente nuevo
+            $nota = datos_nota_de_formulario($_POST, $partidas, $cliente, $v);   // valida todo antes de guardar el cliente nuevo
+            // Para registrar el pago: si ya pagó algo, se pide la tarjeta donde se recibió.
+            if ((float)$nota['anticipo'] > 0 && !$d['cuenta_pago_id']) throw new RuntimeException('Elige la tarjeta donde se recibió el pago.');
             if (!empty($cliente['nuevo'])) {
                 $cliente = $cliente_creado = guardar_cliente_nuevo($cliente);
-                $nota = datos_nota_de_formulario($_POST, $partidas, $cliente);
+                $nota = datos_nota_de_formulario($_POST, $partidas, $cliente, $v);
             }
             if ($v) {
                 $avisos = editar_venta((int)$v['id'], $d, $partidas, (int)usuario()['id'], $nota);

@@ -93,6 +93,33 @@ $cliente_sel = $v_form('cliente_id');
     </label>
   </div>
 
+  <?php if ($es_nota): ?>
+  <section class="nota-venta-pago">
+    <h2>Venta y pago</h2>
+    <p class="sutil">Con esto se cuentan las ventas de cada vendedor, en cada teléfono, y los pagos que llegan a cada tarjeta (Notas de venta → Resumen).</p>
+    <div class="form-venta-datos">
+      <label>Teléfono donde se vendió <span class="rojo">*</span>
+        <select name="linea_venta_id" required>
+          <option value="">Elige…</option>
+          <?php foreach ($opciones['lineas_venta'] as $id => $n): ?>
+            <option value="<?= (int)$id ?>" <?= $v_form('linea_venta_id') === (string)$id ? 'selected' : '' ?>><?= e($n) ?></option>
+          <?php endforeach; ?>
+        </select>
+        <?php if (!$opciones['lineas_venta']): ?><small class="ayuda rojo">No hay teléfonos de venta. <?= puede('listas') ? '<a href="?p=listas&amp;tab=linea_venta">Agrégalos en Listas</a>.' : 'Pide a un administrador que los agregue en Listas.' ?></small><?php endif; ?>
+      </label>
+      <label>Tarjeta donde se recibió el pago <span class="sutil">(terminación)</span>
+        <select name="cuenta_pago_id" id="nota-tarjeta">
+          <option value="">Todavía no paga</option>
+          <?php foreach ($opciones['cuentas_pago'] as $id => $n): ?>
+            <option value="<?= (int)$id ?>" <?= $v_form('cuenta_pago_id') === (string)$id ? 'selected' : '' ?>><?= e($n) ?></option>
+          <?php endforeach; ?>
+        </select>
+        <small class="ayuda">Obligatoria si hay anticipo (lo que ya pagó). Las tarjetas y su terminación se dan de alta en Listas → Cuentas de pago.</small>
+      </label>
+    </div>
+  </section>
+  <?php endif; ?>
+
   <fieldset class="canales">
     <legend>Canal de la venta <span class="rojo">*</span></legend>
     <?php foreach ($opciones['canales'] as $c): ?>
@@ -116,9 +143,10 @@ $cliente_sel = $v_form('cliente_id');
     <label data-segun="numero" hidden>Número de venta <span class="rojo">*</span>
       <input name="numero_venta" value="<?= e($v_form('numero_venta')) ?>" maxlength="60" inputmode="numeric">
     </label>
-    <label data-segun="telefono" hidden>Teléfono <span class="rojo">*</span>
+    <label data-segun="telefono" hidden><?= $es_nota ? 'Teléfono del cliente' : 'Teléfono' ?> <span class="rojo">*</span>
       <input name="telefono" value="<?= e($v_form('telefono')) ?>" maxlength="20" inputmode="tel" placeholder="10 dígitos">
     </label>
+    <?php if (!$es_nota): ?>
     <label>A qué cuenta fue el pago
       <select name="cuenta_pago_id">
         <option value="">Sin especificar</option>
@@ -127,6 +155,7 @@ $cliente_sel = $v_form('cliente_id');
         <?php endforeach; ?>
       </select>
     </label>
+    <?php endif; ?>
   </div>
 
   <section class="venta-productos">
@@ -206,4 +235,4 @@ $cliente_sel = $v_form('cliente_id');
     <button type="button" class="btn" id="elegir-cancelar">Cancelar</button>
   </div>
 </div>
-<script src="assets/venta_form.js?v=3" defer></script>
+<script src="assets/venta_form.js?v=4" defer></script>

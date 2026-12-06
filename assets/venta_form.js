@@ -189,6 +189,7 @@
     if (esNota && !selCliente.value) motivo = 'Elige el cliente.';
     else if (esNota && selCliente.value === 'nuevo' && !form['cliente[nombre]'].value.trim()) motivo = 'Escribe el nombre del cliente nuevo.';
     else if (!form.vendedor_id.value) motivo = 'Elige quién hizo la venta.';
+    else if (esNota && !form.linea_venta_id.value) motivo = 'Elige el teléfono donde se vendió.';
     else if (!c) motivo = 'Elige el canal de la venta.';
     else if (c.dataset.pideCuentaMl === '1' && !form.cuenta_ml_id.value) motivo = 'Elige la cuenta de Mercado Libre.';
     else if (c.dataset.pideNumero === '1' && !form.numero_venta.value.trim()) motivo = 'Escribe el número de venta.';
@@ -199,6 +200,7 @@
     else if (esNota && ['costo_envio', 'descuento', 'anticipo'].some(function (n) { return isNaN(importe(form[n].value)); })) motivo = 'Revisa envío, descuento y anticipo: escribe importes como 1250.50.';
     else if (esNota && t.descuento > t.subtotal) motivo = 'El descuento no puede ser mayor que el subtotal.';
     else if (esNota && t.anticipo > t.total + 0.001) motivo = 'El anticipo no puede ser mayor que el total.';
+    else if (esNota && t.anticipo > 0 && !form.cuenta_pago_id.value) motivo = 'Elige la tarjeta donde se recibió el pago.';
     $('venta-vacia').hidden = Object.keys(lineas).length > 0;
     razon.hidden = !motivo;
     razon.textContent = motivo;

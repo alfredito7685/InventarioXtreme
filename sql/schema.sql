@@ -173,6 +173,7 @@ CREATE TABLE cuentas_ml (
 CREATE TABLE cuentas_pago (
   id INT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
   nombre VARCHAR(80) NOT NULL,
+  terminacion CHAR(4) NULL,                   -- últimos 4 dígitos de la tarjeta (007)
   activo TINYINT(1) NOT NULL DEFAULT 1,
   UNIQUE KEY nombre (nombre)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
@@ -212,6 +213,15 @@ CREATE TABLE folios (
   ultimo BIGINT UNSIGNED NOT NULL
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 INSERT INTO folios (clave, ultimo) VALUES ('venta', 0), ('full', 0), ('nota', 0);
+
+-- Teléfonos de la empresa donde se vende (007).
+CREATE TABLE lineas_venta (
+  id INT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+  nombre VARCHAR(60) NOT NULL,                 -- "WHATSAPP VENTAS 1"
+  numero VARCHAR(20) NULL,                     -- el número del teléfono
+  activo TINYINT(1) NOT NULL DEFAULT 1,
+  UNIQUE KEY nombre (nombre)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 -- Clientes de las notas de venta (etapa 007).
 CREATE TABLE clientes (
@@ -256,6 +266,7 @@ CREATE TABLE ventas (
   -- Los datos del cliente se leen de `clientes` (si se corrigen, la nota sale corregida).
   es_nota TINYINT(1) NOT NULL DEFAULT 0,
   cliente_id INT UNSIGNED NULL,
+  linea_venta_id INT UNSIGNED NULL,            -- teléfono donde se vendió
   condiciones VARCHAR(40) NULL,                -- CONTADO, CRÉDITO 15 DÍAS…
   envio_via VARCHAR(60) NULL,                  -- paquetería o "RECOGE EN TIENDA"
   costo_envio DECIMAL(10,2) NOT NULL DEFAULT 0,
@@ -297,7 +308,9 @@ CREATE TABLE ventas (
   CONSTRAINT fk_ventas_paqueteria FOREIGN KEY (paqueteria_id) REFERENCES paqueterias(id),
   INDEX es_nota (es_nota, id),
   INDEX cliente_id (cliente_id),
+  INDEX linea_venta_id (linea_venta_id),
   CONSTRAINT fk_ventas_cliente FOREIGN KEY (cliente_id) REFERENCES clientes(id),
+  CONSTRAINT fk_ventas_linea FOREIGN KEY (linea_venta_id) REFERENCES lineas_venta(id),
   CONSTRAINT fk_ventas_tienda FOREIGN KEY (tienda_woo_id) REFERENCES tiendas_woo(id)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 

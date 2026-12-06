@@ -9,6 +9,10 @@ $q = is_scalar($_GET['q'] ?? null) ? (string)$_GET['q'] : '';
     <a class="btn btn-primario" href="?p=nota_nueva">+ Nueva nota</a>
   </div>
 </div>
+<nav class="pestanas" aria-label="Notas de venta">
+  <a href="?p=notas" class="pestana activa" aria-current="page">Notas</a>
+  <a href="?p=notas&amp;tab=resumen" class="pestana">Resumen</a>
+</nav>
 <p class="sutil">Una nota de venta es una venta con cliente y precios: aparta las piezas y se valida, surte y despacha como cualquier venta. Se imprime con el botón "Imprimir nota".</p>
 
 <div class="barra-herramientas">

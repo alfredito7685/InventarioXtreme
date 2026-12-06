@@ -104,9 +104,9 @@ $cols = $con_precios ? 8 : 6;
     <div><span>FECHA DE PEDIDO</span><?= e(date('d/m/Y', strtotime($v['fecha_venta']))) ?></div>
     <div><span>CONDICIONES</span><?= e($v['condiciones'] ?? '—') ?></div>
     <div><span>ENVÍO VÍA</span><?= e($v['envio_via'] ?? ($v['paqueteria'] ?? '—')) ?></div>
-    <div><span>CANAL</span><?= e($v['canal']) ?></div>
+    <div><span>TEL. DE VENTA</span><?= e($v['linea_numero'] ?: ($v['linea_venta'] ?? $v['canal'])) ?></div>
     <div><span>FECHA DE NOTA</span><?= e($fecha_nota) ?></div>
-    <div><span>PÁGINA</span>1</div>
+    <div><span>PAGO A TARJETA</span><?= $v['cuenta_pago_terminacion'] ? '·· ' . e($v['cuenta_pago_terminacion']) : e($v['cuenta_pago'] ?? '—') ?></div>
   </div>
 
   <table>

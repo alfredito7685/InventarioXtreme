@@ -1,6 +1,6 @@
 <?php
 /**
- * Listas con registro propio: trabajadores, canales, cuentas ML, cuentas de pago y paqueterías.
+ * Listas con registro propio: trabajadores, canales, cuentas ML, cuentas de pago, teléfonos de venta y paqueterías.
  * También la pantalla Clientes (?p=clientes, con $en_listas = false): misma tabla, sin las pestañas de Listas.
  */
 $d = LISTAS_REGISTRO[$tab];
@@ -19,6 +19,10 @@ $campo = function (string $c, array $def, array $r, bool $autofocus = false) use
     switch ($tipo) {
         case 'check': ?>
           <label class="check"><input type="checkbox" name="<?= e($c) ?>" value="1" <?= $v ? 'checked' : '' ?>> <?= e($etiqueta) ?></label>
+        <?php break;
+        case 'terminacion': ?>
+          <label class="campo-corto"><?= e($etiqueta) ?> <span class="sutil">(4 dígitos)</span>
+            <input name="<?= e($c) ?>" value="<?= e((string)$v) ?>" maxlength="4" pattern="\d{4}" inputmode="numeric" placeholder="1234"></label>
         <?php break;
         case 'numero': ?>
           <label class="campo-corto"><?= e($etiqueta) ?> <input type="number" name="<?= e($c) ?>" min="0" max="<?= (int)$largo ?>" value="<?= (int)$v ?>" inputmode="numeric"></label>
@@ -108,7 +112,9 @@ $campo = function (string $c, array $def, array $r, bool $autofocus = false) use
     </tr>
     <?php continue; endif; ?>
     <tr class="<?= $r['activo'] ? '' : 'fila-inactiva' ?>">
-      <td data-etiqueta="Nombre" class="celda-principal"><strong><?= e($r[$col_principal]) ?></strong></td>
+      <td data-etiqueta="Nombre" class="celda-principal"><strong><?= e($r[$col_principal]) ?></strong>
+        <?php if (!empty($r['terminacion'])): ?><div class="mov-sub">Tarjeta ·· <?= e($r['terminacion']) ?></div><?php endif; ?>
+        <?php if ($tab === 'linea_venta' && !empty($r['numero'])): ?><div class="mov-sub"><?= e($r['numero']) ?></div><?php endif; ?></td>
       <?php if ($es_trab): ?>
         <td data-etiqueta="Correo"><?= $r['email'] ? e($r['email']) : '<span class="sutil">—</span>' ?></td>
         <td data-etiqueta="Cuenta"><?= $r['usuario_id'] ? e($r['usuario_nombre'] . ' (' . $r['usuario_login'] . ')') : '<span class="sutil">Sin cuenta</span>' ?></td>

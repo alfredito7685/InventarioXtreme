@@ -53,9 +53,10 @@ function importe_o_cero($v, string $etiqueta): string
 
 /**
  * Valida lo propio de la nota. $partidas = [producto_id => cantidad] ya validadas.
- * $cliente: el registro del cliente elegido (o recién creado). Regresa los datos para registrar_venta / editar_venta.
+ * $cliente: el registro del cliente elegido (o recién creado). $actual: la nota que se edita (o null).
+ * Regresa los datos para registrar_venta / editar_venta.
  */
-function datos_nota_de_formulario(array $post, array $partidas, array $cliente): array
+function datos_nota_de_formulario(array $post, array $partidas, array $cliente, ?array $actual = null): array
 {
     $txt = fn(string $k, int $largo) => mb_substr(trim(preg_replace('/\s+/u', ' ', is_scalar($post[$k] ?? null) ? (string)$post[$k] : '')), 0, $largo);
     $precios = [];
@@ -71,6 +72,7 @@ function datos_nota_de_formulario(array $post, array $partidas, array $cliente):
     if (!isset(TASAS_IVA[$tasa])) throw new RuntimeException('Elige si la nota lleva IVA.');
     $d = [
         'cliente_id' => (int)$cliente['id'],
+        'linea_venta_id' => id_lista_valido($post['linea_venta_id'] ?? null, 'linea_venta', $actual ? (int)$actual['linea_venta_id'] : null, true, 'el teléfono donde se vendió'),
         'condiciones' => $txt('condiciones', 40) ?: null,
         'envio_via' => $txt('envio_via', 60) ?: null,
         'costo_envio' => importe_o_cero($post['costo_envio'] ?? '', 'Envío'),
@@ -109,9 +111,9 @@ function totales_nota(array $venta, array $partidas): array
 /** Guarda en la venta lo propio de la nota (dentro de la transacción de registrar_venta / editar_venta). */
 function guardar_datos_nota(int $venta_id, array $n): void
 {
-    q('UPDATE ventas SET es_nota = 1, cliente_id = ?, condiciones = ?, envio_via = ?,
+    q('UPDATE ventas SET es_nota = 1, cliente_id = ?, linea_venta_id = ?, condiciones = ?, envio_via = ?,
                          costo_envio = ?, descuento = ?, iva_tasa = ?, anticipo = ? WHERE id = ?',
-        [$n['cliente_id'], $n['condiciones'], $n['envio_via'],
+        [$n['cliente_id'], $n['linea_venta_id'], $n['condiciones'], $n['envio_via'],
          $n['costo_envio'], $n['descuento'], $n['iva_tasa'], $n['anticipo'], $venta_id]);
 }
 
@@ -129,4 +131,56 @@ function formato_barras(string $codigo): string
     if (preg_match('/^\d{12}$/', $codigo)) return 'UPC';
     if (preg_match('/^\d{13}$/', $codigo)) return 'EAN13';
     return 'CODE128';
+}
+
+/* ---------- Resumen de notas (ventas y pagos por vendedor, teléfono y tarjeta) ---------- */
+
+/** Notas de un periodo (por día de la venta), sin las canceladas, con sus cuentas. */
+function notas_del_periodo(string $desde, string $hasta): array
+{
+    $out = [];
+    foreach (filas("SELECT v.id, v.folio, v.estado, v.fecha_venta, v.costo_envio, v.descuento, v.iva_tasa, v.anticipo,
+                           c.nombre cliente, tv.nombre vendedor, lv.nombre linea, lv.numero linea_numero, cp.nombre cuenta, cp.terminacion,
+                           (SELECT COALESCE(SUM(vp.cantidad * COALESCE(vp.precio_unitario, 0)), 0) FROM venta_partidas vp WHERE vp.venta_id = v.id) subtotal,
+                           (SELECT COALESCE(SUM(vp.cantidad), 0) FROM venta_partidas vp WHERE vp.venta_id = v.id) piezas
+                      FROM ventas v
+                      LEFT JOIN clientes c ON c.id = v.cliente_id
+                      LEFT JOIN trabajadores tv ON tv.id = v.vendedor_id
+                      LEFT JOIN lineas_venta lv ON lv.id = v.linea_venta_id
+                      LEFT JOIN cuentas_pago cp ON cp.id = v.cuenta_pago_id
+                     WHERE v.es_nota = 1 AND v.estado <> 'cancelada' AND v.fecha_venta BETWEEN ? AND ?
+                     ORDER BY v.fecha_venta, v.id", [$desde, $hasta]) as $r) {
+        $r['totales'] = calcular_totales_nota((float)$r['subtotal'], $r);
+        $r['texto_linea'] = $r['linea'] ? ($r['linea_numero'] ? "{$r['linea']} · {$r['linea_numero']}" : $r['linea']) : 'SIN TELÉFONO';
+        $r['texto_tarjeta'] = $r['cuenta'] ? texto_cuenta_pago($r['cuenta'], $r['terminacion']) : 'SIN PAGO REGISTRADO';
+        $out[] = $r;
+    }
+    return $out;
+}
+
+/**
+ * Resumen: por vendedor, por teléfono de venta y por tarjeta: notas, piezas, total vendido,
+ * pagado (anticipo) y por cobrar (saldo). Cada grupo va de mayor a menor venta.
+ */
+function resumen_notas(array $notas): array
+{
+    $vacio = ['notas' => 0, 'piezas' => 0, 'total' => 0.0, 'pagado' => 0.0, 'saldo' => 0.0];
+    $res = ['vendedor' => [], 'linea' => [], 'tarjeta' => [], 'todo' => $vacio];
+    $sumar = function (array &$x, array $n): void {
+        $x['notas']++;
+        $x['piezas'] += (int)$n['piezas'];
+        $x['total'] += $n['totales']['total'];
+        $x['pagado'] += $n['totales']['anticipo'];
+        $x['saldo'] += $n['totales']['saldo'];
+    };
+    foreach ($notas as $n) {
+        $claves = ['vendedor' => $n['vendedor'] ?? 'SIN VENDEDOR', 'linea' => $n['texto_linea'], 'tarjeta' => $n['texto_tarjeta']];
+        foreach ($claves as $grupo => $k) {
+            if (!isset($res[$grupo][$k])) $res[$grupo][$k] = $vacio;
+            $sumar($res[$grupo][$k], $n);
+        }
+        $sumar($res['todo'], $n);
+    }
+    foreach (['vendedor', 'linea', 'tarjeta'] as $g) uasort($res[$g], fn($a, $b) => $b['total'] <=> $a['total']);
+    return $res;
 }

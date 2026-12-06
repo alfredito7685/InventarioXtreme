@@ -108,7 +108,8 @@ function opciones_formulario_venta(?array $v): array
         'trabajadores' => opciones_lista('trabajador', $v ? (int)$v['vendedor_id'] : null) + ($v && $v['surtidor_id'] ? opciones_lista('trabajador', (int)$v['surtidor_id']) : []),
         'canales' => canales_activos($v ? (int)$v['canal_id'] : null),
         'cuentas_ml' => opciones_lista('cuenta_ml', $v ? (int)$v['cuenta_ml_id'] : null),
-        'cuentas_pago' => opciones_lista('cuenta_pago', $v ? (int)$v['cuenta_pago_id'] : null),
+        'cuentas_pago' => opciones_cuentas_pago($v ? (int)$v['cuenta_pago_id'] : null),
+        'lineas_venta' => opciones_lineas_venta($v ? (int)($v['linea_venta_id'] ?? 0) : null),
     ];
 }
 

@@ -607,3 +607,7 @@ textarea[name="nota_leyenda"]::placeholder,
   .nota-totales-grid { grid-template-columns: 1fr; }
   .campo-precio { width: 100%; }
 }
+
+/* Resumen de notas: periodo */
+.form-periodo { display: flex; flex-wrap: wrap; gap: .6rem 1rem; align-items: flex-end; }
+.form-periodo label { display: flex; flex-direction: column; gap: .2rem; }

@@ -11,6 +11,7 @@ const PESTANAS_LISTAS = [
     'canal' => 'Canales de venta',
     'cuenta_ml' => 'Cuentas de Mercado Libre',
     'cuenta_pago' => 'Cuentas de pago',
+    'linea_venta' => 'Teléfonos de venta',
     'marca' => 'Marcas',
     'color' => 'Colores',
     'tipo' => 'Tipos',
@@ -105,6 +106,11 @@ function campos_lista_de_formulario(string $lista, array $post, ?int $id): array
                 break;
             case 'check':
                 $out[$col] = !empty($post[$col]) ? 1 : 0;
+                break;
+            case 'terminacion':   // últimos 4 dígitos de una tarjeta
+                if ($v === '' && $obligatorio) throw new RuntimeException("Escribe: $etiqueta.");
+                if ($v !== '' && !preg_match('/^\d{4}$/', $v)) throw new RuntimeException("$etiqueta: escribe los 4 últimos dígitos.");
+                $out[$col] = $v === '' ? null : $v;
                 break;
             case 'numero':
                 $out[$col] = max(0, min($largo, entero($v)));

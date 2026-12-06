@@ -30,13 +30,15 @@ const CANTIDAD_MAXIMA_PARTIDA = 10000;
 /* ---------- Lectura ---------- */
 
 const SQL_VENTA = "SELECT v.*, c.nombre canal, c.pide_cuenta_ml, c.pide_numero_venta, c.pide_telefono,
-                          cm.alias cuenta_ml, cp.nombre cuenta_pago, tv.nombre vendedor, ts.nombre surtidor,
+                          cm.alias cuenta_ml, cp.nombre cuenta_pago, cp.terminacion cuenta_pago_terminacion,
+                          lv.nombre linea_venta, lv.numero linea_numero, tv.nombre vendedor, ts.nombre surtidor,
                           pq.nombre paqueteria, ur.nombre registro_nombre, uv.nombre validada_nombre,
                           ue.nombre empacada_nombre, ud.nombre despachada_nombre, uc.nombre cancelada_nombre
                      FROM ventas v
                      JOIN canales_venta c ON c.id = v.canal_id
                      LEFT JOIN cuentas_ml cm ON cm.id = v.cuenta_ml_id
                      LEFT JOIN cuentas_pago cp ON cp.id = v.cuenta_pago_id
+                     LEFT JOIN lineas_venta lv ON lv.id = v.linea_venta_id
                      LEFT JOIN trabajadores tv ON tv.id = v.vendedor_id
                      LEFT JOIN trabajadores ts ON ts.id = v.surtidor_id
                      LEFT JOIN paqueterias pq ON pq.id = v.paqueteria_id
@@ -359,7 +361,7 @@ function editar_venta(int $venta_id, array $d, array $partidas, int $usuario_id,
             foreach ($nota['precios'] as $pid => $precio) {
                 if (isset($precios_antes[$pid]) && (string)$precios_antes[$pid] !== (string)$precio) $cambios_txt[] = "precio #$pid " . antes_despues((string)$precios_antes[$pid], $precio);
             }
-            foreach (['cliente_id' => 'cliente', 'condiciones' => 'condiciones', 'envio_via' => 'envío vía', 'costo_envio' => 'costo de envío',
+            foreach (['cliente_id' => 'cliente', 'linea_venta_id' => 'teléfono de venta', 'condiciones' => 'condiciones', 'envio_via' => 'envío vía', 'costo_envio' => 'costo de envío',
                       'descuento' => 'descuento', 'iva_tasa' => 'IVA', 'anticipo' => 'anticipo'] as $c => $txt) {
                 if ((string)$v[$c] !== (string)$nota[$c]) $cambios_txt[] = "$txt " . antes_despues((string)$v[$c], (string)$nota[$c]);
             }

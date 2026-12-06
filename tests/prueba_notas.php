@@ -10,6 +10,20 @@ function cliente_prueba(string $nombre = 'FERRETERÍA EL CLAVO', array $extra = 
     return cliente((int)db()->lastInsertId());
 }
 
+/** Teléfono de venta (línea de WhatsApp de la empresa) de prueba. */
+function linea_prueba(string $nombre = 'WHATSAPP 1', string $numero = '6140000001'): int
+{
+    q('INSERT INTO lineas_venta (nombre, numero) VALUES (?, ?)', [$nombre, $numero]);
+    return (int)db()->lastInsertId();
+}
+
+/** Tarjeta (cuenta de pago con terminación) de prueba. */
+function tarjeta_prueba(string $nombre = 'BBVA', string $terminacion = '1234'): int
+{
+    q('INSERT INTO cuentas_pago (nombre, terminacion) VALUES (?, ?)', [$nombre, $terminacion]);
+    return (int)db()->lastInsertId();
+}
+
 /** Datos generales de una venta para nota (canal WhatsApp, que pide teléfono). */
 function datos_venta_nota(): array
 {
@@ -46,7 +60,8 @@ prueba('31 · Nota de venta: folio N- propio, aparta piezas, guarda precios capt
     $b = producto_prueba('NB1', 4, ['precio' => 80.0]);
     $c = cliente_prueba('FERRETERÍA EL CLAVO', ['direccion_envio' => 'BODEGA NORTE 5']);
     $partidas = [$a => 2, $b => 3];
-    $post = ['precios' => [$a => '450.00', $b => '80'], 'condiciones' => 'CONTADO', 'envio_via' => 'RECOGE EN TIENDA',
+    $linea = linea_prueba();
+    $post = ['linea_venta_id' => (string)$linea, 'precios' => [$a => '450.00', $b => '80'], 'condiciones' => 'CONTADO', 'envio_via' => 'RECOGE EN TIENDA',
              'costo_envio' => '150', 'descuento' => '100', 'iva_tasa' => '16', 'anticipo' => '500'];
     $nota = datos_nota_de_formulario($post, $partidas, $c);
     $id = registrar_venta(datos_venta_nota(), $partidas, 1, null, 'manual', $nota);
@@ -85,10 +100,12 @@ prueba('31 · Nota de venta: folio N- propio, aparta piezas, guarda precios capt
 prueba('32 · Nota de venta: rechaza precio vacío, descuento mayor al subtotal y anticipo mayor al total', function () {
     $a = producto_prueba('NC1', 5, ['precio' => 100.0]);
     $c = cliente_prueba();
-    falla(fn() => datos_nota_de_formulario(['precios' => [$a => ''], 'iva_tasa' => '0'], [$a => 1], $c), 'Sin precio', 'Escribe el precio');
-    falla(fn() => datos_nota_de_formulario(['precios' => [$a => '100'], 'iva_tasa' => '0', 'descuento' => '150'], [$a => 1], $c), 'Descuento grande', 'descuento');
-    falla(fn() => datos_nota_de_formulario(['precios' => [$a => '100'], 'iva_tasa' => '0', 'anticipo' => '101'], [$a => 1], $c), 'Anticipo grande', 'anticipo');
-    falla(fn() => datos_nota_de_formulario(['precios' => [$a => '100'], 'iva_tasa' => '8'], [$a => 1], $c), 'Tasa de IVA no válida', 'IVA');
+    $l = linea_prueba();
+    falla(fn() => datos_nota_de_formulario(['precios' => [$a => '100'], 'iva_tasa' => '0'], [$a => 1], $c), 'Sin teléfono de venta', 'teléfono donde se vendió');
+    falla(fn() => datos_nota_de_formulario(['linea_venta_id' => $l, 'precios' => [$a => ''], 'iva_tasa' => '0'], [$a => 1], $c), 'Sin precio', 'Escribe el precio');
+    falla(fn() => datos_nota_de_formulario(['linea_venta_id' => $l, 'precios' => [$a => '100'], 'iva_tasa' => '0', 'descuento' => '150'], [$a => 1], $c), 'Descuento grande', 'descuento');
+    falla(fn() => datos_nota_de_formulario(['linea_venta_id' => $l, 'precios' => [$a => '100'], 'iva_tasa' => '0', 'anticipo' => '101'], [$a => 1], $c), 'Anticipo grande', 'anticipo');
+    falla(fn() => datos_nota_de_formulario(['linea_venta_id' => $l, 'precios' => [$a => '100'], 'iva_tasa' => '8'], [$a => 1], $c), 'Tasa de IVA no válida', 'IVA');
     igual(0, (int)valor('SELECT COUNT(*) FROM ventas'), 'No se registró nada');
 });
 
@@ -106,4 +123,31 @@ prueba('33 · Órdenes de compra sin proveedores: todo lo elegido va en una sola
     $d = datos_producto_de_formulario(['nombre' => $p['nombre'], 'sku' => $p['sku'], 'activo' => '1'], $p);
     igual(7, (int)$d['proveedor_id'], 'Se conserva el proveedor viejo');
     afirmar(!isset(PESTANAS_LISTAS['proveedor']) && !isset(LISTAS_REGISTRO['proveedor']), 'Proveedores ya no está en Listas');
+});
+
+prueba('34 · Resumen de notas: ventas por vendedor, por teléfono de venta y pagos por tarjeta (sin canceladas)', function () {
+    $a = producto_prueba('NR1', 20, ['precio' => 100.0]);
+    $c = cliente_prueba();
+    q("INSERT INTO trabajadores (id, nombre) VALUES (2, 'ANA')");
+    $l1 = linea_prueba('WHATSAPP 1', '6140000001');
+    $l2 = linea_prueba('WHATSAPP 2', '6140000002');
+    $t1 = tarjeta_prueba('BBVA', '1234');
+    $nota = function (int $vendedor, int $linea, ?int $tarjeta, int $cant, string $anticipo) use ($a, $c): int {
+        $d = ['vendedor_id' => $vendedor, 'cuenta_pago_id' => $tarjeta] + datos_venta_nota();
+        $n = datos_nota_de_formulario(['linea_venta_id' => $linea, 'precios' => [$a => '100'], 'iva_tasa' => '0', 'anticipo' => $anticipo], [$a => $cant], $c);
+        return registrar_venta($d, [$a => $cant], 1, null, 'manual', $n);
+    };
+    $nota(1, $l1, $t1, 2, '200');     // vendedor 1, pagada completa a BBVA ·· 1234
+    $nota(2, $l1, $t1, 1, '50');      // ANA, pagó la mitad
+    $nota(2, $l2, null, 3, '0');      // ANA, por otro teléfono, sin pago
+    $cancelada = $nota(1, $l2, null, 5, '0');
+    cancelar_venta($cancelada, como('admin'), 'PRUEBA');
+
+    $r = resumen_notas(notas_del_periodo(date('Y-m-01'), date('Y-m-d')));
+    igual(['notas' => 3, 'piezas' => 6, 'total' => 600.0, 'pagado' => 250.0, 'saldo' => 350.0], $r['todo'], 'Totales del periodo (sin la cancelada)');
+    igual(['notas' => 2, 'piezas' => 4, 'total' => 400.0, 'pagado' => 50.0, 'saldo' => 350.0], $r['vendedor']['ANA'], 'Ventas de ANA');
+    igual(2, $r['linea']['WHATSAPP 1 · 6140000001']['notas'], 'Notas por el teléfono 1');
+    igual(250.0, $r['tarjeta']['BBVA ·· 1234']['pagado'], 'Pagos recibidos en la tarjeta 1234');
+    igual(0.0, $r['tarjeta']['SIN PAGO REGISTRADO']['pagado'], 'Notas sin pago');
+    igual('ANA', array_key_first($r['vendedor']), 'El que más vendió va primero');
 });

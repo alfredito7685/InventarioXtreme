@@ -199,9 +199,9 @@ function api_ruta(string $m, array $p): array
         if ($n === 1 && $m === 'POST') return api_producto_alta(api_cuerpo());
         if ($n === 2 && $p[1] === 'buscar' && $m === 'GET') return api_productos_buscar();
         if ($n === 2 && $p[1] === 'por-resurtir' && $m === 'GET') return api_por_resurtir();
-        if ($id && $n === 2 && $m === 'GET') { api_exigir('ver'); return [200, ['producto' => api_producto_json(api_producto($id), true)]]; }
+        if ($id && $n === 2 && $m === 'GET') { api_exigir('ver'); return [200, ['producto' => api_producto_json(api_producto_o_404($id), true)]]; }
         if ($id && $n === 2 && $m === 'PATCH') return api_producto_editar($id, api_cuerpo());
-        if ($id && $n === 3 && $p[2] === 'movimientos' && $m === 'GET') { api_exigir('historial'); api_producto($id); return api_movimientos_lista($id); }
+        if ($id && $n === 3 && $p[2] === 'movimientos' && $m === 'GET') { api_exigir('historial'); api_producto_o_404($id); return api_movimientos_lista($id); }
         if ($id && $n === 3 && $p[2] === 'disponible' && $m === 'GET') return api_disponible($id);
         if ($id && $n === 3 && $p[2] === 'codigos' && $m === 'POST') return api_codigo_agregar($id, api_cuerpo());
     }
@@ -224,7 +224,7 @@ function api_ruta(string $m, array $p): array
 
 /* ---------- Productos ---------- */
 
-function api_producto(int $id): array
+function api_producto_o_404(int $id): array
 {
     $p = producto($id);
     if (!$p) throw new ErrorApi(404, 'no_existe', 'Ese producto no existe.');
@@ -278,7 +278,7 @@ function api_por_resurtir(): array
 function api_disponible(int $id): array
 {
     api_exigir('ver');
-    $p = api_producto($id);
+    $p = api_producto_o_404($id);
     $pubs = [];
     foreach (filas('SELECT * FROM publicaciones WHERE producto_id = ?', [$id]) as $pub) {
         $pubs[] = ['origen' => $pub['origen'], 'externo_id' => $pub['externo_id'], 'variacion_id' => $pub['variacion_id'] ?: null,
@@ -311,25 +311,25 @@ function api_producto_alta(array $b): array
     $d = datos_producto_de_formulario(api_formulario_producto($b, null), null);
     $c = (array)($b['codigos'] ?? []);
     $id = alta_producto($d, ['upc' => (string)($c['upc'] ?? ''), 'otros' => array_map('strval', (array)($c['otros'] ?? [])), 'interno' => !empty($c['interno']), 'compartir' => !empty($c['compartir'])]);
-    return [201, ['producto' => api_producto_json(api_producto($id), true)], "alta del producto #$id"];
+    return [201, ['producto' => api_producto_json(api_producto_o_404($id), true)], "alta del producto #$id"];
 }
 
 function api_producto_editar(int $id, array $b): array
 {
     api_exigir('editar_producto');
-    $p = api_producto($id);
+    $p = api_producto_o_404($id);
     editar_producto($p, datos_producto_de_formulario(api_formulario_producto($b, $p), $p));
-    return [200, ['producto' => api_producto_json(api_producto($id), true)], "editó el producto #$id"];
+    return [200, ['producto' => api_producto_json(api_producto_o_404($id), true)], "editó el producto #$id"];
 }
 
 function api_codigo_agregar(int $id, array $b): array
 {
     api_exigir('editar_producto');
-    $p = api_producto($id);
+    $p = api_producto_o_404($id);
     $tipo = in_array($b['tipo'] ?? '', ['upc', 'otro'], true) ? $b['tipo'] : 'upc';
     $c = agregar_codigo($id, (string)($b['codigo'] ?? ''), $tipo, !empty($b['compartir']));
     bitacora('producto_cambio', usuario()['nombre'] . " agregó el código $c a \"{$p['nombre']}\"", 'producto', $id);
-    return [201, ['producto' => api_producto_json(api_producto($id), true)], "código $c al producto #$id"];
+    return [201, ['producto' => api_producto_json(api_producto_o_404($id), true)], "código $c al producto #$id"];
 }
 
 /* ---------- Movimientos ---------- */

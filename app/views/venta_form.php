@@ -22,7 +22,7 @@ $cliente_sel = $v_form('cliente_id');
 <p><a href="<?= $volver ?>">← Volver a <?= $volver_txt ?></a></p>
 <?php if ($es_nota): ?>
 <h1><?= $editando ? 'Editar nota ' . e($venta['folio']) : 'Nueva nota de venta' ?></h1>
-<p class="sutil">La nota es una venta: sus piezas quedan apartadas y se revisan en la puerta antes de salir. Todo se guarda en mayúsculas.</p>
+<p class="sutil">Para las ventas de WhatsApp. Al registrarla recibe su folio de nota (N-00001…), sus piezas quedan apartadas y se revisan en la puerta antes de salir. Todo se guarda en mayúsculas.</p>
 <?php else: ?>
 <h1><?= $editando ? 'Editar venta ' . e($venta['folio']) : 'Registrar venta' ?></h1>
 <p class="sutil">La venta queda registrada y se revisa en la puerta antes de salir. Mientras tanto, sus piezas quedan apartadas.</p>
@@ -47,10 +47,10 @@ $cliente_sel = $v_form('cliente_id');
           <option value="nuevo" <?= $cliente_sel === 'nuevo' ? 'selected' : '' ?>>+ Cliente nuevo</option>
           <?php foreach ($clientes as $c): ?>
             <option value="<?= (int)$c['id'] ?>" <?= $cliente_sel === (string)$c['id'] ? 'selected' : '' ?>
-                    data-vendido="<?= e(texto_vendido_a($c)) ?>" data-enviar="<?= e(texto_enviar_a($c)) ?>"><?= e($c['nombre']) ?></option>
+                    data-vendido="<?= e(texto_vendido_a($c)) ?>" data-enviar="<?= e(texto_enviar_a($c)) ?>" data-telefono="<?= e((string)$c['telefono']) ?>"><?= e($c['nombre']) ?></option>
           <?php endforeach; ?>
         </select>
-        <small class="ayuda"><a href="?p=clientes" target="_blank">Ver o editar clientes</a></small>
+        <small class="ayuda"><a href="?p=clientes" target="_blank">Ver o editar clientes</a> · el teléfono de la venta se toma del cliente si lo dejas vacío.</small>
       </label>
     </div>
     <div class="nota-cliente-nuevo form-venta-datos" id="nota-cliente-nuevo" hidden>
@@ -206,4 +206,4 @@ $cliente_sel = $v_form('cliente_id');
     <button type="button" class="btn" id="elegir-cancelar">Cancelar</button>
   </div>
 </div>
-<script src="assets/venta_form.js?v=2" defer></script>
+<script src="assets/venta_form.js?v=3" defer></script>

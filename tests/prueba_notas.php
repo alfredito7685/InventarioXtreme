@@ -41,7 +41,7 @@ prueba('30 · Mayúsculas: el texto libre se guarda en mayúsculas; correos, usu
     igual((int)$r['producto']['id'], (int)(buscar_por_codigo('lz-01')[0]['id'] ?? 0), 'Se encuentra aunque se escanee en minúsculas');
 });
 
-prueba('31 · Nota de venta: aparta piezas, guarda precios capturados, copia al cliente y calcula IVA, envío, descuento y saldo', function () {
+prueba('31 · Nota de venta: folio N- propio, aparta piezas, guarda precios capturados, cliente al día y calcula IVA, envío, descuento y saldo', function () {
     $a = producto_prueba('NA1', 10, ['precio' => 500.0]);
     $b = producto_prueba('NB1', 4, ['precio' => 80.0]);
     $c = cliente_prueba('FERRETERÍA EL CLAVO', ['direccion_envio' => 'BODEGA NORTE 5']);
@@ -52,17 +52,21 @@ prueba('31 · Nota de venta: aparta piezas, guarda precios capturados, copia al 
     $id = registrar_venta(datos_venta_nota(), $partidas, 1, null, 'manual', $nota);
     $v = venta($id);
     igual([1, (int)$c['id'], 'CONTADO', '16.00'], [(int)$v['es_nota'], (int)$v['cliente_id'], $v['condiciones'], $v['iva_tasa']], 'Datos de la nota');
-    afirmar(str_contains((string)$v['vendido_a'], 'RFC: FEC010101AB1') && str_contains((string)$v['enviar_a'], 'BODEGA NORTE 5'), 'Vendido a / Enviar a copiados del cliente');
+    igual('N-00001', $v['folio'], 'La nota lleva su propio folio');
+    igual('V-00001', venta(venta_prueba([$b => 1]))['folio'], 'Las demás ventas siguen con V- y su propia numeración');
+    igual($id, (int)venta_por_referencia('n-1')['id'], 'Se encuentra por folio de nota (devoluciones)');
+    afirmar(str_contains(texto_vendido_a(cliente((int)$c['id'])), 'RFC: FEC010101AB1') && str_contains(texto_enviar_a(cliente((int)$c['id'])), 'BODEGA NORTE 5'), 'Vendido a / Enviar a');
     $precios = array_column(filas('SELECT producto_id, precio_unitario, costo_unitario FROM venta_partidas WHERE venta_id = ?', [$id]), 'precio_unitario', 'producto_id');
     igual(['450.00', '80.00'], [$precios[$a], $precios[$b]], 'Precio capturado, no el del producto');
     igual(2, (int)stock_de($a)['reservado'], 'Aparta como cualquier venta');
+    igual('6141234567', datos_venta_de_formulario(con_telefono_del_cliente(['vendedor_id' => 1, 'fecha_venta' => date('Y-m-d'), 'canal_id' => canal_whatsapp_id(), 'cliente_id' => (string)$c['id']]), null)['telefono'], 'WhatsApp toma el teléfono del cliente');
     // subtotal 900 + 240 = 1140; − 100 = 1040; IVA 166.40; + envío 150 = 1356.40; − anticipo 500 = 856.40
     $t = totales_nota($v, partidas_venta($id));
     igual([1140.0, 166.4, 1356.4, 856.4], [$t['subtotal'], $t['iva'], $t['total'], $t['saldo']], 'Cuentas de la nota');
 
-    // Si después se edita el cliente, la nota vieja no cambia.
+    // Los datos del cliente se corrigen después y la nota sale con lo corregido.
     q("UPDATE clientes SET direccion = 'OTRA DIRECCIÓN' WHERE id = ?", [$c['id']]);
-    afirmar(!str_contains((string)venta($id)['vendido_a'], 'OTRA DIRECCIÓN'), 'La nota conserva los datos con que se hizo');
+    afirmar(str_contains(texto_vendido_a(cliente((int)venta($id)['cliente_id'])), 'OTRA DIRECCIÓN'), 'La nota muestra al cliente corregido');
 
     // Editar: cambia precio y cantidad; lo apartado se ajusta y queda en la bitácora.
     $nuevas = [$a => 1, $b => 3];

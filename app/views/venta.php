@@ -82,8 +82,10 @@ $quien_cuando = function (?string $nombre, ?string $fecha) { return $fecha ? e((
   <section class="tarjeta">
     <h2>Datos</h2>
     <dl class="datos">
-      <?php if ($es_nota): $tn = totales_nota($v, $partidas); ?>
-        <dt>Cliente</dt><dd><?= nl2br(e((string)$v['vendido_a'])) ?></dd>
+      <?php if ($es_nota): $tn = totales_nota($v, $partidas); $cli = cliente((int)$v['cliente_id']); ?>
+        <dt>Cliente</dt><dd><?= $cli ? nl2br(e(texto_vendido_a($cli))) : '—' ?>
+          <?php if ($cli && puede('ventas_registrar')): ?><div><a href="?p=clientes&amp;q=<?= e(rawurlencode((string)$cli['nombre'])) ?>&amp;editar=<?= (int)$cli['id'] ?>">✎ Editar datos del cliente</a></div><?php endif; ?></dd>
+        <?php if ($cli && texto_enviar_a($cli) !== $cli['nombre']): ?><dt>Enviar a</dt><dd><?= nl2br(e(texto_enviar_a($cli))) ?></dd><?php endif; ?>
         <?php if ($v['condiciones']): ?><dt>Condiciones</dt><dd><?= e($v['condiciones']) ?></dd><?php endif; ?>
         <?php if ($v['envio_via']): ?><dt>Envío vía</dt><dd><?= e($v['envio_via']) ?></dd><?php endif; ?>
         <dt>Total</dt><dd class="fuerte"><?= e(texto_dinero($tn['total'])) ?><?php if ($tn['anticipo'] > 0): ?> · saldo <?= e(texto_dinero($tn['saldo'])) ?><?php endif; ?></dd>

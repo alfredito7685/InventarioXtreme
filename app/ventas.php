@@ -228,7 +228,7 @@ function siguiente_folio(string $clave = 'venta', string $prefijo = 'V-'): strin
 {
     q('UPDATE folios SET ultimo = LAST_INSERT_ID(ultimo + 1) WHERE clave = ?', [$clave]);
     $n = (int)valor('SELECT LAST_INSERT_ID()');
-    if ($n <= 0) throw new RuntimeException('No está configurado el folio de ventas.');
+    if ($n <= 0) throw new RuntimeException('No está configurado el folio "' . $clave . '" (¿falta correr la migración?).');
     return $prefijo . str_pad((string)$n, 5, '0', STR_PAD_LEFT);
 }
 
@@ -253,7 +253,7 @@ function registrar_venta(array $d, array $partidas, int $usuario_id, ?string $id
             $f = fila('SELECT stock, reservado FROM productos WHERE id = ? FOR UPDATE', [$pid]);
             if ($x['requeridas'] > (int)$f['stock'] - (int)$f['reservado']) $rebasa = 1;
         }
-        $folio = siguiente_folio();
+        $folio = $nota ? siguiente_folio('nota', 'N-') : siguiente_folio();   // las notas llevan su propio folio
         q('INSERT INTO ventas (folio, canal_id, cuenta_ml_id, numero_venta, telefono, cuenta_pago_id, vendedor_id, surtidor_id,
                                fecha_venta, nota, origen, rebasa_disponible, registrada_por, id_cliente)
            VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?)',
@@ -654,12 +654,12 @@ function cancelar_venta(int $venta_id, array $usuario, string $motivo): array
 
 /* ---------- Devoluciones ligadas a una venta (5.5) ---------- */
 
-/** Venta por folio ("V-00012" o "12") o por número de venta del canal. */
+/** Venta por folio ("V-00012", "12" o una nota "N-00003") o por número de venta del canal. */
 function venta_por_referencia(string $ref): ?array
 {
     $ref = trim($ref);
     if ($ref === '') return null;
-    $folio = preg_match('/^(?:V-?)?0*(\d{1,9})$/i', $ref, $m) ? 'V-' . str_pad($m[1], 5, '0', STR_PAD_LEFT) : null;
+    $folio = preg_match('/^(?:([VN])-?)?0*(\d{1,9})$/i', $ref, $m) ? strtoupper($m[1] ?: 'V') . '-' . str_pad($m[2], 5, '0', STR_PAD_LEFT) : null;
     $v = $folio ? fila(SQL_VENTA . ' WHERE v.folio = ?', [$folio]) : null;
     if (!$v) $v = fila(SQL_VENTA . " WHERE v.numero_venta = ? ORDER BY v.estado = 'cancelada', v.id DESC LIMIT 1", [$ref]);
     return $v ?: null;

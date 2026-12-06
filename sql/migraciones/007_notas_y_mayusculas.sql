@@ -1,10 +1,11 @@
 -- ============================================================================
 -- Migración 007 · Notas de venta, clientes y mayúsculas
 --   - clientes: catálogo de clientes para las notas de venta (vendido a / enviar a).
---   - ventas: una nota de venta ES una venta (aparta piezas y sigue validar → surtir → despachar);
---     estas columnas guardan lo que la nota imprime: cliente, copia de sus datos al momento de la
---     nota (si después se edita el cliente, la nota vieja no cambia), condiciones, envío,
---     descuento, IVA y anticipo. El precio de cada producto ya vive en venta_partidas.
+--   - ventas: una nota de venta ES una venta (aparta piezas y sigue validar → surtir → despachar)
+--     con su propio folio N-00001 (folios.clave = 'nota'). Estas columnas guardan lo que la nota
+--     imprime: cliente, condiciones, envío, descuento, IVA y anticipo. Los datos del cliente se
+--     leen de `clientes` al mostrar la nota: si se corrigen, la nota sale corregida.
+--     El precio de cada producto ya vive en venta_partidas.
 --   - Todo el texto capturado a mano pasa a MAYÚSCULAS (desde ahora la app lo guarda así).
 --     No se tocan correos, usuarios de acceso, contraseñas, llaves, URLs, la bitácora (es historia)
 --     ni lo que llega de Mercado Libre o WooCommerce (títulos y números externos).
@@ -38,9 +39,7 @@ CREATE TABLE clientes (
 ALTER TABLE ventas
   ADD COLUMN es_nota TINYINT(1) NOT NULL DEFAULT 0 AFTER es_full,
   ADD COLUMN cliente_id INT UNSIGNED NULL AFTER es_nota,
-  ADD COLUMN vendido_a VARCHAR(500) NULL AFTER cliente_id,           -- copia de los datos del cliente
-  ADD COLUMN enviar_a VARCHAR(500) NULL AFTER vendido_a,
-  ADD COLUMN condiciones VARCHAR(40) NULL AFTER enviar_a,            -- CONTADO, CRÉDITO 15 DÍAS…
+  ADD COLUMN condiciones VARCHAR(40) NULL AFTER cliente_id,          -- CONTADO, CRÉDITO 15 DÍAS…
   ADD COLUMN envio_via VARCHAR(60) NULL AFTER condiciones,           -- paquetería o "RECOGE EN TIENDA"
   ADD COLUMN costo_envio DECIMAL(10,2) NOT NULL DEFAULT 0 AFTER envio_via,
   ADD COLUMN descuento DECIMAL(10,2) NOT NULL DEFAULT 0 AFTER costo_envio,
@@ -49,6 +48,9 @@ ALTER TABLE ventas
   ADD INDEX es_nota (es_nota, id),
   ADD INDEX cliente_id (cliente_id),
   ADD CONSTRAINT fk_ventas_cliente FOREIGN KEY (cliente_id) REFERENCES clientes(id);
+
+-- Folio propio de las notas: N-00001, N-00002… (las demás ventas siguen con V-).
+INSERT INTO folios (clave, ultimo) VALUES ('nota', 0);
 
 -- ---------- Mayúsculas en lo ya guardado ----------
 UPDATE usuarios SET nombre = UPPER(nombre);

@@ -6,7 +6,8 @@ declare(strict_types=1);
    ?p=nota_nueva         crear: cliente, productos con precio, condiciones, envío, descuento, IVA, anticipo
    ?p=nota_editar&id=N   editar mientras está pendiente de surtir (igual que una venta)
    ?p=clientes           catálogo de clientes
-   La nota es una venta: su ficha, validación, surtido y despacho son los de ?p=venta.
+   La nota es una venta con folio N-: su ficha, validación, surtido y despacho son los de ?p=venta.
+   Son las ventas de WhatsApp: ese canal viene elegido y el teléfono sale del cliente si no se escribe.
    Se imprime en ?p=nota_venta&id=N. */
 
 function pagina_notas(string $metodo): void
@@ -76,6 +77,17 @@ function guardar_cliente_nuevo(array $c): array
     return cliente($id);
 }
 
+/** Si no se escribió teléfono, usa el del cliente elegido (o el del cliente nuevo). */
+function con_telefono_del_cliente(array $post): array
+{
+    if (trim((string)($post['telefono'] ?? '')) !== '') return $post;
+    $sel = (string)($post['cliente_id'] ?? '');
+    $tel = $sel === 'nuevo' ? (string)(((array)($post['cliente'] ?? []))['telefono'] ?? '')
+        : (string)(valor('SELECT telefono FROM clientes WHERE id = ?', [entero($sel)]) ?? '');
+    if ($tel !== '') $post['telefono'] = $tel;
+    return $post;
+}
+
 /** Productos del formulario con su precio (al editar o si hubo error). */
 function productos_nota_para_formulario(array $partidas, array $precios, array $propias = []): array
 {
@@ -120,9 +132,8 @@ function pantalla_nota(?array $v, string $metodo): void
         $propias = array_column(filas('SELECT producto_id, requeridas FROM venta_avance WHERE venta_id = ?', [(int)$v['id']]), 'requeridas', 'producto_id');
         $productos = productos_nota_para_formulario($partidas, $precios, $propias);
     } else {
-        $form = ['fecha_venta' => date('Y-m-d'), 'vendedor_id' => trabajador_de_usuario((int)usuario()['id']), 'condiciones' => 'CONTADO', 'iva_tasa' => '0'];
-        $canales = canales_para_nota(null);
-        if (count($canales) === 1) $form['canal_id'] = $canales[0]['id'];
+        $form = ['fecha_venta' => date('Y-m-d'), 'vendedor_id' => trabajador_de_usuario((int)usuario()['id']), 'condiciones' => 'CONTADO',
+                 'iva_tasa' => '0', 'canal_id' => canal_whatsapp_id()];
         $productos = [];
     }
 
@@ -132,7 +143,7 @@ function pantalla_nota(?array $v, string $metodo): void
         try {
             $partidas = partidas_de_formulario($_POST, $v ? (int)$v['id'] : null);
             $productos = productos_nota_para_formulario($partidas, (array)($_POST['precios'] ?? []), $propias);
-            $d = datos_venta_de_formulario($_POST, $v);
+            $d = datos_venta_de_formulario(con_telefono_del_cliente($_POST), $v);
             $canal = fila('SELECT pide_cuenta_ml FROM canales_venta WHERE id = ?', [$d['canal_id']]);
             if ($canal['pide_cuenta_ml'] && (!$v || (int)$v['canal_id'] !== (int)$d['canal_id'])) throw new RuntimeException('Las ventas de Mercado Libre llegan solas: elige otro canal para la nota.');
             $cliente = cliente_de_formulario($_POST, $v ? (int)$v['cliente_id'] : null);

@@ -7,9 +7,11 @@
 $piezas = array_sum(array_map(fn($p) => (int)$p['cantidad'], $partidas));
 $t = $totales;
 $fecha_nota = date('d/m/Y', strtotime((string)$v['creado']));
-$vendido_a = $v['es_nota'] && $v['vendido_a'] ? (string)$v['vendido_a']
+// Datos del cliente tal como están hoy en Clientes (si se corrigen, la nota sale corregida).
+$cli = $v['es_nota'] && $v['cliente_id'] ? cliente((int)$v['cliente_id']) : null;
+$vendido_a = $cli ? texto_vendido_a($cli)
     : implode("\n", array_filter([mb_strtoupper((string)$v['canal']) . ($v['cuenta_ml'] ? ' · ' . $v['cuenta_ml'] : ''), $v['telefono'] ? 'TEL. ' . $v['telefono'] : null]));
-$enviar_a = $v['es_nota'] && $v['enviar_a'] ? (string)$v['enviar_a'] : $vendido_a;
+$enviar_a = $cli ? texto_enviar_a($cli) : $vendido_a;
 $dinero = fn($n) => number_format((float)$n, 2, '.', ',');
 $cols = $con_precios ? 8 : 6;
 ?><!DOCTYPE html>

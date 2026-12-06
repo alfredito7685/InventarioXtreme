@@ -14,7 +14,7 @@ App web para llevar el inventario de la bodega con lectores de código de barras
 - **Kits:** al vender un kit se descuenta cada pieza.
 - **Complementos sin UPC:** la app genera un código interno (XC0000123) y lo imprime en etiqueta.
 - **Usuarios con roles:** administrador, compras, bodega y paquetería.
-- **Ventas con apartado y validación en puerta:** cada venta aparta sus piezas, se escanea pieza por pieza al armarla y pasa por surtida, empacada y despachada. Folio V-00001 sin huecos.
+- **Ventas con apartado y validación en puerta:** cada venta aparta sus piezas, se escanea pieza por pieza al armarla y pasa por surtida, empacada y despachada. Folio V-00001 sin huecos (las notas de venta llevan su propio folio N-00001).
 - **11 cuentas de Mercado Libre y de 1 a 3 tiendas WooCommerce:** las ventas entran solas (con modo sombra para empezar), y el disponible se publica en cada cuenta y tienda en segundos. Colchones por producto y por publicación contra la sobreventa.
 - **Mercado Libre Full:** envíos con escaneo, piezas en tránsito, stock en los centros de ML, alertas de cobertura y "Armar sugerido".
 - **Notas de venta:** sección propia con catálogo de clientes. La nota es una venta (aparta y se valida en puerta) con precio por producto, condiciones, envío, descuento, IVA y anticipo, y se imprime con formato de factura (códigos de barras, vendido a / enviar a, totales).
@@ -119,11 +119,11 @@ Para cambiar permisos, editen solo la lista `PERMISOS` en `app/permisos.php`.
 ### Notas de venta
 
 1. **Configuración → Nota de venta:** capturen una vez la dirección, el teléfono, el RFC y la leyenda del pie. Salen impresos en cada nota junto con el nombre y el logo.
-2. **Notas de venta → + Nueva nota:** elijan el cliente (o "+ Cliente nuevo"), el canal (por ejemplo uno llamado MOSTRADOR, que se crea en Listas → Canales), escaneen o busquen los productos y ajusten el precio de cada uno (propone el precio de venta del producto). Abajo van condiciones, envío vía, costo de envío, descuento, IVA y anticipo; los totales se calculan solos.
-3. Al registrarla, la nota **aparta las piezas** y sigue el camino de cualquier venta: validar en la puerta, surtir, empacar y despachar. Se edita mientras está pendiente de surtir.
+2. **Notas de venta → + Nueva nota** (para las ventas de WhatsApp): elijan el cliente (o "+ Cliente nuevo"). El canal WhatsApp ya viene elegido y, si dejan vacío el teléfono, se usa el del cliente. Después escaneen o busquen los productos y ajusten el precio de cada uno (propone el precio de venta del producto). Abajo van condiciones, envío vía, costo de envío, descuento, IVA y anticipo; los totales se calculan solos.
+3. Al registrarla, la nota recibe su **folio de nota (N-00001, N-00002…)**, **aparta las piezas** y sigue el camino de cualquier venta: validar en la puerta, surtir, empacar y despachar. Se edita mientras está pendiente de surtir.
 4. **Imprimir nota** abre la nota con formato de factura (tamaño carta, con códigos de barras). Las ventas que no son nota también se imprimen así, pero sin precios.
 
-Cuentas: subtotal = cantidad × precio; IVA = (subtotal − descuento) × 16 %; total = subtotal − descuento + IVA + envío; saldo = total − anticipo. Con IVA, los precios se capturan **sin** IVA. La nota es un comprobante interno, no una factura fiscal.
+Cuentas: subtotal = cantidad × precio; IVA = (subtotal − descuento) × 16 %; total = subtotal − descuento + IVA + envío; saldo = total − anticipo. Con IVA, los precios se capturan **sin** IVA. Los datos del cliente se corrigen en **Clientes** (o con "Editar datos del cliente" desde la nota) y la nota sale con los datos corregidos. La nota es el comprobante de la venta; la factura se hace fuera del sistema.
 
 ## 6. Para que siga funcionando a futuro
 
@@ -159,7 +159,7 @@ Cada cambio de estructura viene en `sql/migraciones/`, numerado. Se corren **en 
 | `004_ventas_ml.sql` | Ventas de Mercado Libre que entran solas: modo sombra por cuenta (comparación contra lo capturado a mano) y avisos de integraciones (venta cancelada que ya se armó, paquete que salió sin escanear, sobreventa…) |
 | `005_full.sql` | Mercado Libre Full: envíos a Full con folio F, movimientos "Envío a Full" y "Retorno de Full", stock que ML reporta en sus centros, operaciones de Full, días de reabasto y objetivo, y las alertas de Full (cobertura baja, agotado, sin stock en bodega, no disponible, envío con diferencias) |
 | `006_api.sql` | Llaves de la API interna (solo se guarda su hash) y el conteo por minuto para el límite de 60 peticiones |
-| `007_notas_y_mayusculas.sql` | Clientes y notas de venta (cliente, condiciones, envío, descuento, IVA y anticipo en cada venta). **Pasa a MAYÚSCULAS** el texto ya capturado: productos, SKU, códigos, listas, ubicaciones, trabajadores, canales, ventas, movimientos, reglas y notas. No toca correos, usuarios de acceso, la bitácora ni lo que llega de ML o WooCommerce. Los proveedores se conservan en la base pero ya no se usan |
+| `007_notas_y_mayusculas.sql` | Clientes y notas de venta con folio propio N- (cliente, condiciones, envío, descuento, IVA y anticipo en cada venta). **Pasa a MAYÚSCULAS** el texto ya capturado: productos, SKU, códigos, listas, ubicaciones, trabajadores, canales, ventas, movimientos, reglas y notas. No toca correos, usuarios de acceso, la bitácora ni lo que llega de ML o WooCommerce. Los proveedores se conservan en la base pero ya no se usan |
 
 ## 8. Entorno para programar y probar
 
@@ -225,7 +225,6 @@ Ejemplo: `curl -H "Authorization: Bearer ixk_…" https://inventario.xtremechiwa
 ## 10. Siguientes fases (ya contempladas en la estructura)
 
 - **Amazon** sobre el mismo stock.
-- **Factura electrónica (CFDI)** a partir de una nota de venta: hoy la nota es un comprobante interno, no fiscal.
 - **Estudio de mercado para los mínimos:** cruzar las ventas propias con la demanda en Mercado Libre.
 - **Guías de mensajería** generadas con los datos de la orden.
 

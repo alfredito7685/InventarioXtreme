@@ -56,7 +56,7 @@ $campo = function (string $c, array $def, array $r, bool $autofocus = false) use
 <?php else: ?>
 <p><a href="?p=notas">← Volver a notas de venta</a></p>
 <h1>Clientes</h1>
-<p class="sutil">Los clientes de las notas de venta. Al hacer una nota se copian sus datos; si después cambias aquí al cliente, las notas viejas no cambian. Un cliente con notas no se borra: se desactiva.</p>
+<p class="sutil">Los clientes de las notas de venta. Corrige aquí sus datos cuando haga falta: las notas (también las ya hechas) se muestran e imprimen con los datos de hoy. Un cliente con notas no se borra: se desactiva.</p>
 <?php endif; ?>
 
 <section class="tarjeta">

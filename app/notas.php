@@ -2,12 +2,12 @@
 declare(strict_types=1);
 
 /* ---------- Notas de venta (migración 007) ----------
-   Una nota de venta ES una venta (ventas.es_nota = 1): aparta piezas y sigue validar → surtir →
-   empacar → despachar como cualquier venta, así el inventario siempre cuadra. Además lleva cliente,
-   precio por producto, condiciones, envío, descuento, IVA y anticipo, y se imprime con formato de
-   factura (?p=nota_venta).
-   Los datos del cliente se copian a la venta (vendido_a, enviar_a): si después se edita el cliente,
-   las notas viejas no cambian.
+   Una nota de venta ES una venta (ventas.es_nota = 1) con su propio folio N-00001: aparta piezas y
+   sigue validar → surtir → empacar → despachar como cualquier venta, así el inventario siempre cuadra.
+   Son las ventas de WhatsApp (el canal viene elegido). Además lleva cliente, precio por producto,
+   condiciones, envío, descuento, IVA y anticipo, y se imprime con formato de nota (?p=nota_venta).
+   Los datos del cliente se leen de `clientes` al mostrar o imprimir: si se corrigen, la nota sale
+   corregida. La factura fiscal se hace fuera del sistema.
    Cuentas: subtotal = Σ cantidad × precio; IVA = (subtotal − descuento) × tasa; total = subtotal −
    descuento + IVA + envío; saldo = total − anticipo. Los precios se capturan SIN IVA cuando se elige 16 %. */
 
@@ -71,8 +71,6 @@ function datos_nota_de_formulario(array $post, array $partidas, array $cliente):
     if (!isset(TASAS_IVA[$tasa])) throw new RuntimeException('Elige si la nota lleva IVA.');
     $d = [
         'cliente_id' => (int)$cliente['id'],
-        'vendido_a' => texto_vendido_a($cliente),
-        'enviar_a' => texto_enviar_a($cliente),
         'condiciones' => $txt('condiciones', 40) ?: null,
         'envio_via' => $txt('envio_via', 60) ?: null,
         'costo_envio' => importe_o_cero($post['costo_envio'] ?? '', 'Envío'),
@@ -111,10 +109,18 @@ function totales_nota(array $venta, array $partidas): array
 /** Guarda en la venta lo propio de la nota (dentro de la transacción de registrar_venta / editar_venta). */
 function guardar_datos_nota(int $venta_id, array $n): void
 {
-    q('UPDATE ventas SET es_nota = 1, cliente_id = ?, vendido_a = ?, enviar_a = ?, condiciones = ?, envio_via = ?,
+    q('UPDATE ventas SET es_nota = 1, cliente_id = ?, condiciones = ?, envio_via = ?,
                          costo_envio = ?, descuento = ?, iva_tasa = ?, anticipo = ? WHERE id = ?',
-        [$n['cliente_id'], $n['vendido_a'], $n['enviar_a'], $n['condiciones'], $n['envio_via'],
+        [$n['cliente_id'], $n['condiciones'], $n['envio_via'],
          $n['costo_envio'], $n['descuento'], $n['iva_tasa'], $n['anticipo'], $venta_id]);
+}
+
+/** Canal de las notas: WhatsApp (por nombre; si no, el primero que pide teléfono). */
+function canal_whatsapp_id(): ?int
+{
+    $id = valor("SELECT id FROM canales_venta WHERE activo = 1 AND nombre = 'WHATSAPP' LIMIT 1")
+        ?: valor('SELECT id FROM canales_venta WHERE activo = 1 AND pide_telefono = 1 AND pide_cuenta_ml = 0 ORDER BY orden, id LIMIT 1');
+    return $id ? (int)$id : null;
 }
 
 /** Formato de código de barras para JsBarcode según el código (UPC de 12, EAN de 13, si no CODE128). */

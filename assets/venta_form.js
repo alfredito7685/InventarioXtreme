@@ -118,6 +118,8 @@
     var hay = op && op.dataset.vendido;
     $('nota-direcciones').hidden = !hay;
     if (hay) { $('nota-vendido').textContent = op.dataset.vendido; $('nota-enviar').textContent = op.dataset.enviar; }
+    // WhatsApp pide teléfono: si está vacío, se llena con el del cliente.
+    if (hay && op.dataset.telefono && form.telefono && !form.telefono.value.trim()) form.telefono.value = op.dataset.telefono;
     validar();
   }
   if (selCliente) selCliente.addEventListener('change', aplicarCliente);
@@ -174,6 +176,12 @@
   });
 
   /* ---------- Validación ---------- */
+  // En la nota, si el teléfono va vacío el servidor usa el del cliente nuevo.
+  function telefonoVenta() {
+    var t = form.telefono.value.trim();
+    if (!t && esNota && selCliente && selCliente.value === 'nuevo') t = form['cliente[telefono]'].value.trim();
+    return t;
+  }
   function validar() {
     var motivo = '';
     var c = canalElegido();
@@ -184,7 +192,7 @@
     else if (!c) motivo = 'Elige el canal de la venta.';
     else if (c.dataset.pideCuentaMl === '1' && !form.cuenta_ml_id.value) motivo = 'Elige la cuenta de Mercado Libre.';
     else if (c.dataset.pideNumero === '1' && !form.numero_venta.value.trim()) motivo = 'Escribe el número de venta.';
-    else if (c.dataset.pideTelefono === '1' && form.telefono.value.replace(/\D/g, '').replace(/^52(\d{10})$/, '$1').length !== 10) motivo = 'El teléfono debe tener 10 dígitos.';
+    else if (c.dataset.pideTelefono === '1' && telefonoVenta().replace(/\D/g, '').replace(/^52(\d{10})$/, '$1').length !== 10) motivo = 'El teléfono debe tener 10 dígitos.';
     else if (!Object.keys(lineas).length) motivo = 'Agrega al menos un producto a la venta.';
     else if (Object.keys(lineas).some(function (k) { return !(parseInt(lineas[k].input.value, 10) >= 1); })) motivo = 'Cada producto necesita una cantidad de 1 o más.';
     else if (esNota && Object.keys(lineas).some(function (k) { var v = lineas[k].precio.value.trim(); return v === '' || isNaN(importe(v)); })) motivo = 'Escribe el precio de cada producto (como 1250.50).';

@@ -211,7 +211,7 @@ CREATE TABLE folios (
   clave VARCHAR(20) PRIMARY KEY,
   ultimo BIGINT UNSIGNED NOT NULL
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
-INSERT INTO folios (clave, ultimo) VALUES ('venta', 0), ('full', 0);
+INSERT INTO folios (clave, ultimo) VALUES ('venta', 0), ('full', 0), ('nota', 0);
 
 -- Clientes de las notas de venta (etapa 007).
 CREATE TABLE clientes (
@@ -252,11 +252,10 @@ CREATE TABLE ventas (
   rebasa_disponible TINYINT(1) NOT NULL DEFAULT 0, -- al registrarla, algún producto pedía más de lo disponible
   sin_stock TINYINT(1) NOT NULL DEFAULT 0,      -- entró sin disponible (sobreventa)
   es_full TINYINT(1) NOT NULL DEFAULT 0,
-  -- Nota de venta (007): una nota es una venta con cliente, precios y totales para imprimir.
+  -- Nota de venta (007): una venta con folio N-, cliente, precios y totales para imprimir.
+  -- Los datos del cliente se leen de `clientes` (si se corrigen, la nota sale corregida).
   es_nota TINYINT(1) NOT NULL DEFAULT 0,
   cliente_id INT UNSIGNED NULL,
-  vendido_a VARCHAR(500) NULL,                 -- copia de los datos del cliente al hacer la nota
-  enviar_a VARCHAR(500) NULL,
   condiciones VARCHAR(40) NULL,                -- CONTADO, CRÉDITO 15 DÍAS…
   envio_via VARCHAR(60) NULL,                  -- paquetería o "RECOGE EN TIENDA"
   costo_envio DECIMAL(10,2) NOT NULL DEFAULT 0,

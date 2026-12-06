@@ -27,7 +27,7 @@ const PERMISOS_API = [
 
 final class ErrorApi extends RuntimeException
 {
-    public function __construct(public readonly int $http, public readonly string $codigo, string $mensaje)
+    public function __construct(public int $http, public string $codigo, string $mensaje)
     {
         parent::__construct($mensaje);
     }
@@ -116,7 +116,7 @@ function api_exigir(string $permiso): void
 
 /* ---------- Respuesta ---------- */
 
-function api_responder(int $http, array $datos): never
+function api_responder(int $http, array $datos): void
 {
     http_response_code($http);
     header('Content-Type: application/json; charset=utf-8');
@@ -125,7 +125,7 @@ function api_responder(int $http, array $datos): never
     exit;
 }
 
-function api_error(int $http, string $codigo, string $mensaje): never
+function api_error(int $http, string $codigo, string $mensaje): void
 {
     api_responder($http, ['error' => ['codigo' => $codigo, 'mensaje' => $mensaje]]);
 }
@@ -150,7 +150,7 @@ function api_pagina(): array
 
 /* ---------- Router ---------- */
 
-function api_atender(): never
+function api_atender(): void
 {
     $metodo = $_SERVER['REQUEST_METHOD'] ?? 'GET';
     $ruta = trim((string)($_SERVER['PATH_INFO'] ?? ($_GET['ruta'] ?? '')), '/');

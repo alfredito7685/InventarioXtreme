@@ -20,7 +20,7 @@ App web para llevar el inventario de la bodega con lectores de código de barras
 - **Compras, conteo físico por anaquel, panel con periodos y bitácora de todo.**
 - **API** con llaves para conectar otros sistemas con las mismas reglas.
 
-Requisitos: PHP 8.1 o mayor y MySQL 8 o MariaDB 10.6. Funciona en el hosting de Hostinger que ya tienen.
+Requisitos: PHP 8.0 o mayor (las pruebas corren en 8.3; el código evita funciones exclusivas de 8.1) y MySQL 8 o MariaDB 10.6. Funciona en el hosting de Hostinger que ya tienen.
 
 ---
 

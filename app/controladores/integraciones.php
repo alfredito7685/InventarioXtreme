@@ -590,7 +590,7 @@ function cambios_campos(array $antes, array $despues): string
 
 
 /** Redirección a otro sitio (Mercado Libre). Solo https. */
-function redirigir_externo(string $url): never
+function redirigir_externo(string $url): void
 {
     if (!str_starts_with($url, 'https://')) throw new RuntimeException('Dirección no válida.');
     header('Location: ' . $url, true, 303);

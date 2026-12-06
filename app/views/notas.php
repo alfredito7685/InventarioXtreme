@@ -11,6 +11,7 @@ $q = is_scalar($_GET['q'] ?? null) ? (string)$_GET['q'] : '';
 </div>
 <nav class="pestanas" aria-label="Notas de venta">
   <a href="?p=notas" class="pestana activa" aria-current="page">Notas</a>
+  <a href="?p=notas&amp;tab=apartados" class="pestana">Apartados</a>
   <a href="?p=notas&amp;tab=resumen" class="pestana">Resumen</a>
 </nav>
 <p class="sutil">Una nota de venta es una venta con cliente y precios: aparta las piezas y se valida, surte y despacha como cualquier venta. Se imprime con el botón "Imprimir nota".</p>
@@ -39,7 +40,7 @@ $q = is_scalar($_GET['q'] ?? null) ? (string)$_GET['q'] : '';
         <?php if ($n['condiciones']): ?><div class="mov-sub"><?= e($n['condiciones']) ?></div><?php endif; ?></td>
       <td data-etiqueta="Cliente"><?= e($n['cliente'] ?? '—') ?><?php if ($n['vendedor']): ?><div class="mov-sub">Vendió: <?= e($n['vendedor']) ?></div><?php endif; ?></td>
       <td data-etiqueta="Día"><?= e(date('d/m/Y', strtotime($n['fecha_venta']))) ?></td>
-      <td data-etiqueta="Estado"><span class="chip chip-mini chip-estado-<?= e($n['estado']) ?>"><?= e(etiqueta_estado_venta($n['estado'])) ?></span></td>
+      <td data-etiqueta="Estado"><span class="chip chip-mini chip-estado-<?= e($n['estado']) ?>"><?= e(etiqueta_estado_venta($n['estado'])) ?></span><?php if ($n['es_apartado']): ?> <span class="chip chip-mini chip-apartado">Apartado</span><?php endif; ?></td>
       <td data-etiqueta="Piezas" class="num"><?= (int)$n['piezas'] ?></td>
       <td data-etiqueta="Total" class="num fuerte"><?= e(texto_dinero($t['total'])) ?></td>
       <td data-etiqueta="Saldo" class="num"><?= $t['saldo'] > 0 ? e(texto_dinero($t['saldo'])) : '<span class="verde">Pagada</span>' ?></td>

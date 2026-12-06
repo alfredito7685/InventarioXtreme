@@ -14,6 +14,8 @@ $vendido_a = $cli ? texto_vendido_a($cli)
 $enviar_a = $cli ? texto_enviar_a($cli) : $vendido_a;
 $dinero = fn($n) => number_format((float)$n, 2, '.', ',');
 $cols = $con_precios ? 8 : 6;
+$apartado_abierto = !empty($v['es_apartado']) && $t['saldo'] > 0.004;
+$titulo_nota = $apartado_abierto ? 'NOTA DE APARTADO' : 'NOTA DE VENTA';
 ?><!DOCTYPE html>
 <html lang="es">
 <head>
@@ -50,6 +52,7 @@ $cols = $con_precios ? 8 : 6;
   .totales div { padding: .25rem .5rem; border-bottom: 1px solid #ccc; }
   .totales .etq { background: #111; color: #fff; font-size: .72rem; }
   .totales .grande { font-weight: 700; font-size: .95rem; }
+  .pagos { margin-top: .6rem; font-size: .68rem; line-height: 1.45; }
   .leyenda { display: grid; grid-template-columns: 1fr 240px; gap: .8rem; margin-top: .8rem; font-size: .66rem; }
   .esta-es { border: 1.5px solid #111; text-align: center; padding: .4rem; font-weight: 700; }
   .esta-es small { display: block; font-weight: 400; }
@@ -82,7 +85,7 @@ $cols = $con_precios ? 8 : 6;
       <?php if ($datos_empresa['telefono'] !== ''): ?><div>TEL. <?= e($datos_empresa['telefono']) ?></div><?php endif; ?>
       <?php if ($datos_empresa['rfc'] !== ''): ?><div>RFC: <?= e($datos_empresa['rfc']) ?></div><?php endif; ?>
     </div>
-    <div class="titulo">NOTA DE VENTA</div>
+    <div class="titulo"><?= $titulo_nota ?></div>
     <div class="der barras">
       <svg class="barcode" data-codigo="<?= e($v['folio']) ?>" data-formato="CODE128" aria-label="Folio <?= e($v['folio']) ?>"></svg>
     </div>
@@ -138,6 +141,12 @@ $cols = $con_precios ? 8 : 6;
       <span class="piezas">TOTAL DE PIEZAS: <?= $piezas ?></span>
       <strong>COMENTARIOS:</strong>
       <div><?= $v['nota'] ? e($v['nota']) : '' ?></div>
+      <?php if ($pagos): ?>
+        <div class="pagos"><strong>PAGOS:</strong>
+          <?php foreach ($pagos as $p): ?><div><?= e(date('d/m/Y', strtotime($p['fecha']))) ?> · <?= e((string)$p['nota']) ?> · $<?= e($dinero($p['importe'])) ?> · <?= e(texto_cuenta_pago($p['cuenta'], $p['terminacion'])) ?></div><?php endforeach; ?>
+        </div>
+      <?php endif; ?>
+      <?php if ($apartado_abierto): ?><p style="margin-top:.6rem"><strong>APARTADO: LA MERCANCÍA SE ENVÍA AL LIQUIDAR EL SALDO.</strong></p><?php endif; ?>
       <?php if ($v['es_nota']): ?><p style="margin-top:1.2rem">GRACIAS POR SU COMPRA.</p><?php endif; ?>
     </div>
     <?php if ($con_precios): ?>
@@ -147,7 +156,7 @@ $cols = $con_precios ? 8 : 6;
       <div class="etq">ENVÍO</div><div class="num"><?= $t['envio'] > 0 ? e($dinero($t['envio'])) : '' ?></div>
       <div class="etq">IVA<?= $t['tasa'] > 0 ? ' ' . (int)$t['tasa'] . ' %' : '' ?></div><div class="num"><?= $t['iva'] > 0 ? e($dinero($t['iva'])) : '' ?></div>
       <div class="etq grande">TOTAL</div><div class="num grande"><?= e($dinero($t['total'])) ?></div>
-      <div class="etq">ANTICIPO</div><div class="num"><?= $t['anticipo'] > 0 ? '-' . e($dinero($t['anticipo'])) : '' ?></div>
+      <div class="etq"><?= count($pagos) > 1 ? 'PAGADO' : 'ANTICIPO' ?></div><div class="num"><?= $t['anticipo'] > 0 ? '-' . e($dinero($t['anticipo'])) : '' ?></div>
       <div class="etq grande">SALDO</div><div class="num grande"><?= e($dinero($t['saldo'])) ?></div>
     </div>
     <?php endif; ?>
@@ -155,7 +164,7 @@ $cols = $con_precios ? 8 : 6;
 
   <div class="leyenda">
     <div><?= $datos_empresa['leyenda'] !== '' ? nl2br(e($datos_empresa['leyenda'])) : 'REVISE SU MERCANCÍA AL RECIBIRLA. CUALQUIER DIFERENCIA DEBE REPORTARSE DE INMEDIATO.' ?></div>
-    <div class="esta-es">ESTA ES SU NOTA DE VENTA<small>CONSÉRVELA PARA CUALQUIER ACLARACIÓN.</small></div>
+    <div class="esta-es">ESTA ES SU <?= $titulo_nota ?><small>CONSÉRVELA PARA CUALQUIER ACLARACIÓN.</small></div>
   </div>
 
   <div class="acciones"><button type="button" onclick="window.print()">Imprimir</button></div>

@@ -107,6 +107,9 @@ $cliente_sel = $v_form('cliente_id');
         </select>
         <?php if (!$opciones['lineas_venta']): ?><small class="ayuda rojo">No hay teléfonos de venta. <?= puede('listas') ? '<a href="?p=listas&amp;tab=linea_venta">Agrégalos en Listas</a>.' : 'Pide a un administrador que los agregue en Listas.' ?></small><?php endif; ?>
       </label>
+      <?php if ($editando): ?>
+        <input type="hidden" name="cuenta_pago_id" value="<?= e($v_form('cuenta_pago_id')) ?>">
+      <?php else: ?>
       <label>Tarjeta donde se recibió el pago <span class="sutil">(terminación)</span>
         <select name="cuenta_pago_id" id="nota-tarjeta">
           <option value="">Todavía no paga</option>
@@ -116,7 +119,12 @@ $cliente_sel = $v_form('cliente_id');
         </select>
         <small class="ayuda">Obligatoria si hay anticipo (lo que ya pagó). Las tarjetas y su terminación se dan de alta en Listas → Cuentas de pago.</small>
       </label>
+      <?php endif; ?>
     </div>
+    <label class="check nota-apartado">
+      <input type="checkbox" name="es_apartado" value="1" id="nota-apartado" <?= $v_form('es_apartado') ? 'checked' : '' ?>>
+      <span><strong>Es apartado</strong> — producto sobre pedido o que se paga en varias fechas: deja un anticipo, las piezas se le guardan y <strong>no se surte hasta que liquide</strong>.</span>
+    </label>
   </section>
   <?php endif; ?>
 
@@ -200,9 +208,14 @@ $cliente_sel = $v_form('cliente_id');
           </select>
           <small class="ayuda">Con IVA, los precios se capturan sin IVA y el IVA se suma.</small>
         </label>
+        <?php if ($editando): ?>
+          <input type="hidden" name="anticipo" value="<?= e(number_format((float)$venta['anticipo'], 2, '.', '')) ?>" data-total>
+          <p class="ayuda">Pagado: <strong><?= e(texto_dinero($venta['anticipo'])) ?></strong>. Los abonos y la liquidación se registran en la ficha de la nota (sección Pagos).</p>
+        <?php else: ?>
         <label>Anticipo <span class="sutil">(lo que ya pagó)</span>
           <input name="anticipo" value="<?= e($v_form('anticipo') === '0.00' ? '' : $v_form('anticipo')) ?>" inputmode="decimal" maxlength="12" class="campo-dinero" placeholder="0.00" data-total>
         </label>
+        <?php endif; ?>
       </div>
       <dl class="nota-resumen" id="nota-resumen" aria-live="polite">
         <dt>Subtotal</dt><dd data-t="subtotal">$0.00</dd>
@@ -235,4 +248,4 @@ $cliente_sel = $v_form('cliente_id');
     <button type="button" class="btn" id="elegir-cancelar">Cancelar</button>
   </div>
 </div>
-<script src="assets/venta_form.js?v=4" defer></script>
+<script src="assets/venta_form.js?v=5" defer></script>

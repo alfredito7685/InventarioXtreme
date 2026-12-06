@@ -239,6 +239,18 @@ function pagina_venta(string $metodo): void
                     marcar_despachada($id, $u, $_POST['paqueteria_id'] ?? null, (string)($_POST['guia'] ?? ''));
                     flash('Venta despachada.');
                     break;
+                case 'pago':
+                    exigir('ventas_registrar');
+                    $id_cli = isset($_POST['id_cliente']) ? id_cliente_valido($_POST['id_cliente']) : null;
+                    $queda = registrar_pago_nota($id, $_POST['importe'] ?? '', $_POST['cuenta_pago_id'] ?? null, $_POST['fecha'] ?? '', (int)$u['id'], (string)($_POST['nota'] ?? ''), $id_cli);
+                    flash($queda > 0 ? 'Pago registrado. Saldo: ' . texto_dinero($queda) . '.'
+                        : ($v['es_apartado'] ? 'Pago registrado: el apartado quedó liquidado y ya se puede surtir.' : 'Pago registrado: la nota quedó pagada.'));
+                    break;
+                case 'anular_pago':
+                    exigir('ventas_cancelar');
+                    anular_pago_nota(entero($_POST['pago_id'] ?? 0), $u, (string)($_POST['motivo'] ?? ''));
+                    flash('Pago anulado.');
+                    break;
                 case 'cancelar':
                     exigir('ventas_cancelar');
                     cancelar_venta($id, $u, (string)($_POST['motivo'] ?? ''));
@@ -262,6 +274,10 @@ function pagina_venta(string $metodo): void
         'movs' => $movs,
         'paqueterias' => opciones_lista('paqueteria'),
         'es_admin' => usuario()['rol'] === 'admin',
+        'pagos' => $v['es_nota'] ? pagos_nota($id) : [],
+        'totales_nota' => $v['es_nota'] ? totales_nota($v, filas('SELECT cantidad, precio_unitario FROM venta_partidas WHERE venta_id = ?', [$id])) : null,
+        'cuentas_pago' => $v['es_nota'] ? opciones_cuentas_pago() : [],
+        'llego' => $v['es_apartado'] && $v['estado'] === 'pendiente_surtir' ? apartado_llego($id) : null,
     ]);
 }
 
@@ -321,6 +337,7 @@ function pagina_nota_venta(string $metodo): void
         'con_precios' => (bool)$v['es_nota'],
         'totales' => totales_nota($v, $partidas),
         'datos_empresa' => datos_empresa_nota(),
+        'pagos' => $v['es_nota'] ? array_values(array_filter(pagos_nota((int)$v['id']), fn($p) => !$p['anulado'])) : [],
         'empresa' => empresa_nombre(),
         'logo' => logo_empresa(),
         'sin_menu' => true,

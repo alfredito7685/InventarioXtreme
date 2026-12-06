@@ -265,6 +265,7 @@ CREATE TABLE ventas (
   -- Nota de venta (007): una venta con folio N-, cliente, precios y totales para imprimir.
   -- Los datos del cliente se leen de `clientes` (si se corrigen, la nota sale corregida).
   es_nota TINYINT(1) NOT NULL DEFAULT 0,
+  es_apartado TINYINT(1) NOT NULL DEFAULT 0,   -- apartado: se paga en varias fechas; no se surte hasta liquidar
   cliente_id INT UNSIGNED NULL,
   linea_venta_id INT UNSIGNED NULL,            -- teléfono donde se vendió
   condiciones VARCHAR(40) NULL,                -- CONTADO, CRÉDITO 15 DÍAS…
@@ -272,7 +273,7 @@ CREATE TABLE ventas (
   costo_envio DECIMAL(10,2) NOT NULL DEFAULT 0,
   descuento DECIMAL(10,2) NOT NULL DEFAULT 0,
   iva_tasa DECIMAL(5,2) NOT NULL DEFAULT 0,    -- 0 o 16
-  anticipo DECIMAL(10,2) NOT NULL DEFAULT 0,
+  anticipo DECIMAL(10,2) NOT NULL DEFAULT 0,  -- pagado: suma de nota_pagos vigentes
   registrada_por INT UNSIGNED NOT NULL,
   validada_por INT UNSIGNED NULL,
   validada DATETIME NULL,
@@ -312,6 +313,29 @@ CREATE TABLE ventas (
   CONSTRAINT fk_ventas_cliente FOREIGN KEY (cliente_id) REFERENCES clientes(id),
   CONSTRAINT fk_ventas_linea FOREIGN KEY (linea_venta_id) REFERENCES lineas_venta(id),
   CONSTRAINT fk_ventas_tienda FOREIGN KEY (tienda_woo_id) REFERENCES tiendas_woo(id)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+-- Pagos de cada nota de venta (007): anticipo, abonos y liquidación de los apartados.
+CREATE TABLE nota_pagos (
+  id BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+  venta_id BIGINT UNSIGNED NOT NULL,
+  fecha DATE NOT NULL,                         -- día en que se recibió el pago
+  importe DECIMAL(10,2) NOT NULL,
+  cuenta_pago_id INT UNSIGNED NOT NULL,        -- tarjeta donde se recibió
+  nota VARCHAR(255) NULL,                      -- ANTICIPO, LIQUIDACIÓN…
+  registrado_por INT UNSIGNED NOT NULL,
+  creado DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  anulado DATETIME NULL,                       -- un pago capturado por error se anula (nunca se borra)
+  anulado_por INT UNSIGNED NULL,
+  motivo_anulado VARCHAR(255) NULL,
+  id_cliente CHAR(36) NULL,                    -- UUID del formulario contra dobles envíos
+  UNIQUE KEY id_cliente (id_cliente),
+  INDEX venta_id (venta_id),
+  INDEX fecha (fecha),
+  INDEX cuenta_fecha (cuenta_pago_id, fecha),
+  CONSTRAINT fk_pagos_venta FOREIGN KEY (venta_id) REFERENCES ventas(id),
+  CONSTRAINT fk_pagos_cuenta FOREIGN KEY (cuenta_pago_id) REFERENCES cuentas_pago(id),
+  CONSTRAINT fk_pagos_usuario FOREIGN KEY (registrado_por) REFERENCES usuarios(id)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 CREATE TABLE venta_partidas (

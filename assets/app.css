@@ -611,3 +611,10 @@ textarea[name="nota_leyenda"]::placeholder,
 /* Resumen de notas: periodo */
 .form-periodo { display: flex; flex-wrap: wrap; gap: .6rem 1rem; align-items: flex-end; }
 .form-periodo label { display: flex; flex-direction: column; gap: .2rem; }
+
+/* Notas: apartados y pagos */
+.chip.chip-apartado { background: #ede4fb; color: #5b3a9a; }
+.form-pago { margin-top: .8rem; padding-top: .8rem; border-top: 1px solid var(--borde); }
+.nota-apartado { margin-top: .8rem; align-items: flex-start; }
+.nota-apartado input { margin-top: .2rem; }
+.chip.chip-verde { background: var(--verde-claro); color: var(--verde); }

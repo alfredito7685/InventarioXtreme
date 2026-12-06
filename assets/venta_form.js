@@ -200,7 +200,8 @@
     else if (esNota && ['costo_envio', 'descuento', 'anticipo'].some(function (n) { return isNaN(importe(form[n].value)); })) motivo = 'Revisa envío, descuento y anticipo: escribe importes como 1250.50.';
     else if (esNota && t.descuento > t.subtotal) motivo = 'El descuento no puede ser mayor que el subtotal.';
     else if (esNota && t.anticipo > t.total + 0.001) motivo = 'El anticipo no puede ser mayor que el total.';
-    else if (esNota && t.anticipo > 0 && !form.cuenta_pago_id.value) motivo = 'Elige la tarjeta donde se recibió el pago.';
+    else if (esNota && form.anticipo.type !== 'hidden' && t.anticipo > 0 && !form.cuenta_pago_id.value) motivo = 'Elige la tarjeta donde se recibió el pago.';
+    else if (esNota && form.anticipo.type !== 'hidden' && form.es_apartado.checked && !(t.anticipo > 0)) motivo = 'Un apartado necesita un anticipo: escribe cuánto dejó.';
     $('venta-vacia').hidden = Object.keys(lineas).length > 0;
     razon.hidden = !motivo;
     razon.textContent = motivo;

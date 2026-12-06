@@ -3,6 +3,7 @@ declare(strict_types=1);
 
 /* ---------- Notas de venta · ?p=notas (migración 007) ----------
    ?p=notas              lista de notas con búsqueda y filtro por estado
+   ?p=notas&tab=apartados  apartados sin surtir: cuánto falta liquidar y si ya llegó el producto
    ?p=notas&tab=resumen  ventas y pagos por vendedor, teléfono de venta y tarjeta en un periodo (&csv=1 para Excel)
    ?p=nota_nueva         crear: cliente, productos con precio, condiciones, envío, descuento, IVA, anticipo
    ?p=nota_editar&id=N   editar mientras está pendiente de surtir (igual que una venta)
@@ -15,6 +16,10 @@ function pagina_notas(string $metodo): void
 {
     exigir('ventas_registrar');
     if (($_GET['tab'] ?? '') === 'resumen') { pantalla_resumen_notas(); return; }
+    if (($_GET['tab'] ?? '') === 'apartados') {
+        vista('notas_apartados', ['titulo' => 'Apartados', 'apartados' => apartados_abiertos()]);
+        return;
+    }
     $w = ['v.es_nota = 1'];
     $par = [];
     $estado = is_string($_GET['estado'] ?? null) && isset(ESTADOS_VENTA[$_GET['estado']]) ? $_GET['estado'] : '';
@@ -29,7 +34,7 @@ function pagina_notas(string $metodo): void
     $where = implode(' AND ', $w);
     $pg = paginar(
         "SELECT COUNT(*) FROM ventas v LEFT JOIN clientes c ON c.id = v.cliente_id WHERE $where",
-        "SELECT v.id, v.folio, v.estado, v.fecha_venta, v.condiciones, v.costo_envio, v.descuento, v.iva_tasa, v.anticipo,
+        "SELECT v.id, v.folio, v.estado, v.es_apartado, v.fecha_venta, v.condiciones, v.costo_envio, v.descuento, v.iva_tasa, v.anticipo,
                 c.nombre cliente, tv.nombre vendedor,
                 (SELECT COALESCE(SUM(vp.cantidad * COALESCE(vp.precio_unitario, 0)), 0) FROM venta_partidas vp WHERE vp.venta_id = v.id) subtotal,
                 (SELECT COALESCE(SUM(vp.cantidad), 0) FROM venta_partidas vp WHERE vp.venta_id = v.id) piezas
@@ -69,6 +74,7 @@ function pantalla_resumen_notas(): void
         'desde' => $desde,
         'hasta' => $hasta,
         'res' => resumen_notas($notas),
+        'tarjetas' => pagos_por_tarjeta(pagos_del_periodo($desde, $hasta)),
     ]);
 }
 

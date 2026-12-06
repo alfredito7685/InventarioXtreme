@@ -147,7 +147,106 @@ prueba('34 · Resumen de notas: ventas por vendedor, por teléfono de venta y pa
     igual(['notas' => 3, 'piezas' => 6, 'total' => 600.0, 'pagado' => 250.0, 'saldo' => 350.0], $r['todo'], 'Totales del periodo (sin la cancelada)');
     igual(['notas' => 2, 'piezas' => 4, 'total' => 400.0, 'pagado' => 50.0, 'saldo' => 350.0], $r['vendedor']['ANA'], 'Ventas de ANA');
     igual(2, $r['linea']['WHATSAPP 1 · 6140000001']['notas'], 'Notas por el teléfono 1');
-    igual(250.0, $r['tarjeta']['BBVA ·· 1234']['pagado'], 'Pagos recibidos en la tarjeta 1234');
-    igual(0.0, $r['tarjeta']['SIN PAGO REGISTRADO']['pagado'], 'Notas sin pago');
+    afirmar(!isset($r['tarjeta']), 'Las tarjetas ya no salen de las notas sino de los pagos');
+    $tj = pagos_por_tarjeta(pagos_del_periodo(date('Y-m-01'), date('Y-m-d')));
+    igual(['BBVA ·· 1234' => ['pagos' => 2, 'importe' => 250.0]], $tj, 'Pagos recibidos en la tarjeta 1234 (cada anticipo es un pago)');
     igual('ANA', array_key_first($r['vendedor']), 'El que más vendió va primero');
+});
+
+/** Apartado de prueba: nota con anticipo marcada como apartado. */
+function apartado_prueba(int $producto, int $cant, string $precio, string $anticipo, int $tarjeta): int
+{
+    $c = cliente_prueba('RODRIGO PÉREZ');
+    $l = linea_prueba('WHATSAPP AP', '6140000099');
+    $d = ['cuenta_pago_id' => $tarjeta] + datos_venta_nota();
+    $n = datos_nota_de_formulario(['linea_venta_id' => $l, 'precios' => [$producto => $precio], 'iva_tasa' => '0',
+                                   'anticipo' => $anticipo, 'es_apartado' => '1'], [$producto => $cant], $c);
+    return registrar_venta($d, [$producto => $cant], 1, null, 'manual', $n);
+}
+
+prueba('35 · Apartado: producto sobre pedido sin existencia queda apartado con su anticipo y no se surte hasta liquidar', function () {
+    $a = producto_prueba('AUD1', 0, ['precio' => 2500.0]);   // AUDÍFONOS 1: todavía no hay
+    $t = tarjeta_prueba('BBVA', '1234');
+    falla(fn() => datos_nota_de_formulario(['linea_venta_id' => linea_prueba('X', '1'), 'precios' => [$a => '2500'], 'iva_tasa' => '0', 'es_apartado' => '1'],
+        [$a => 1], cliente_prueba('SIN ANTICIPO')), 'Apartado sin anticipo', 'anticipo');
+
+    $id = apartado_prueba($a, 1, '2500', '1000', $t);
+    $v = venta($id);
+    igual(1, (int)$v['es_apartado'], 'Quedó marcado como apartado');
+    igual(1, (int)stock_de($a)['reservado'], 'La pieza queda apartada aunque no haya existencia');
+    $pagos = pagos_nota($id);
+    igual(1, count($pagos), 'El anticipo es el primer pago');
+    igual(['1000.00', $t, 'ANTICIPO'], [$pagos[0]['importe'], (int)$pagos[0]['cuenta_pago_id'], $pagos[0]['nota']], 'Con importe, tarjeta y concepto');
+    igual(1500.0, saldo_nota($v), 'Saldo del apartado');
+    $ap = apartados_abiertos();
+    igual(1, count($ap), 'Sale en Apartados');
+    afirmar(!$ap[0]['llego'], 'Todavía esperando el producto');
+
+    // Llega el producto: ya hay existencia, pero sin liquidar no sale.
+    q('UPDATE productos SET stock = 1 WHERE id = ?', [$a]);
+    afirmar(apartados_abiertos()[0]['llego'], 'Ya llegó el producto');
+    escanear_todo($id);
+    falla(fn() => confirmar_salida_venta($id, como('bodega')), 'No se surte con saldo', 'falta liquidar');
+    igual([1, 1], [(int)stock_de($a)['stock'], (int)stock_de($a)['reservado']], 'Nada se descontó');
+
+    // Pagos: no más que el saldo; abono y liquidación.
+    falla(fn() => registrar_pago_nota($id, '1600', $t, date('Y-m-d'), 1), 'Pago mayor al saldo', 'mayor que el saldo');
+    falla(fn() => registrar_pago_nota($id, '100', null, date('Y-m-d'), 1), 'Pago sin tarjeta', 'tarjeta');
+    igual(1000.0, registrar_pago_nota($id, '500', $t, date('Y-m-d'), 1), 'Abono: queda saldo');
+    igual('ABONO', pagos_nota($id)[1]['nota'], 'Concepto automático del abono');
+    igual(0.0, registrar_pago_nota($id, '1000', $t, date('Y-m-d'), 1), 'Liquidación');
+    igual('LIQUIDACIÓN', pagos_nota($id)[2]['nota'], 'Concepto automático de la liquidación');
+    igual('2500.00', venta($id)['anticipo'], 'Lo pagado se acumula en la nota');
+    falla(fn() => registrar_pago_nota($id, '1', $t, date('Y-m-d'), 1), 'Ya no recibe pagos', 'mayor que el saldo');
+
+    confirmar_salida_venta($id, como('bodega'));
+    igual('surtida', venta($id)['estado'], 'Liquidado: ya se surte para enviarlo');
+    igual([0, 0], [(int)stock_de($a)['stock'], (int)stock_de($a)['reservado']], 'Salió la pieza');
+    igual(0, count(apartados_abiertos()), 'Ya no está en Apartados');
+});
+
+prueba('36 · Pagos de nota: se anulan (no se borran), no se repiten con el mismo id_cliente y cuentan por día del pago', function () {
+    $a = producto_prueba('AUD2', 0, ['precio' => 1000.0]);
+    $t1 = tarjeta_prueba('BBVA', '1234');
+    $t2 = tarjeta_prueba('SANTANDER', '9876');
+    $id = apartado_prueba($a, 1, '1000', '300', $t1);
+    $uuid = uuid_v4();
+    registrar_pago_nota($id, '200', $t2, date('Y-m-d'), 1, '', $uuid);
+    registrar_pago_nota($id, '200', $t2, date('Y-m-d'), 1, '', $uuid);   // doble envío del formulario
+    igual(2, count(pagos_nota($id)), 'El doble envío no duplica el pago');
+    igual('500.00', venta($id)['anticipo'], 'Pagado 300 + 200');
+
+    $pago = pagos_nota($id)[1];
+    falla(fn() => anular_pago_nota((int)$pago['id'], como('admin'), ''), 'Anular sin motivo', 'por qué');
+    anular_pago_nota((int)$pago['id'], como('admin'), 'se capturó en otra nota');
+    $p = fila('SELECT * FROM nota_pagos WHERE id = ?', [$pago['id']]);
+    afirmar($p !== null && $p['anulado'] !== null, 'El pago sigue en la nota, marcado como anulado');
+    igual('SE CAPTURÓ EN OTRA NOTA', $p['motivo_anulado'], 'Motivo en mayúsculas');
+    igual('300.00', venta($id)['anticipo'], 'Ya no cuenta en lo pagado');
+    falla(fn() => anular_pago_nota((int)$pago['id'], como('admin'), 'OTRA VEZ'), 'No se anula dos veces', 'ya estaba anulado');
+
+    // Un pago con fecha de ayer cuenta ayer; los anulados no cuentan.
+    $ayer = date('Y-m-d', strtotime('-1 day'));
+    registrar_pago_nota($id, '100', $t2, $ayer, 1);
+    igual(['BBVA ·· 1234' => ['pagos' => 1, 'importe' => 300.0]], pagos_por_tarjeta(pagos_del_periodo(date('Y-m-d'), date('Y-m-d'))), 'Hoy: solo el anticipo (el anulado no cuenta)');
+    igual(['SANTANDER ·· 9876' => ['pagos' => 1, 'importe' => 100.0]], pagos_por_tarjeta(pagos_del_periodo($ayer, $ayer)), 'Ayer: el abono con fecha de ayer');
+    falla(fn() => registrar_pago_nota($id, '10', $t2, date('Y-m-d', strtotime('+1 day')), 1), 'Pago con fecha futura', 'futuro');
+    afirmar((int)valor("SELECT COUNT(*) FROM bitacora WHERE tipo = 'nota_pago' AND entidad = 'venta' AND entidad_id = ?", [$id]) >= 3, 'Pagos y anulación quedan en la bitácora');
+});
+
+prueba('37 · Nota normal (no apartado) con saldo sí se surte; al editar no cambia lo pagado', function () {
+    $a = producto_prueba('NN1', 5, ['precio' => 100.0]);
+    $t = tarjeta_prueba();
+    $c = cliente_prueba();
+    $l = linea_prueba();
+    $n = datos_nota_de_formulario(['linea_venta_id' => $l, 'precios' => [$a => '100'], 'iva_tasa' => '0', 'anticipo' => '50'], [$a => 2], $c);
+    $id = registrar_venta(['cuenta_pago_id' => $t] + datos_venta_nota(), [$a => 2], 1, null, 'manual', $n);
+    // Editar con otro anticipo en el formulario no lo cambia: el pagado sale de los pagos.
+    $n2 = datos_nota_de_formulario(['linea_venta_id' => $l, 'precios' => [$a => '120'], 'iva_tasa' => '0', 'anticipo' => '999'], [$a => 2], $c, venta($id));
+    igual('50.00', $n2['anticipo'], 'Al editar, lo pagado se respeta');
+    falla(fn() => datos_nota_de_formulario(['linea_venta_id' => $l, 'precios' => [$a => '10'], 'iva_tasa' => '0'], [$a => 2], $c, venta($id)), 'Total menor a lo pagado', 'ya pagó');
+    escanear_todo($id);
+    confirmar_salida_venta($id, como('bodega'));
+    igual('surtida', venta($id)['estado'], 'Una nota que no es apartado sale aunque tenga saldo');
+    falla(fn() => anular_pago_nota((int)pagos_nota($id)[0]['id'], como('admin'), 'X'), 'Ya salió: el pago no se anula', 'salió de bodega');
 });

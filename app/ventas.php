@@ -267,7 +267,14 @@ function registrar_venta(array $d, array $partidas, int $usuario_id, ?string $id
             $previo = $nota ? [$nota['precios'][(int)$pid], precio_costo_actual((int)$pid)[1]] : null;
             insertar_partida_venta($id, (int)$pid, (int)$cant, $previo);
         }
-        if ($nota) guardar_datos_nota($id, $nota);
+        if ($nota) {
+            guardar_datos_nota($id, $nota);
+            // El anticipo queda como el primer pago, con la tarjeta donde se recibió.
+            if ((float)$nota['anticipo'] > 0) {
+                if (!$d['cuenta_pago_id']) throw new RuntimeException('Elige la tarjeta donde se recibió el pago.');
+                insertar_pago_nota($id, $nota['anticipo'], (int)$d['cuenta_pago_id'], $d['fecha_venta'], $usuario_id, 'ANTICIPO');
+            }
+        }
         foreach ($piezas as $pid => $x) {
             q('INSERT INTO venta_avance (venta_id, producto_id, requeridas) VALUES (?,?,?)', [$id, $pid, $x['requeridas']]);
         }
@@ -361,7 +368,7 @@ function editar_venta(int $venta_id, array $d, array $partidas, int $usuario_id,
             foreach ($nota['precios'] as $pid => $precio) {
                 if (isset($precios_antes[$pid]) && (string)$precios_antes[$pid] !== (string)$precio) $cambios_txt[] = "precio #$pid " . antes_despues((string)$precios_antes[$pid], $precio);
             }
-            foreach (['cliente_id' => 'cliente', 'linea_venta_id' => 'teléfono de venta', 'condiciones' => 'condiciones', 'envio_via' => 'envío vía', 'costo_envio' => 'costo de envío',
+            foreach (['es_apartado' => 'apartado', 'cliente_id' => 'cliente', 'linea_venta_id' => 'teléfono de venta', 'condiciones' => 'condiciones', 'envio_via' => 'envío vía', 'costo_envio' => 'costo de envío',
                       'descuento' => 'descuento', 'iva_tasa' => 'IVA', 'anticipo' => 'anticipo'] as $c => $txt) {
                 if ((string)$v[$c] !== (string)$nota[$c]) $cambios_txt[] = "$txt " . antes_despues((string)$v[$c], (string)$nota[$c]);
             }
@@ -529,6 +536,7 @@ function confirmar_salida_venta(int $venta_id, array $usuario, ?string $motivo_f
         $v = fila('SELECT * FROM ventas WHERE id = ? FOR UPDATE', [$venta_id]);
         if (!$v) throw new RuntimeException('Venta no encontrada.');
         if ($v['estado'] !== 'pendiente_surtir') throw new RuntimeException('Esta venta ya no está pendiente de surtir.');
+        exigir_apartado_liquidado($v);   // un apartado no sale de bodega con saldo
         if ($v['requiere_revision']) throw new RuntimeException('Esta venta tiene renglones sin producto: primero di qué producto es en Integraciones → Ventas por revisar.');
         $avance = filas('SELECT * FROM venta_avance WHERE venta_id = ? ORDER BY producto_id', [$venta_id]);
         $faltan = array_sum(array_map(fn($a) => (int)$a['requeridas'] - (int)$a['escaneadas'], $avance));

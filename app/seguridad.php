@@ -25,6 +25,7 @@ const TIPOS_BITACORA = [
     'producto_alta' => 'Producto nuevo',
     'producto_cambio' => 'Cambio de producto',
     'venta_alta' => 'Venta nueva',
+    'nota_pago' => 'Pago de nota',
     'venta_cambio' => 'Cambio de venta',
     'venta_surtida' => 'Venta surtida',
     'venta_forzada' => 'Salida forzada',

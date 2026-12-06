@@ -35,9 +35,10 @@ $tabla = function (string $titulo, string $columna, array $filas) { ?>
 </div>
 <nav class="pestanas" aria-label="Notas de venta">
   <a href="?p=notas" class="pestana">Notas</a>
+  <a href="?p=notas&amp;tab=apartados" class="pestana">Apartados</a>
   <a href="?p=notas&amp;tab=resumen" class="pestana activa" aria-current="page">Resumen</a>
 </nav>
-<p class="sutil">Por día de la venta, sin las canceladas. "Pagado" es el anticipo registrado en cada nota, sumado por la tarjeta donde se recibió.</p>
+<p class="sutil">Ventas por día de la venta, sin las canceladas. "Pagado" es todo lo que ya pagó cada nota (anticipo y abonos).</p>
 
 <form method="get" class="barra-herramientas form-periodo">
   <input type="hidden" name="p" value="notas"><input type="hidden" name="tab" value="resumen">
@@ -57,4 +58,23 @@ $tabla = function (string $titulo, string $columna, array $filas) { ?>
 <?php
 $tabla('Por vendedor', 'Vendedor', $res['vendedor']);
 $tabla('Por teléfono de venta', 'Teléfono', $res['linea']);
-$tabla('Pagos por tarjeta', 'Tarjeta', $res['tarjeta']);
+?>
+<section class="tarjeta">
+  <h2>Pagos por tarjeta</h2>
+  <p class="sutil">Por día del pago (anticipos, abonos y liquidaciones), sin pagos anulados ni notas canceladas. Sirve para cuadrar con el banco.</p>
+  <div class="tabla-scroll">
+  <table class="tabla tabla-responsiva">
+    <thead><tr><th>Tarjeta</th><th class="num">Pagos</th><th class="num">Importe</th></tr></thead>
+    <tbody>
+    <?php if (!$tarjetas): ?><tr class="fila-vacia"><td colspan="3"><span class="sutil">Sin pagos en el periodo.</span></td></tr><?php endif; ?>
+    <?php foreach ($tarjetas as $nombre => $x): ?>
+      <tr>
+        <td class="celda-principal"><strong><?= e((string)$nombre) ?></strong></td>
+        <td data-etiqueta="Pagos" class="num"><?= (int)$x['pagos'] ?></td>
+        <td data-etiqueta="Importe" class="num fuerte"><?= e(texto_dinero($x['importe'])) ?></td>
+      </tr>
+    <?php endforeach; ?>
+    </tbody>
+  </table>
+  </div>
+</section>

@@ -59,6 +59,7 @@ $vacios = [
           <?php if ($v['rebasa_disponible'] && $v['estado'] === 'pendiente_surtir'): ?><span class="chip chip-mini chip-aviso">Pedía más de lo disponible</span><?php endif; ?>
           <?php if ($v['surtida_incompleta']): ?><span class="chip chip-mini chip-aviso">Surtida incompleta</span><?php endif; ?>
           <?php if ($v['es_full']): ?><span class="chip chip-mini">Full</span><?php endif; ?>
+          <?php if (!empty($v['es_apartado']) && $v['estado'] === 'pendiente_surtir'): ?><span class="chip chip-mini chip-apartado">Apartado</span><?php endif; ?>
           <?php if ($v['origen'] !== 'manual'): ?><span class="chip chip-mini">Entró sola</span><?php endif; ?>
           <span class="tv-piezas"><?= array_sum(array_map(fn($r) => (int)$r['cantidad'], $renglones)) ?> pz</span>
         </div>

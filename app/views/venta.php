@@ -9,10 +9,16 @@ $completa = $requeridas > 0 && $escaneadas >= $requeridas;
 $url = '?p=venta&amp;id=' . $vid;
 $quien_cuando = function (?string $nombre, ?string $fecha) { return $fecha ? e(($nombre ?: '—') . ' · ' . fecha_corta($fecha)) : '—'; };
 ?>
-<?php $es_nota = !empty($v['es_nota']); ?>
+<?php
+$es_nota = !empty($v['es_nota']);
+$tn = $totales_nota;
+$es_apartado = $es_nota && !empty($v['es_apartado']);
+$falta_liquidar = $es_apartado && $estado === 'pendiente_surtir' && $tn['saldo'] > 0.004;
+?>
 <p><?php if ($es_nota && puede('ventas_registrar')): ?><a href="?p=notas">← Volver a notas de venta</a><?php else: ?><a href="?p=salidas&amp;estado=<?= e($estado) ?>">← Volver a salidas</a><?php endif; ?></p>
 <div class="titulo-fila">
   <h1><?= $es_nota ? 'Nota de venta' : 'Venta' ?> <span class="mono"><?= e($v['folio']) ?></span>
+    <?php if ($es_apartado): ?><span class="chip chip-apartado">Apartado</span><?php endif; ?>
     <span class="chip chip-estado-<?= e($estado) ?>"><?= e(etiqueta_estado_venta($estado)) ?></span></h1>
   <div class="acciones">
     <a class="btn" href="?p=nota_venta&amp;id=<?= $vid ?>" target="_blank">Nota de venta</a>
@@ -28,6 +34,14 @@ $quien_cuando = function (?string $nombre, ?string $fecha) { return $fecha ? e((
   <div class="aviso aviso-error">Cancelada por <?= e($v['cancelada_nombre'] ?? '—') ?> el <?= e(fecha_corta($v['cancelada'])) ?>. Motivo: <?= e($v['motivo_cancelacion']) ?></div>
 <?php endif; ?>
 
+<?php if ($falta_liquidar): ?>
+  <div class="aviso <?= $llego ? 'aviso-ok' : 'aviso-aviso' ?>">
+    <strong>Apartado: falta liquidar <?= e(texto_dinero($tn['saldo'])) ?></strong> (pagado <?= e(texto_dinero($tn['anticipo'])) ?> de <?= e(texto_dinero($tn['total'])) ?>).
+    <?= $llego ? 'Ya llegó el producto: avisa al cliente para que liquide y se pueda enviar.' : 'Esperando que llegue el producto.' ?>
+    No se surte hasta quedar liquidado.
+  </div>
+<?php endif; ?>
+
 <!-- Acción principal según el estado -->
 <?php if ($estado === 'pendiente_surtir' && puede('ventas_validar')): ?>
   <section class="tarjeta accion-venta">
@@ -37,7 +51,7 @@ $quien_cuando = function (?string $nombre, ?string $fecha) { return $fecha ? e((
     </div>
     <div class="botones">
       <a class="btn btn-primario" href="?p=venta_validar&amp;id=<?= $vid ?>">Validar (escanear)</a>
-      <?php if ($completa): ?>
+      <?php if ($completa && !$falta_liquidar): ?>
         <form method="post" action="<?= $url ?>" class="en-linea"><?= campo_csrf() ?><input type="hidden" name="accion" value="confirmar">
           <button class="btn btn-primario">Confirmar salida</button></form>
       <?php endif; ?>
@@ -82,7 +96,7 @@ $quien_cuando = function (?string $nombre, ?string $fecha) { return $fecha ? e((
   <section class="tarjeta">
     <h2>Datos</h2>
     <dl class="datos">
-      <?php if ($es_nota): $tn = totales_nota($v, $partidas); $cli = cliente((int)$v['cliente_id']); ?>
+      <?php if ($es_nota): $cli = cliente((int)$v['cliente_id']); ?>
         <dt>Cliente</dt><dd><?= $cli ? nl2br(e(texto_vendido_a($cli))) : '—' ?>
           <?php if ($cli && puede('ventas_registrar')): ?><div><a href="?p=clientes&amp;q=<?= e(rawurlencode((string)$cli['nombre'])) ?>&amp;editar=<?= (int)$cli['id'] ?>">✎ Editar datos del cliente</a></div><?php endif; ?></dd>
         <?php if ($cli && texto_enviar_a($cli) !== $cli['nombre']): ?><dt>Enviar a</dt><dd><?= nl2br(e(texto_enviar_a($cli))) ?></dd><?php endif; ?>
@@ -112,6 +126,60 @@ $quien_cuando = function (?string $nombre, ?string $fecha) { return $fecha ? e((
     </dl>
   </section>
 </div>
+
+<?php if ($es_nota): $hay_tarjetas = (bool)$cuentas_pago; ?>
+<section class="tarjeta" id="pagos">
+  <h2>Pagos · pagado <?= e(texto_dinero($tn['anticipo'])) ?> de <?= e(texto_dinero($tn['total'])) ?></h2>
+  <div class="tabla-scroll">
+  <table class="tabla tabla-responsiva">
+    <thead><tr><th>Día</th><th>Concepto</th><th>Tarjeta</th><th>Registró</th><th class="num">Importe</th><th></th></tr></thead>
+    <tbody>
+    <?php if (!$pagos): ?><tr class="fila-vacia"><td colspan="6"><span class="sutil">Todavía no hay pagos.</span></td></tr><?php endif; ?>
+    <?php foreach ($pagos as $pg): $anulado = (bool)$pg['anulado']; ?>
+      <tr class="<?= $anulado ? 'fila-inactiva' : '' ?>">
+        <td class="celda-principal"><?= e(date('d/m/Y', strtotime($pg['fecha']))) ?></td>
+        <td data-etiqueta="Concepto"><?= e((string)$pg['nota']) ?>
+          <?php if ($anulado): ?><div class="mov-sub rojo">Anulado por <?= e($pg['anulado_nombre'] ?? '—') ?> el <?= e(fecha_corta($pg['anulado'])) ?>: <?= e($pg['motivo_anulado']) ?></div><?php endif; ?></td>
+        <td data-etiqueta="Tarjeta"><?= e(texto_cuenta_pago($pg['cuenta'], $pg['terminacion'])) ?></td>
+        <td data-etiqueta="Registró"><?= e($pg['registrado_nombre']) ?></td>
+        <td data-etiqueta="Importe" class="num fuerte"><?= $anulado ? '<s>' . e(texto_dinero($pg['importe'])) . '</s>' : e(texto_dinero($pg['importe'])) ?></td>
+        <td class="der celda-accion">
+          <?php if (!$anulado && puede('ventas_cancelar') && in_array($estado, ['pendiente_surtir', 'cancelada'], true)): ?>
+            <details class="detalle-accion">
+              <summary class="link-rojo">Anular</summary>
+              <form method="post" action="<?= $url ?>#pagos" class="fila-form" onsubmit="return confirm('¿Anular este pago? Deja de contar en la nota.')">
+                <?= campo_csrf() ?><input type="hidden" name="accion" value="anular_pago"><input type="hidden" name="pago_id" value="<?= (int)$pg['id'] ?>">
+                <label class="campo-crece">Motivo <span class="rojo">*</span><input name="motivo" required maxlength="255"></label>
+                <button class="btn">Anular pago</button>
+              </form>
+            </details>
+          <?php endif; ?>
+        </td>
+      </tr>
+    <?php endforeach; ?>
+    </tbody>
+  </table>
+  </div>
+  <?php if ($estado !== 'cancelada' && $tn['saldo'] > 0.004 && puede('ventas_registrar')): ?>
+    <form method="post" action="<?= $url ?>#pagos" class="fila-form form-pago">
+      <?= campo_csrf() ?><input type="hidden" name="accion" value="pago"><input type="hidden" name="id_cliente" value="<?= e(uuid_v4()) ?>">
+      <label>Importe <span class="rojo">*</span><input name="importe" required inputmode="decimal" value="<?= e(number_format($tn['saldo'], 2, '.', '')) ?>" size="10"></label>
+      <label>Tarjeta donde se recibió <span class="rojo">*</span>
+        <select name="cuenta_pago_id" required>
+          <option value="">Elige…</option>
+          <?php foreach ($cuentas_pago as $cid => $cn): ?><option value="<?= (int)$cid ?>"<?= (int)$cid === (int)$v['cuenta_pago_id'] ? ' selected' : '' ?>><?= e($cn) ?></option><?php endforeach; ?>
+        </select>
+      </label>
+      <label>Día <input type="date" name="fecha" value="<?= date('Y-m-d') ?>" max="<?= date('Y-m-d') ?>"></label>
+      <label class="campo-crece">Concepto <span class="sutil">(opcional)</span><input name="nota" maxlength="255" placeholder="Si se deja vacío: ABONO o LIQUIDACIÓN"></label>
+      <button class="btn btn-primario">Registrar pago</button>
+    </form>
+    <?php if (!$hay_tarjetas): ?><p class="sutil">No hay tarjetas en Listas → Cuentas de pago.</p><?php endif; ?>
+  <?php elseif ($estado !== 'cancelada' && $tn['saldo'] <= 0.004): ?>
+    <p class="verde fuerte">Pagada completa.</p>
+  <?php endif; ?>
+</section>
+<?php endif; ?>
 
 <section class="tarjeta">
   <h2>Productos · <?= $total ?> pz</h2>

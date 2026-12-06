@@ -17,7 +17,7 @@ App web para llevar el inventario de la bodega con lectores de código de barras
 - **Ventas con apartado y validación en puerta:** cada venta aparta sus piezas, se escanea pieza por pieza al armarla y pasa por surtida, empacada y despachada. Folio V-00001 sin huecos (las notas de venta llevan su propio folio N-00001).
 - **11 cuentas de Mercado Libre y de 1 a 3 tiendas WooCommerce:** las ventas entran solas (con modo sombra para empezar), y el disponible se publica en cada cuenta y tienda en segundos. Colchones por producto y por publicación contra la sobreventa.
 - **Mercado Libre Full:** envíos con escaneo, piezas en tránsito, stock en los centros de ML, alertas de cobertura y "Armar sugerido".
-- **Notas de venta:** sección propia con catálogo de clientes. La nota es una venta (aparta y se valida en puerta) con precio por producto, condiciones, envío, descuento, IVA y anticipo, y se imprime con formato de factura (códigos de barras, vendido a / enviar a, totales).
+- **Notas de venta:** sección propia con catálogo de clientes. La nota es una venta (aparta y se valida en puerta) con precio por producto, condiciones, envío, descuento, IVA, anticipo y pagos en varias fechas (**apartados**: se surten al liquidar), y se imprime con formato de factura (códigos de barras, vendido a / enviar a, totales).
 - **Todo en MAYÚSCULAS:** lo que se escribe a mano se guarda en mayúsculas para que no haya variantes ("Rojo", "rojo", "ROJO"). No se tocan correos, usuarios de acceso, contraseñas ni llaves.
 - **Compras (sin proveedores), conteo físico por anaquel, panel con periodos y bitácora de todo.**
 - **API** con llaves para conectar otros sistemas con las mismas reglas.
@@ -124,11 +124,14 @@ Para cambiar permisos, editen solo la lista `PERMISOS` en `app/permisos.php`.
    - **Listas → Cuentas de pago:** cada tarjeta donde reciben pagos, con su **terminación** (últimos 4 dígitos).
    - **Listas → Trabajadores:** los vendedores.
 2. **Notas de venta → + Nueva nota** (para las ventas de WhatsApp): elijan el cliente (o "+ Cliente nuevo"). El canal WhatsApp ya viene elegido y, si dejan vacío el teléfono del cliente, se usa el de su ficha. En **Venta y pago** elijan quién vendió, **en qué teléfono se vendió** y **la tarjeta donde se recibió el pago** (obligatoria si hay anticipo). Después escaneen o busquen los productos y ajusten el precio de cada uno (propone el precio de venta del producto). Abajo van condiciones, envío vía, costo de envío, descuento, IVA y anticipo; los totales se calculan solos.
-3. Al registrarla, la nota recibe su **folio de nota (N-00001, N-00002…)**, **aparta las piezas** y sigue el camino de cualquier venta: validar en la puerta, surtir, empacar y despachar. Se edita mientras está pendiente de surtir.
-4. **Notas de venta → Resumen:** por periodo, cuántas notas, piezas, vendido, pagado y por cobrar **por vendedor**, **por teléfono de venta** y **por tarjeta** (para cuadrar los pagos). "Exportar CSV" baja cada nota con su vendedor, teléfono y tarjeta.
+3. Al registrarla, la nota recibe su **folio de nota (N-00001, N-00002…)**, **aparta las piezas** y sigue el camino de cualquier venta: validar en la puerta, surtir, empacar y despachar. Se edita mientras está pendiente de surtir. El anticipo queda como el primer **pago**; los siguientes (abonos y liquidación) se registran en la ficha de la nota, sección **Pagos**, cada uno con su día y su tarjeta. Un pago capturado por error se **anula** con motivo (no se borra).
+4. **Notas de venta → Resumen:** por periodo, cuántas notas, piezas, vendido, pagado y por cobrar **por vendedor** y **por teléfono de venta**, y los **pagos por tarjeta** por día del pago (para cuadrar con el banco). "Exportar CSV" baja cada nota con su vendedor, teléfono y tarjeta.
 5. **Imprimir nota** abre la nota con formato de factura (tamaño carta, con códigos de barras). Las ventas que no son nota también se imprimen así, pero sin precios.
+6. **Apartados** (producto sobre pedido o venta pagada en varias fechas): al crear la nota marquen **"Es apartado"** y escriban el anticipo. Las piezas se le guardan al cliente aunque todavía no haya existencia (cuando llega la mercancía ya queda reservada para él). **No se puede surtir hasta que se liquide.** En **Notas de venta → Apartados** se ve cada apartado con lo que falta pagar y si **ya llegó el producto**, para avisarle al cliente. Cuando paga, se registra la liquidación en la nota y ya se surte y se envía. La nota impresa dice **NOTA DE APARTADO** mientras tenga saldo y lista los pagos.
 
-Cuentas: subtotal = cantidad × precio; IVA = (subtotal − descuento) × 16 %; total = subtotal − descuento + IVA + envío; saldo = total − anticipo. Con IVA, los precios se capturan **sin** IVA. Los datos del cliente se corrigen en **Clientes** (o con "Editar datos del cliente" desde la nota) y la nota sale con los datos corregidos. La nota es el comprobante de la venta; la factura se hace fuera del sistema.
+Ejemplo: Rodrigo aparta unos AUDÍFONOS 1 de $2,500 con $1,000 → nota N-00012 "Apartado", saldo $1,500, "Esperando". Llegan los audífonos → sale "Ya llegó". Rodrigo paga $1,500 → "Registrar pago" en la nota → queda liquidada, bodega la surte y se despacha.
+
+Cuentas: subtotal = cantidad × precio; IVA = (subtotal − descuento) × 16 %; total = subtotal − descuento + IVA + envío; saldo = total − pagado (anticipo + abonos). Con IVA, los precios se capturan **sin** IVA. Los datos del cliente se corrigen en **Clientes** (o con "Editar datos del cliente" desde la nota) y la nota sale con los datos corregidos. La nota es el comprobante de la venta; la factura se hace fuera del sistema.
 
 ## 6. Para que siga funcionando a futuro
 
@@ -164,7 +167,7 @@ Cada cambio de estructura viene en `sql/migraciones/`, numerado. Se corren **en 
 | `004_ventas_ml.sql` | Ventas de Mercado Libre que entran solas: modo sombra por cuenta (comparación contra lo capturado a mano) y avisos de integraciones (venta cancelada que ya se armó, paquete que salió sin escanear, sobreventa…) |
 | `005_full.sql` | Mercado Libre Full: envíos a Full con folio F, movimientos "Envío a Full" y "Retorno de Full", stock que ML reporta en sus centros, operaciones de Full, días de reabasto y objetivo, y las alertas de Full (cobertura baja, agotado, sin stock en bodega, no disponible, envío con diferencias) |
 | `006_api.sql` | Llaves de la API interna (solo se guarda su hash) y el conteo por minuto para el límite de 60 peticiones |
-| `007_notas_y_mayusculas.sql` | Clientes, teléfonos de venta, terminación de las tarjetas y notas de venta con folio propio N- (cliente, condiciones, envío, descuento, IVA y anticipo en cada venta). **Pasa a MAYÚSCULAS** el texto ya capturado: productos, SKU, códigos, listas, ubicaciones, trabajadores, canales, ventas, movimientos, reglas y notas. No toca correos, usuarios de acceso, la bitácora ni lo que llega de ML o WooCommerce. Los proveedores se conservan en la base pero ya no se usan |
+| `007_notas_y_mayusculas.sql` | Clientes, teléfonos de venta, terminación de las tarjetas y notas de venta con folio propio N- (cliente, condiciones, envío, descuento, IVA y anticipo en cada venta), **pagos de cada nota** (anticipo, abonos y liquidación con su tarjeta) y **apartados**. **Pasa a MAYÚSCULAS** el texto ya capturado: productos, SKU, códigos, listas, ubicaciones, trabajadores, canales, ventas, movimientos, reglas y notas. No toca correos, usuarios de acceso, la bitácora ni lo que llega de ML o WooCommerce. Los proveedores se conservan en la base pero ya no se usan |
 
 ## 8. Entorno para programar y probar
 
@@ -246,7 +249,7 @@ app/                     Lógica (no accesible desde internet)
                          compras, conteo, integraciones (incluye llaves de la API), full y notas (notas de venta y clientes)
   inventario.php         Movimientos (única forma de cambiar existencias), kits, ritmo de venta, búsqueda
   ventas.php             Ventas: registrar, apartar, escanear, surtir, empacar, despachar, cancelar
-  notas.php              Notas de venta: datos del cliente, precios, IVA, envío, descuento, anticipo y totales
+  notas.php              Notas de venta: datos del cliente, precios, IVA, envío, descuento, totales, pagos y apartados
   compras.php, conteo.php, full.php, dashboard.php, alertas.php, seguridad.php, configuracion.php, catalogos.php
   permisos.php           Roles y permisos (la matriz está aquí)
   api.php                Llaves, permisos y rutas de la API

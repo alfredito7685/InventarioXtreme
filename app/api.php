@@ -133,12 +133,12 @@ function api_error(int $http, string $codigo, string $mensaje): void
 /** Cuerpo JSON (POST/PATCH). */
 function api_cuerpo(): array
 {
-    if (PHP_SAPI === 'cli' && isset($GLOBALS['__api_cuerpo'])) return $GLOBALS['__api_cuerpo'];   // pruebas
+    if (PHP_SAPI === 'cli' && isset($GLOBALS['__api_cuerpo'])) return normalizar_mayusculas($GLOBALS['__api_cuerpo']);   // pruebas
     $crudo = (string)file_get_contents('php://input', false, null, 0, 1048576);
     if (trim($crudo) === '') return [];
     $d = json_decode($crudo, true);
     if (!is_array($d)) throw new ErrorApi(400, 'json_invalido', 'El cuerpo debe ser un objeto JSON.');
-    return $d;
+    return normalizar_mayusculas($d);   // el texto libre se guarda en mayúsculas, igual que en las pantallas
 }
 
 function api_pagina(): array
@@ -296,10 +296,10 @@ function api_formulario_producto(array $b, ?array $actual): array
     $f = $actual ? [
         'nombre' => $actual['nombre'], 'sku' => $actual['sku'], 'marca_id' => $actual['marca_id'], 'color_id' => $actual['color_id'],
         'tipo_id' => $actual['tipo_id'], 'ubicacion_id' => $actual['ubicacion_id'], 'stock_min' => $actual['stock_min'],
-        'es_kit' => $actual['es_kit'], 'activo' => $actual['activo'], 'proveedor_id' => $actual['proveedor_id'],
+        'es_kit' => $actual['es_kit'], 'activo' => $actual['activo'],
         'costo' => $actual['costo'], 'precio' => $actual['precio'], 'colchon_global' => $actual['colchon_global'],
     ] : [];
-    foreach (['nombre', 'sku', 'marca_id', 'color_id', 'tipo_id', 'ubicacion_id', 'stock_min', 'es_kit', 'activo', 'proveedor_id', 'costo', 'precio', 'colchon_global'] as $k) {
+    foreach (['nombre', 'sku', 'marca_id', 'color_id', 'tipo_id', 'ubicacion_id', 'stock_min', 'es_kit', 'activo', 'costo', 'precio', 'colchon_global'] as $k) {
         if (array_key_exists($k, $b)) $f[$k] = is_bool($b[$k]) ? ($b[$k] ? '1' : '') : (is_scalar($b[$k]) || $b[$k] === null ? (string)$b[$k] : '');
     }
     return $f;

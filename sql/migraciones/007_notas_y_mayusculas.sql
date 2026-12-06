@@ -1,0 +1,72 @@
+-- ============================================================================
+-- Migración 007 · Notas de venta, clientes y mayúsculas
+--   - clientes: catálogo de clientes para las notas de venta (vendido a / enviar a).
+--   - ventas: una nota de venta ES una venta (aparta piezas y sigue validar → surtir → despachar);
+--     estas columnas guardan lo que la nota imprime: cliente, copia de sus datos al momento de la
+--     nota (si después se edita el cliente, la nota vieja no cambia), condiciones, envío,
+--     descuento, IVA y anticipo. El precio de cada producto ya vive en venta_partidas.
+--   - Todo el texto capturado a mano pasa a MAYÚSCULAS (desde ahora la app lo guarda así).
+--     No se tocan correos, usuarios de acceso, contraseñas, llaves, URLs, la bitácora (es historia)
+--     ni lo que llega de Mercado Libre o WooCommerce (títulos y números externos).
+--     Las comparaciones de la base no distinguen mayúsculas (utf8mb4_unicode_ci), así que no
+--     aparecen duplicados nuevos.
+--   - Proveedores: ya no se usan en la app. La tabla y las columnas proveedor_id se conservan con
+--     lo que tenían (nada se borra).
+--
+-- Requiere haber corrido antes la 006_api.sql.
+-- Cómo correrla en Hostinger:
+--   1. phpMyAdmin → Exportar: descarga un respaldo completo ANTES de correrla.
+--   2. phpMyAdmin → elige la base → pestaña Importar → sube este archivo.
+--   3. Corre una sola vez. No borra datos; sí cambia a mayúsculas el texto listado abajo.
+-- Compatible con MySQL 8 y MariaDB 10.6+.
+-- ============================================================================
+
+CREATE TABLE clientes (
+  id INT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+  nombre VARCHAR(150) NOT NULL,
+  rfc VARCHAR(13) NULL,
+  telefono VARCHAR(20) NULL,
+  email VARCHAR(150) NULL,
+  direccion VARCHAR(255) NULL,                 -- de facturación ("Vendido a")
+  direccion_envio VARCHAR(255) NULL,           -- si se envía a otra dirección ("Enviar a")
+  notas VARCHAR(255) NULL,
+  activo TINYINT(1) NOT NULL DEFAULT 1,
+  creado DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  UNIQUE KEY nombre (nombre)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+ALTER TABLE ventas
+  ADD COLUMN es_nota TINYINT(1) NOT NULL DEFAULT 0 AFTER es_full,
+  ADD COLUMN cliente_id INT UNSIGNED NULL AFTER es_nota,
+  ADD COLUMN vendido_a VARCHAR(500) NULL AFTER cliente_id,           -- copia de los datos del cliente
+  ADD COLUMN enviar_a VARCHAR(500) NULL AFTER vendido_a,
+  ADD COLUMN condiciones VARCHAR(40) NULL AFTER enviar_a,            -- CONTADO, CRÉDITO 15 DÍAS…
+  ADD COLUMN envio_via VARCHAR(60) NULL AFTER condiciones,           -- paquetería o "RECOGE EN TIENDA"
+  ADD COLUMN costo_envio DECIMAL(10,2) NOT NULL DEFAULT 0 AFTER envio_via,
+  ADD COLUMN descuento DECIMAL(10,2) NOT NULL DEFAULT 0 AFTER costo_envio,
+  ADD COLUMN iva_tasa DECIMAL(5,2) NOT NULL DEFAULT 0 AFTER descuento, -- 0 o 16
+  ADD COLUMN anticipo DECIMAL(10,2) NOT NULL DEFAULT 0 AFTER iva_tasa,
+  ADD INDEX es_nota (es_nota, id),
+  ADD INDEX cliente_id (cliente_id),
+  ADD CONSTRAINT fk_ventas_cliente FOREIGN KEY (cliente_id) REFERENCES clientes(id);
+
+-- ---------- Mayúsculas en lo ya guardado ----------
+UPDATE usuarios SET nombre = UPPER(nombre);
+UPDATE catalogo SET valor = UPPER(valor);
+UPDATE ubicaciones SET piso = UPPER(piso), seccion = UPPER(seccion);
+UPDATE productos SET nombre = UPPER(nombre), sku = UPPER(sku);
+UPDATE codigos SET codigo = UPPER(codigo);
+UPDATE trabajadores SET nombre = UPPER(nombre);
+UPDATE canales_venta SET nombre = UPPER(nombre);
+UPDATE cuentas_ml SET alias = UPPER(alias);
+UPDATE cuentas_pago SET nombre = UPPER(nombre);
+UPDATE paqueterias SET nombre = UPPER(nombre);
+UPDATE tiendas_woo SET nombre = UPPER(nombre);
+UPDATE ventas SET numero_venta = UPPER(numero_venta), nota = UPPER(nota), guia = UPPER(guia), motivo_cancelacion = UPPER(motivo_cancelacion);
+UPDATE movimientos SET referencia = UPPER(referencia), nota = UPPER(nota), motivo = UPPER(motivo);
+UPDATE reglas_alerta SET nombre = UPPER(nombre), alcance_valor = UPPER(alcance_valor);
+UPDATE ordenes_compra SET nota = UPPER(nota);
+UPDATE conteos SET nota = UPPER(nota);
+UPDATE envios_full SET nota = UPPER(nota), inbound_ml = UPPER(inbound_ml), motivo_cierre = UPPER(motivo_cierre);
+UPDATE avisos_integracion SET nota = UPPER(nota);
+UPDATE llaves_api SET nombre = UPPER(nombre);

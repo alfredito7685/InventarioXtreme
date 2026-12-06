@@ -82,7 +82,7 @@ $nombres_tipo_codigo = ['upc' => 'Código de barras', 'interno' => 'Interno', 'o
         <input name="stock_min" type="number" min="0" inputmode="numeric" value="<?= $min > 0 ? $min : '' ?>" placeholder="Sin aviso" <?= $dis ?>>
         <small class="ayuda">Avisa cuando queden estas piezas o menos.</small>
       </label>
-      <?php parcial('campos_compra', ['proveedores' => $opciones['proveedores'], 'valores' => $p, 'dis' => $dis]); ?>
+      <?php parcial('campos_compra', ['valores' => $p, 'dis' => $dis]); ?>
       <div class="campo-ancho opciones-alta">
         <label class="check"><input type="checkbox" name="es_kit" value="1" <?= $p['es_kit'] ? 'checked' : '' ?> <?= $dis ?>> Es un kit</label>
         <label class="check"><input type="checkbox" name="activo" value="1" <?= $p['activo'] ? 'checked' : '' ?> <?= $dis ?>> Activo <span class="sutil">(desactivado deja de salir en búsquedas y ventas, pero conserva su historial)</span></label>

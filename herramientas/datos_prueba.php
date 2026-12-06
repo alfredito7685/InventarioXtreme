@@ -81,7 +81,7 @@ function movimientos_al_azar(int $n, array $productos, int $uid): void
             if ($r <= 4 || $stock < 2) $ops[] = ['producto_id' => $pid, 'tipo' => 'entrada', 'cantidad' => mt_rand(1, 10)];
             elseif ($r <= 8) $ops[] = ['producto_id' => $pid, 'tipo' => 'salida', 'cantidad' => mt_rand(1, min(3, $stock))];
             elseif ($r === 9) $ops[] = ['producto_id' => $pid, 'tipo' => 'devolucion', 'cantidad' => 1];
-            else $ops[] = ['producto_id' => $pid, 'tipo' => 'danado', 'cantidad' => 1, 'motivo' => 'Golpeado'];
+            else $ops[] = ['producto_id' => $pid, 'tipo' => 'danado', 'cantidad' => 1, 'motivo' => 'GOLPEADO'];
         }
         registrar_movimientos($ops, $uid);
         $hechos += count($ops);

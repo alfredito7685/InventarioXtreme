@@ -56,6 +56,17 @@ function logo_empresa(): string
     return is_file(BASE_DIR . '/' . $r) ? $r : '';
 }
 
+/** Datos de la empresa que se imprimen en la nota de venta (Configuración → Nota de venta). */
+function datos_empresa_nota(): array
+{
+    return [
+        'direccion' => (string)ajuste_app('empresa_direccion', ''),
+        'telefono' => (string)ajuste_app('empresa_telefono', ''),
+        'rfc' => (string)ajuste_app('empresa_rfc', ''),
+        'leyenda' => (string)ajuste_app('nota_leyenda', ''),
+    ];
+}
+
 function empresa_nombre(): string
 {
     return (string)ajuste_app('empresa_nombre', 'Xtremechiwas') ?: 'Xtremechiwas';

@@ -167,3 +167,35 @@ function uuid_v4(): string
     $b[8] = chr((ord($b[8]) & 0x3f) | 0x80);
     return vsprintf('%s%s-%s-%s-%s-%s%s%s', str_split(bin2hex($b), 4));
 }
+
+/* ---------- Mayúsculas ----------
+   Todo lo que se escribe a mano se guarda en mayúsculas, para que "Rojo", "rojo" y "ROJO" sean lo mismo.
+   Se aplica al recibir el formulario (index.php) y el cuerpo de la API (api_cuerpo), solo a estos campos
+   de texto libre. Nunca a correos, usuarios de acceso, contraseñas, llaves, URLs ni a los valores de los
+   selects que el código compara (estado, tipo, accion…). Lo ya guardado lo convirtió la migración 007. */
+const CAMPOS_MAYUSCULAS = [
+    'nombre', 'sku', 'valor', 'piso', 'seccion', 'nota', 'notas', 'motivo', 'motivo_forzar', 'detalle', 'referencia',
+    'guia', 'numero_venta', 'codigo', 'upc', 'otros', 'codigos', 'pieza', 'alias', 'inbound_ml', 'alcance_valor',
+    'contacto', 'rfc', 'direccion', 'direccion_envio', 'condiciones', 'envio_via',
+    'empresa_direccion', 'empresa_telefono', 'empresa_rfc', 'nota_leyenda',
+    'cliente',   // cliente nuevo desde la nota: cliente[nombre], cliente[rfc]… (el correo lo vuelve a minúsculas su validación)
+];
+
+function mayus(?string $t): ?string
+{
+    return $t === null ? null : mb_strtoupper($t, 'UTF-8');
+}
+
+/** Pasa a mayúsculas los campos de CAMPOS_MAYUSCULAS (también dentro de listas, como otros[] o codigos{upc, otros[]}). */
+function normalizar_mayusculas(array $datos): array
+{
+    $todo = function ($v) use (&$todo) {
+        if (is_string($v)) return mayus($v);
+        if (is_array($v)) return array_map($todo, $v);
+        return $v;
+    };
+    foreach ($datos as $k => $v) {
+        if (is_string($k) && in_array($k, CAMPOS_MAYUSCULAS, true)) $datos[$k] = $todo($v);
+    }
+    return $datos;
+}

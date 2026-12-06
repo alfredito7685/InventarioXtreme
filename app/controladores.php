@@ -6,6 +6,7 @@ require __DIR__ . '/controladores/productos.php';
 require __DIR__ . '/controladores/listas.php';
 require __DIR__ . '/controladores/movimientos.php';
 require __DIR__ . '/controladores/ventas.php';
+require __DIR__ . '/controladores/notas.php';
 require __DIR__ . '/controladores/resurtir.php';
 require __DIR__ . '/controladores/cuentas.php';
 require __DIR__ . '/controladores/compras.php';
@@ -188,6 +189,8 @@ function api_producto(array $p): array
         'descripcion' => descripcion_producto($p), 'ubicacion' => texto_ubicacion($p['piso'] ?? null, $p['seccion'] ?? null),
         'stock' => (int)$p['stock'], 'stock_min' => (int)$p['stock_min'], 'es_kit' => (bool)$p['es_kit'],
         'reservado' => (int)($p['reservado'] ?? 0), 'disponible' => disponible_producto($p),
+        // Precio de venta: lo propone la nota de venta (quien registra ventas lo puede cambiar ahí).
+        'precio' => puede('ventas_registrar') && isset($p['precio']) && $p['precio'] !== null ? (float)$p['precio'] : null,
     ];
 }
 
@@ -541,12 +544,12 @@ function importar_csv(string $archivo, bool $actualizar_stock, int $usuario_id):
         while (($r = fgetcsv($fh, 0, $sep, '"', '\\')) !== false) {
             $fila_n++;
             $get = fn($c) => isset($mapa[$c]) ? trim((string)($r[$mapa[$c]] ?? '')) : '';
-            $sku = limpiar_codigo($get('sku'));
+            $sku = mayus(limpiar_codigo($get('sku')));
             $upc = normalizar_upc($get('upc'));
             if ($sku === '' && $upc === '') { $res['omitidos']++; continue; }
             if ($sku === '') $sku = $upc; // complemento sin SKU: su UPC funciona como SKU
-            $marca = mb_substr(trim(preg_replace('/\s+/u', ' ', $get('marca'))), 0, 100);
-            $nombre = mb_substr(trim(preg_replace('/\s+/u', ' ', $get('nombre'))), 0, 255);
+            $marca = mayus(mb_substr(trim(preg_replace('/\s+/u', ' ', $get('marca'))), 0, 100));
+            $nombre = mayus(mb_substr(trim(preg_replace('/\s+/u', ' ', $get('nombre'))), 0, 255));
             $min = isset($mapa['stock_min']) ? (max(0, entero($get('stock_min'))) ?: null) : false; // false = no viene la columna
             $stock_txt = $get('stock');
             $marca_id = null;
@@ -594,7 +597,7 @@ function importar_csv(string $archivo, bool $actualizar_stock, int $usuario_id):
                     $actual = (int)$p['stock'];
                     if ($nuevo !== $actual) {
                         q('UPDATE productos SET stock = ? WHERE id = ?', [$nuevo, $pid]);
-                        q("INSERT INTO movimientos (producto_id, tipo, cantidad, stock_antes, stock_despues, nota, usuario_id) VALUES (?, 'ajuste', ?, ?, ?, 'Importación', ?)",
+                        q("INSERT INTO movimientos (producto_id, tipo, cantidad, stock_antes, stock_despues, nota, usuario_id) VALUES (?, 'ajuste', ?, ?, ?, 'IMPORTACIÓN', ?)",
                             [$pid, $nuevo - $actual, $actual, $nuevo, $usuario_id]);
                         $res['ajustes']++;
                         encolar_stock([$pid]);

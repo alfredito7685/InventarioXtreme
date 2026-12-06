@@ -1,7 +1,8 @@
 -- Inventario Xtremechiwas · Estructura de la base de datos (MySQL 8 / MariaDB 10.6+)
 -- Solo para instalaciones NUEVAS: se importa una sola vez desde phpMyAdmin (pestaña "Importar").
 -- Una base que ya existe NO usa este archivo: se actualiza con sql/migraciones/ en orden.
--- Estado equivalente a: schema original + 002_fase2_etapa1.sql + 002_fase2_etapa2.sql + 002_fase2_etapa3.sql + 002_fase2_etapa7.sql + 002_fase2_etapa8.sql + 003_integraciones.sql + 004_ventas_ml.sql + 005_full.sql + 006_api.sql.
+-- Estado equivalente a: schema original + 002_fase2_etapa1.sql + 002_fase2_etapa2.sql + 002_fase2_etapa3.sql + 002_fase2_etapa7.sql + 002_fase2_etapa8.sql + 003_integraciones.sql + 004_ventas_ml.sql + 005_full.sql + 006_api.sql + 007_notas_y_mayusculas.sql.
+-- El texto capturado a mano va en MAYÚSCULAS (la app lo guarda así; ver CAMPOS_MAYUSCULAS en app/helpers.php).
 
 SET NAMES utf8mb4;
 
@@ -142,9 +143,9 @@ CREATE TABLE canales_venta (
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 INSERT INTO canales_venta (nombre, pide_cuenta_ml, pide_numero_venta, pide_telefono, orden) VALUES
-  ('Mercado Libre', 1, 1, 0, 1),
-  ('WhatsApp', 0, 0, 1, 2),
-  ('Página', 0, 1, 0, 3);
+  ('MERCADO LIBRE', 1, 1, 0, 1),
+  ('WHATSAPP', 0, 0, 1, 2),
+  ('PÁGINA', 0, 1, 0, 3);
 
 -- Las 11 cuentas de Mercado Libre. ml_user_id se llena al conectarla (etapa 10).
 CREATE TABLE cuentas_ml (
@@ -212,6 +213,21 @@ CREATE TABLE folios (
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 INSERT INTO folios (clave, ultimo) VALUES ('venta', 0), ('full', 0);
 
+-- Clientes de las notas de venta (etapa 007).
+CREATE TABLE clientes (
+  id INT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+  nombre VARCHAR(150) NOT NULL,
+  rfc VARCHAR(13) NULL,
+  telefono VARCHAR(20) NULL,
+  email VARCHAR(150) NULL,
+  direccion VARCHAR(255) NULL,                 -- de facturación ("Vendido a")
+  direccion_envio VARCHAR(255) NULL,           -- si se envía a otra dirección ("Enviar a")
+  notas VARCHAR(255) NULL,
+  activo TINYINT(1) NOT NULL DEFAULT 1,
+  creado DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  UNIQUE KEY nombre (nombre)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
 CREATE TABLE ventas (
   id BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
   folio VARCHAR(20) NOT NULL,
@@ -236,6 +252,17 @@ CREATE TABLE ventas (
   rebasa_disponible TINYINT(1) NOT NULL DEFAULT 0, -- al registrarla, algún producto pedía más de lo disponible
   sin_stock TINYINT(1) NOT NULL DEFAULT 0,      -- entró sin disponible (sobreventa)
   es_full TINYINT(1) NOT NULL DEFAULT 0,
+  -- Nota de venta (007): una nota es una venta con cliente, precios y totales para imprimir.
+  es_nota TINYINT(1) NOT NULL DEFAULT 0,
+  cliente_id INT UNSIGNED NULL,
+  vendido_a VARCHAR(500) NULL,                 -- copia de los datos del cliente al hacer la nota
+  enviar_a VARCHAR(500) NULL,
+  condiciones VARCHAR(40) NULL,                -- CONTADO, CRÉDITO 15 DÍAS…
+  envio_via VARCHAR(60) NULL,                  -- paquetería o "RECOGE EN TIENDA"
+  costo_envio DECIMAL(10,2) NOT NULL DEFAULT 0,
+  descuento DECIMAL(10,2) NOT NULL DEFAULT 0,
+  iva_tasa DECIMAL(5,2) NOT NULL DEFAULT 0,    -- 0 o 16
+  anticipo DECIMAL(10,2) NOT NULL DEFAULT 0,
   registrada_por INT UNSIGNED NOT NULL,
   validada_por INT UNSIGNED NULL,
   validada DATETIME NULL,
@@ -269,6 +296,9 @@ CREATE TABLE ventas (
   CONSTRAINT fk_ventas_vendedor FOREIGN KEY (vendedor_id) REFERENCES trabajadores(id),
   CONSTRAINT fk_ventas_surtidor FOREIGN KEY (surtidor_id) REFERENCES trabajadores(id),
   CONSTRAINT fk_ventas_paqueteria FOREIGN KEY (paqueteria_id) REFERENCES paqueterias(id),
+  INDEX es_nota (es_nota, id),
+  INDEX cliente_id (cliente_id),
+  CONSTRAINT fk_ventas_cliente FOREIGN KEY (cliente_id) REFERENCES clientes(id),
   CONSTRAINT fk_ventas_tienda FOREIGN KEY (tienda_woo_id) REFERENCES tiendas_woo(id)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
@@ -427,10 +457,10 @@ INSERT INTO ajustes_app (clave, valor) VALUES
 
 -- Reglas que vienen listas. Se pueden editar o desactivar desde la app.
 INSERT INTO reglas_alerta (nombre, tipo, alcance, umbral, roles) VALUES
- ('Llegó al stock mínimo', 'stock_minimo', 'todos', NULL, 'admin,compras'),
- ('Producto agotado', 'agotado', 'todos', NULL, 'admin,compras,bodega'),
- ('Ajuste grande en conteo', 'ajuste_grande', 'todos', 5, 'admin'),
- ('Baja acelerada: se acaba antes de reabastecer', 'baja_acelerada', 'todos', NULL, 'admin,compras');
+ ('LLEGÓ AL STOCK MÍNIMO', 'stock_minimo', 'todos', NULL, 'admin,compras'),
+ ('PRODUCTO AGOTADO', 'agotado', 'todos', NULL, 'admin,compras,bodega'),
+ ('AJUSTE GRANDE EN CONTEO', 'ajuste_grande', 'todos', 5, 'admin'),
+ ('BAJA ACELERADA: SE ACABA ANTES DE REABASTECER', 'baja_acelerada', 'todos', NULL, 'admin,compras');
 
 -- ---------- Etapa 7: sesiones registradas (pantalla Seguridad) ----------
 -- El id es el hash SHA-256 del token que vive en la sesión de PHP.
@@ -716,12 +746,12 @@ CREATE TABLE full_operaciones (
 INSERT INTO ajustes_app (clave, valor) VALUES ('dias_reabasto_full', '10'), ('dias_objetivo_full', '30');
 
 INSERT INTO reglas_alerta (nombre, tipo, roles, canales) VALUES
-  ('Full: cobertura baja', 'full_cobertura_baja', 'admin,compras', 'correo'),
-  ('Full: llegó a su mínimo', 'full_minimo', 'admin,compras', 'correo'),
-  ('Full: agotado con ventas', 'full_agotado', 'admin,compras', 'correo'),
-  ('Full: piezas no disponibles', 'full_no_disponible', 'admin', 'correo'),
-  ('Full: diferencia en recepción', 'full_diferencia_recepcion', 'admin', 'correo'),
-  ('Full: bodega sin piezas para resurtir Full', 'full_sin_stock_bodega', 'admin,compras', 'correo');
+  ('FULL: COBERTURA BAJA', 'full_cobertura_baja', 'admin,compras', 'correo'),
+  ('FULL: LLEGÓ A SU MÍNIMO', 'full_minimo', 'admin,compras', 'correo'),
+  ('FULL: AGOTADO CON VENTAS', 'full_agotado', 'admin,compras', 'correo'),
+  ('FULL: PIEZAS NO DISPONIBLES', 'full_no_disponible', 'admin', 'correo'),
+  ('FULL: DIFERENCIA EN RECEPCIÓN', 'full_diferencia_recepcion', 'admin', 'correo'),
+  ('FULL: BODEGA SIN PIEZAS PARA RESURTIR FULL', 'full_sin_stock_bodega', 'admin,compras', 'correo');
 
 -- ---------- API interna (7.9) ----------
 CREATE TABLE llaves_api (

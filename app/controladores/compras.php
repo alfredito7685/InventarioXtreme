@@ -3,7 +3,7 @@ declare(strict_types=1);
 
 /* ---------- Órdenes de compra · ?p=compras (5.14) ----------
    ?p=compras            lista con filtros
-   ?p=compras&armar=1    armar desde Por resurtir (agrupa por proveedor y propone cantidades)
+   ?p=compras&armar=1    armar desde Por resurtir (una orden con lo elegido; propone cantidades)
    ?p=compras&id=N       detalle: editar el borrador, enviar, cancelar, imprimir y exportar
    La recepción se hace en Entradas eligiendo la orden. */
 
@@ -17,8 +17,6 @@ function pagina_compras(string $metodo): void
     $par = [];
     $estado = is_string($_GET['estado'] ?? null) && isset(ESTADOS_ORDEN[$_GET['estado']]) ? $_GET['estado'] : '';
     if ($estado !== '') { $w[] = 'o.estado = ?'; $par[] = $estado; }
-    $prov = entero($_GET['proveedor'] ?? 0);
-    if ($prov) { $w[] = 'o.proveedor_id = ?'; $par[] = $prov; }
     $q = is_string($_GET['q'] ?? null) ? trim($_GET['q']) : '';
     if ($q !== '') {
         $num = (int)preg_replace('/\D/', '', $q);
@@ -29,12 +27,12 @@ function pagina_compras(string $metodo): void
     $where = implode(' AND ', $w);
     $pg = paginar(
         "SELECT COUNT(*) FROM ordenes_compra o WHERE $where",
-        "SELECT o.*, pr.nombre proveedor, u.nombre creada_por_nombre,
+        "SELECT o.*, u.nombre creada_por_nombre,
                 (SELECT COUNT(*) FROM orden_compra_partidas op WHERE op.orden_id = o.id) productos,
                 (SELECT COALESCE(SUM(op.cantidad), 0) FROM orden_compra_partidas op WHERE op.orden_id = o.id) piezas,
                 (SELECT COALESCE(SUM(m.cantidad), 0) FROM movimientos m WHERE m.orden_compra_id = o.id AND m.tipo = 'entrada') recibidas,
                 (SELECT SUM(op.cantidad * op.costo_unitario) FROM orden_compra_partidas op WHERE op.orden_id = o.id) total
-           FROM ordenes_compra o LEFT JOIN proveedores pr ON pr.id = o.proveedor_id JOIN usuarios u ON u.id = o.creada_por
+           FROM ordenes_compra o JOIN usuarios u ON u.id = o.creada_por
           WHERE $where ORDER BY o.id DESC",
         $par, 25
     );
@@ -43,12 +41,11 @@ function pagina_compras(string $metodo): void
         'pg' => $pg,
         'filtros' => [
             ['nombre' => 'estado', 'etiqueta' => 'Estado', 'opciones' => ESTADOS_ORDEN],
-            ['nombre' => 'proveedor', 'etiqueta' => 'Proveedor', 'opciones' => todos_lista('proveedor')],
         ],
     ]);
 }
 
-/** Armar orden: productos por resurtir agrupados por proveedor, con la cantidad propuesta. */
+/** Armar orden: productos por resurtir con la cantidad propuesta; lo elegido va en una sola orden. */
 function pantalla_armar_orden(string $metodo): void
 {
     if ($metodo === 'POST') {
@@ -59,26 +56,25 @@ function pantalla_armar_orden(string $metodo): void
                 if (isset($incluir[(int)$pid])) $renglones[(int)$pid] = entero($cant);
             }
             $ids = armar_ordenes_compra($renglones, (int)usuario()['id']);
-            flash(count($ids) === 1 ? 'Orden ' . folio_orden($ids[0]) . ' creada en borrador. Revísala y márcala como enviada.'
-                : count($ids) . ' órdenes creadas en borrador, una por proveedor: ' . implode(', ', array_map('folio_orden', $ids)) . '.');
-            redirigir(count($ids) === 1 ? '?p=compras&id=' . $ids[0] : '?p=compras&estado=borrador');
+            flash('Orden ' . folio_orden($ids[0]) . ' creada en borrador. Revísala y márcala como enviada.');
+            redirigir('?p=compras&id=' . $ids[0]);
         } catch (Throwable $ex) {
             flash(mensaje_error($ex), 'error');
             redirigir('?p=compras&armar=1');
         }
     }
 
-    $rows = filas('SELECT ' . SQL_PRODUCTO_CAMPOS . ', ' . SQL_CODIGO_PRINCIPAL . ' codigo, pr.nombre proveedor
-                     FROM productos p' . SQL_PRODUCTO_UNIONES . ' LEFT JOIN proveedores pr ON pr.id = p.proveedor_id
-                    WHERE ' . SQL_CONDICION_RESURTIR . ' ORDER BY pr.nombre IS NULL, pr.nombre, ' . SQL_ORDEN_RESURTIR . ' LIMIT 500');
+    $rows = filas('SELECT ' . SQL_PRODUCTO_CAMPOS . ', ' . SQL_CODIGO_PRINCIPAL . ' codigo
+                     FROM productos p' . SQL_PRODUCTO_UNIONES . '
+                    WHERE ' . SQL_CONDICION_RESURTIR . ' ORDER BY ' . SQL_ORDEN_RESURTIR . ' LIMIT 500');
     $pedidos = productos_en_ordenes_abiertas(array_column($rows, 'id'));
-    $grupos = [];
+    $lista = [];
     foreach ($rows as $r) {
         $r['propuesta'] = cantidad_propuesta($r);
         $r['pedido_en'] = $pedidos[(int)$r['id']] ?? null;
-        $grupos[$r['proveedor'] ?? ''][] = $r;
+        $lista[] = $r;
     }
-    vista('orden_armar', ['titulo' => 'Armar orden de compra', 'grupos' => $grupos, 'total' => count($rows)]);
+    vista('orden_armar', ['titulo' => 'Armar orden de compra', 'lista' => $lista, 'total' => count($rows)]);
 }
 
 function pantalla_orden_compra(int $id, string $metodo): void
@@ -143,23 +139,17 @@ function pantalla_orden_compra(int $id, string $metodo): void
         'partidas' => $partidas,
         'totales' => total_orden($partidas),
         'entradas' => marcar_revertidos($entradas),
-        'proveedores' => opciones_proveedores($o['proveedor_id'] ? (int)$o['proveedor_id'] : null),
     ]);
 }
 
-/** Guarda cantidades, costos, proveedor y nota de un borrador. Cantidad 0 quita el renglón. Regresa los cambios. */
+/** Guarda cantidades, costos y nota de un borrador. Cantidad 0 quita el renglón. Regresa los cambios. */
 function guardar_borrador_orden(array $o, array $post): array
 {
     $id = (int)$o['id'];
     $cambios = [];
-    $prov = id_lista_valido($post['proveedor_id'] ?? '', 'proveedor', $o['proveedor_id'] ? (int)$o['proveedor_id'] : null, false, 'un proveedor');
-    if ((int)$o['proveedor_id'] !== (int)$prov) {
-        $nom = fn($x) => $x ? (string)valor('SELECT nombre FROM proveedores WHERE id = ?', [$x]) : 'sin proveedor';
-        $cambios[] = 'proveedor ' . antes_despues($nom($o['proveedor_id']), $nom($prov));
-    }
     $nota = mb_substr(trim((string)($post['nota'] ?? '')), 0, 255);
     if ((string)$o['nota'] !== $nota) $cambios[] = 'nota ' . antes_despues($o['nota'], $nota);
-    q('UPDATE ordenes_compra SET proveedor_id = ?, nota = ? WHERE id = ?', [$prov, $nota !== '' ? $nota : null, $id]);
+    q('UPDATE ordenes_compra SET nota = ? WHERE id = ?', [$nota !== '' ? $nota : null, $id]);
 
     $cant = (array)($post['cantidad'] ?? []);
     $costo = (array)($post['costo'] ?? []);
@@ -181,11 +171,10 @@ function guardar_borrador_orden(array $o, array $post): array
     return $cambios;
 }
 
-/** CSV de una orden (para mandarla al proveedor o abrirla en Excel). */
+/** CSV de una orden (para mandarla o abrirla en Excel). */
 function exportar_orden(array $o, array $partidas): void
 {
     $out = csv_descarga(folio_orden((int)$o['id']) . '.csv', ['Orden de compra', folio_orden((int)$o['id'])]);
-    fputcsv($out, array_map('celda_csv', ['Proveedor', $o['proveedor'] ?? 'Sin proveedor']));
     fputcsv($out, array_map('celda_csv', ['Estado', ESTADOS_ORDEN[$o['estado']]]));
     fputcsv($out, array_map('celda_csv', ['Fecha', date('d/m/Y', strtotime($o['creada']))]));
     if ($o['nota']) fputcsv($out, array_map('celda_csv', ['Nota', $o['nota']]));
@@ -214,6 +203,6 @@ function pagina_api_orden_compra(string $metodo): void
     }
     json_respuesta(['orden' => [
         'id' => (int)$o['id'], 'folio' => folio_orden((int)$o['id']), 'estado' => ESTADOS_ORDEN[$o['estado']],
-        'abierta' => in_array($o['estado'], ESTADOS_ORDEN_ABIERTA, true), 'proveedor' => $o['proveedor'] ?? 'Sin proveedor',
+        'abierta' => in_array($o['estado'], ESTADOS_ORDEN_ABIERTA, true),
     ], 'partidas' => $partidas]);
 }

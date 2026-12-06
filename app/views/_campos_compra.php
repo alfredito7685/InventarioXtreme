@@ -1,22 +1,12 @@
 <?php
 /**
- * Proveedor principal, costo y precio del producto (alta y edición).
- *   $proveedores [id => nombre]
- *   $valores     ['proveedor_id', 'costo', 'precio']
+ * Costo, precio y colchón del producto (alta y edición).
+ *   $valores     ['costo', 'precio', 'colchon_global']
  *   $dis         'disabled' o ''
  * Costo y precio solo los ven y editan admin y compras (permiso 'costos').
  */
 $dis = $dis ?? '';
 ?>
-<label>Proveedor principal <span class="sutil">(opcional)</span>
-  <select name="proveedor_id" <?= $dis ?>>
-    <option value="">Sin proveedor</option>
-    <?php foreach ($proveedores as $id => $nom): ?>
-      <option value="<?= (int)$id ?>" <?= (int)($valores['proveedor_id'] ?? 0) === (int)$id ? 'selected' : '' ?>><?= e($nom) ?></option>
-    <?php endforeach; ?>
-  </select>
-  <small class="ayuda">Al armar órdenes de compra, los productos se agrupan por proveedor.</small>
-</label>
 <?php if (puede('costos')): ?>
   <label>Costo <span class="sutil">(opcional)</span>
     <input name="costo" inputmode="decimal" maxlength="12" class="campo-dinero" placeholder="0.00" value="<?= e((string)($valores['costo'] ?? '')) ?>" <?= $dis ?>>

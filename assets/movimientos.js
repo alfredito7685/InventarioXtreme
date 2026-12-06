@@ -15,8 +15,8 @@
   var inp = $('cap-codigo'), resultados = $('cap-resultados'), form = $('cap-form'), estado = $('cap-estado');
   var cant = $('cap-cantidad'), ref = $('cap-referencia'), mantener = $('cap-mantener'), btnRegistrar = $('cap-registrar');
   var cajaPieza = $('cap-pieza');
-  // Entradas: orden de compra, proveedor y costo (opcionales).
-  var ordenSel = $('cap-orden'), ordenInfo = $('cap-orden-info'), prov = $('cap-proveedor'), costo = $('cap-costo');
+  // Entradas: orden de compra y costo (opcionales).
+  var ordenSel = $('cap-orden'), ordenInfo = $('cap-orden-info'), costo = $('cap-costo');
 
   var modo = 'cantidad';      // 'cantidad' | 'pieza' (solo Entradas)
   var elegido = null;         // producto del formulario
@@ -179,7 +179,7 @@
     var caja = pantalla === 'danados' ? form : $('cap-motivo-devolucion');
     var sel = caja.querySelector('[data-cap="motivo"]'), det = caja.querySelector('[data-cap="detalle"]');
     if (!sel.value) { error('Elige el motivo del dañado.'); sel.focus(); return false; }
-    if (sel.value === 'Otro' && !det.value.trim()) { error('Escribe qué le pasó a la pieza.'); det.focus(); return false; }
+    if (sel.value === 'OTRO' && !det.value.trim()) { error('Escribe qué le pasó a la pieza.'); det.focus(); return false; }
     datos.motivo = sel.value;
     datos.detalle = det.value.trim();
     return true;
@@ -216,7 +216,7 @@
     if (!mantener || !mantener.checked) cant.value = 1;
     // En Entradas la referencia (factura) se queda: suele aplicar a varios productos seguidos.
     if (pantalla !== 'entradas' && ref) ref.value = '';
-    // El costo es de cada producto; el proveedor se queda como la referencia.
+    // El costo es de cada producto.
     if (costo) costo.value = '';
     if (ventaInfo) ventaInfo.hidden = true;
     form.querySelectorAll('[data-cap="motivo"]').forEach(function (s) { s.value = ''; });
@@ -243,12 +243,11 @@
     }).catch(function (e) { error(e); return false; });
   }
 
-  /* ---------- Entradas: orden de compra, proveedor y costo ---------- */
-  // Con orden, el proveedor y el costo salen de la orden; sin orden se mandan los que se capturaron.
+  /* ---------- Entradas: orden de compra y costo ---------- */
+  // Con orden, el costo sale de la orden; sin orden se manda el que se capturó.
   function datosEntrada(datos) {
     if (pantalla !== 'entradas') return;
     if (ordenSel && ordenSel.value) { datos.orden_compra_id = ordenSel.value; return; }
-    if (prov && prov.value) datos.proveedor_id = prov.value;
     if (costo && costo.value.trim()) datos.costo = costo.value.trim();
   }
   // Muestra lo que falta por llegar de la orden elegida.
@@ -256,13 +255,12 @@
     if (!ordenSel) return;
     var id = ordenSel.value;
     var conOrden = !!id;
-    if ($('cap-proveedor-campo')) $('cap-proveedor-campo').hidden = conOrden;
     if ($('cap-costo-campo')) $('cap-costo-campo').hidden = conOrden;
     if (!conOrden) { ordenInfo.hidden = true; return; }
     api('api_orden_compra&id=' + encodeURIComponent(id)).then(function (j) {
       if (ordenSel.value !== id) return;
       var faltan = j.partidas.filter(function (x) { return x.recibido < x.pedido; });
-      ordenInfo.innerHTML = '<strong>' + esc(j.orden.folio) + '</strong> · ' + esc(j.orden.proveedor) + ' · ' + esc(j.orden.estado) +
+      ordenInfo.innerHTML = '<strong>' + esc(j.orden.folio) + '</strong> · ' + esc(j.orden.estado) +
         (faltan.length ? '<div class="sutil">Falta por llegar:</div><ul>' + faltan.map(function (x) {
           return '<li>' + esc(x.nombre) + ': ' + (x.pedido - x.recibido) + ' de ' + x.pedido + '</li>';
         }).join('') + '</ul>' : '<div>✓ Ya llegó todo lo de esta orden.</div>') +
@@ -309,13 +307,13 @@
     if (caja) caja.hidden = estadoDevolucion() !== 'danado';
   }
   form.querySelectorAll('input[name="estado"]').forEach(function (r) { r.addEventListener('change', cambiarEstado); });
-  // "Otro" pide escribir el detalle.
+  // "OTRO" pide escribir el detalle.
   form.querySelectorAll('[data-cap="motivo"]').forEach(function (sel) {
     sel.addEventListener('change', function () {
       var grupoMotivo = sel.closest('.campos-motivo');
       var ayuda = grupoMotivo.querySelector('[data-cap="detalle-ayuda"]');
       var det = grupoMotivo.querySelector('[data-cap="detalle"]');
-      var otro = sel.value === 'Otro';
+      var otro = sel.value === 'OTRO';
       ayuda.textContent = otro ? '(obligatorio)' : '(opcional)';
       if (otro) det.focus();
     });
@@ -404,12 +402,12 @@
       .then(function (html) { if (html) $('tabla-movs').innerHTML = html; }).catch(function () {});
   }
 
-  // "Recuperar" un dañado: entrada de las piezas reparadas o cambiadas con el proveedor.
+  // "Recuperar" un dañado: entrada de las piezas reparadas o cambiadas.
   document.addEventListener('click', function (ev) {
     var b = ev.target.closest('[data-recuperar]');
     if (!b) return;
     var max = parseInt(b.dataset.max, 10) || 1;
-    var txt = prompt('¿Cuántas piezas se recuperaron (reparadas o cambiadas con el proveedor)? Máximo ' + max + '.', String(max));
+    var txt = prompt('¿Cuántas piezas se recuperaron (reparadas o cambiadas)? Máximo ' + max + '.', String(max));
     if (txt === null) return;
     var n = parseInt(txt, 10);
     if (!(n >= 1 && n <= max)) { alert('Escribe un número del 1 al ' + max + '.'); return; }

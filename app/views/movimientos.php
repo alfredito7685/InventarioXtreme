@@ -65,12 +65,6 @@ $campos_motivo = function (string $nombre_grupo) { ?>
         <label>Referencia <span class="sutil">(factura o remisión, opcional)</span>
           <input id="cap-referencia" maxlength="120" placeholder="Ej. F-1234">
         </label>
-        <label id="cap-proveedor-campo">Proveedor <span class="sutil">(opcional)</span>
-          <select id="cap-proveedor">
-            <option value="">Sin indicar</option>
-            <?php foreach ($proveedores as $pid => $nom): ?><option value="<?= (int)$pid ?>"><?= e($nom) ?></option><?php endforeach; ?>
-          </select>
-        </label>
         <?php if ($ver_costos): ?>
           <label id="cap-costo-campo">Costo por pieza <span class="sutil">(opcional)</span>
             <input id="cap-costo" inputmode="decimal" maxlength="12" placeholder="0.00" class="campo-dinero">
@@ -114,7 +108,7 @@ $campos_motivo = function (string $nombre_grupo) { ?>
     <h2><?= e($cfg['tabla']) ?></h2>
   </div>
   <p class="sutil">Del <?= e(date('d/m/Y', strtotime($desde))) ?> al <?= e(date('d/m/Y', strtotime($hasta))) ?>.
-    <?php if ($es_danado): ?>"Recuperar" registra una entrada cuando la pieza se repara o el proveedor la cambia.<?php endif; ?></p>
+    <?php if ($es_danado): ?>"Recuperar" registra una entrada cuando la pieza se repara o te la cambian.<?php endif; ?></p>
   <div class="barra-herramientas">
     <?php parcial('buscador_escaneo', ['conservar' => ['desde', 'hasta'], 'placeholder' => 'Nombre, SKU, referencia o motivo']); ?>
     <?php parcial('filtros', ['conservar' => ['q'], 'filtros' => [
@@ -128,4 +122,4 @@ $campos_motivo = function (string $nombre_grupo) { ?>
   </div>
 </section>
 
-<script src="assets/movimientos.js?v=3" defer></script>
+<script src="assets/movimientos.js?v=4" defer></script>

@@ -1,22 +1,74 @@
 <?php
-/** Registrar o editar una venta. Los productos y las validaciones en vivo los maneja assets/venta_form.js. */
+/**
+ * Registrar o editar una venta. Los productos y las validaciones en vivo los maneja assets/venta_form.js.
+ * Con $es_nota (?p=nota_nueva / nota_editar) también pide cliente, precio por producto, condiciones,
+ * envío, descuento, IVA y anticipo, y muestra los totales.
+ */
+$es_nota = $es_nota ?? false;
 $v_form = fn(string $k): string => is_scalar($form[$k] ?? null) ? (string)$form[$k] : '';
 $canal_sel = (int)$v_form('canal_id');
 $editando = $venta !== null;
-$accion = $editando ? '?p=venta_editar&amp;id=' . (int)$venta['id'] : '?p=venta_nueva';
+if ($es_nota) {
+    $accion = $editando ? '?p=nota_editar&amp;id=' . (int)$venta['id'] : '?p=nota_nueva';
+    $volver = $editando ? '?p=venta&amp;id=' . (int)$venta['id'] : '?p=notas';
+    $volver_txt = $editando ? 'la nota' : 'notas de venta';
+} else {
+    $accion = $editando ? '?p=venta_editar&amp;id=' . (int)$venta['id'] : '?p=venta_nueva';
+    $volver = $editando ? '?p=venta&amp;id=' . (int)$venta['id'] : '?p=salidas';
+    $volver_txt = $editando ? 'la venta' : 'salidas';
+}
+$cliente_sel = $v_form('cliente_id');
 ?>
-<p><a href="<?= $editando ? '?p=venta&amp;id=' . (int)$venta['id'] : '?p=salidas' ?>">← Volver a <?= $editando ? 'la venta' : 'salidas' ?></a></p>
+<p><a href="<?= $volver ?>">← Volver a <?= $volver_txt ?></a></p>
+<?php if ($es_nota): ?>
+<h1><?= $editando ? 'Editar nota ' . e($venta['folio']) : 'Nueva nota de venta' ?></h1>
+<p class="sutil">La nota es una venta: sus piezas quedan apartadas y se revisan en la puerta antes de salir. Todo se guarda en mayúsculas.</p>
+<?php else: ?>
 <h1><?= $editando ? 'Editar venta ' . e($venta['folio']) : 'Registrar venta' ?></h1>
 <p class="sutil">La venta queda registrada y se revisa en la puerta antes de salir. Mientras tanto, sus piezas quedan apartadas.</p>
+<?php endif; ?>
 
 <?php if ($error): ?><div class="aviso aviso-error"><?= e($error) ?></div><?php endif; ?>
 <?php if (!$opciones['trabajadores']): ?>
   <div class="aviso aviso-aviso">No hay trabajadores en Listas. <?= puede('listas') ? '<a href="?p=listas&amp;tab=trabajador">Agrégalos aquí</a>.' : 'Pide a un administrador que los agregue.' ?></div>
 <?php endif; ?>
 
-<form method="post" action="<?= $accion ?>" class="tarjeta form-venta" id="form-venta" autocomplete="off">
+<form method="post" action="<?= $accion ?>" class="tarjeta form-venta" id="form-venta" autocomplete="off" data-nota="<?= $es_nota ? 1 : 0 ?>">
   <?= campo_csrf() ?>
   <input type="hidden" name="id_cliente" id="venta-id-cliente" value="<?= e($v_form('id_cliente')) ?>">
+
+  <?php if ($es_nota): ?>
+  <section class="nota-cliente">
+    <h2>Cliente</h2>
+    <div class="form-venta-datos">
+      <label>Cliente <span class="rojo">*</span>
+        <select name="cliente_id" id="nota-cliente" required>
+          <option value="">Elige…</option>
+          <option value="nuevo" <?= $cliente_sel === 'nuevo' ? 'selected' : '' ?>>+ Cliente nuevo</option>
+          <?php foreach ($clientes as $c): ?>
+            <option value="<?= (int)$c['id'] ?>" <?= $cliente_sel === (string)$c['id'] ? 'selected' : '' ?>
+                    data-vendido="<?= e(texto_vendido_a($c)) ?>" data-enviar="<?= e(texto_enviar_a($c)) ?>"><?= e($c['nombre']) ?></option>
+          <?php endforeach; ?>
+        </select>
+        <small class="ayuda"><a href="?p=clientes" target="_blank">Ver o editar clientes</a></small>
+      </label>
+    </div>
+    <div class="nota-cliente-nuevo form-venta-datos" id="nota-cliente-nuevo" hidden>
+      <?php $cn = (array)($form['cliente'] ?? []); $vc = fn(string $k): string => is_scalar($cn[$k] ?? null) ? (string)$cn[$k] : ''; ?>
+      <label>Nombre o razón social <span class="rojo">*</span><input name="cliente[nombre]" value="<?= e($vc('nombre')) ?>" maxlength="150" class="mayus"></label>
+      <label>RFC <span class="sutil">(opcional)</span><input name="cliente[rfc]" value="<?= e($vc('rfc')) ?>" maxlength="13" class="mayus"></label>
+      <label>Teléfono <span class="sutil">(opcional)</span><input name="cliente[telefono]" value="<?= e($vc('telefono')) ?>" maxlength="20" inputmode="tel"></label>
+      <label>Correo <span class="sutil">(opcional)</span><input type="email" name="cliente[email]" value="<?= e($vc('email')) ?>" maxlength="150"></label>
+      <label class="campo-ancho">Dirección <span class="sutil">(opcional)</span><input name="cliente[direccion]" value="<?= e($vc('direccion')) ?>" maxlength="255" class="mayus"></label>
+      <label class="campo-ancho">Dirección de envío <span class="sutil">(si es otra)</span><input name="cliente[direccion_envio]" value="<?= e($vc('direccion_envio')) ?>" maxlength="255" class="mayus"></label>
+      <p class="sutil campo-ancho">Se guarda en Clientes al registrar la nota.</p>
+    </div>
+    <div class="nota-direcciones" id="nota-direcciones" hidden>
+      <div><strong>Vendido a</strong><pre id="nota-vendido"></pre></div>
+      <div><strong>Enviar a</strong><pre id="nota-enviar"></pre></div>
+    </div>
+  </section>
+  <?php endif; ?>
 
   <div class="form-venta-datos">
     <label>Quién hizo la venta <span class="rojo">*</span>
@@ -78,13 +130,13 @@ $accion = $editando ? '?p=venta_editar&amp;id=' . (int)$venta['id'] : '?p=venta_
   </div>
 
   <section class="venta-productos">
-    <h2>Productos de la venta</h2>
+    <h2>Productos de la <?= $es_nota ? 'nota' : 'venta' ?></h2>
     <?php parcial('buscador_escaneo', ['id' => 'venta-buscar', 'nombre' => 'venta_buscar', 'sin_form' => true,
         'placeholder' => 'Escanea o busca por nombre, SKU o código']); ?>
     <div id="venta-resultados" class="cap-resultados" hidden></div>
     <div class="tabla-scroll">
     <table class="tabla tabla-responsiva" id="venta-partidas">
-      <thead><tr><th>Producto</th><th class="num">Disponible</th><th class="num">Cantidad</th><th></th></tr></thead>
+      <thead><tr><th>Producto</th><th class="num">Disponible</th><th class="num">Cantidad</th><?php if ($es_nota): ?><th class="num">Precio unitario</th><th class="num">Importe</th><?php endif; ?><th></th></tr></thead>
       <tbody></tbody>
     </table>
     </div>
@@ -92,14 +144,58 @@ $accion = $editando ? '?p=venta_editar&amp;id=' . (int)$venta['id'] : '?p=venta_
     <script type="application/json" id="venta-productos-iniciales"><?= json_encode($productos, JSON_UNESCAPED_UNICODE | JSON_HEX_TAG | JSON_HEX_AMP) ?></script>
   </section>
 
-  <label class="campo-ancho">Nota <span class="sutil">(opcional)</span>
+  <?php if ($es_nota): ?>
+  <section class="nota-totales">
+    <h2>Condiciones y totales</h2>
+    <div class="nota-totales-grid">
+      <div class="form-venta-datos">
+        <label>Condiciones
+          <input name="condiciones" value="<?= e($v_form('condiciones')) ?>" maxlength="40" list="lista-condiciones">
+          <datalist id="lista-condiciones"><?php foreach (CONDICIONES_NOTA as $c): ?><option value="<?= e($c) ?>"><?php endforeach; ?></datalist>
+        </label>
+        <label>Envío vía
+          <input name="envio_via" value="<?= e($v_form('envio_via')) ?>" maxlength="60" list="lista-envio" placeholder="Paquetería o recoge en tienda">
+          <datalist id="lista-envio"><option value="RECOGE EN TIENDA"><?php foreach ($paqueterias as $n): ?><option value="<?= e($n) ?>"><?php endforeach; ?></datalist>
+        </label>
+        <label>Costo de envío
+          <input name="costo_envio" value="<?= e($v_form('costo_envio') === '0.00' ? '' : $v_form('costo_envio')) ?>" inputmode="decimal" maxlength="12" class="campo-dinero" placeholder="0.00" data-total>
+        </label>
+        <label>Descuento <span class="sutil">(importe)</span>
+          <input name="descuento" value="<?= e($v_form('descuento') === '0.00' ? '' : $v_form('descuento')) ?>" inputmode="decimal" maxlength="12" class="campo-dinero" placeholder="0.00" data-total>
+        </label>
+        <label>IVA
+          <select name="iva_tasa" data-total>
+            <?php $tasa_sel = (string)(int)$v_form('iva_tasa'); foreach (TASAS_IVA as $k => $t): ?>
+              <option value="<?= e($k) ?>" <?= $tasa_sel === (string)$k ? 'selected' : '' ?>><?= e($t) ?></option>
+            <?php endforeach; ?>
+          </select>
+          <small class="ayuda">Con IVA, los precios se capturan sin IVA y el IVA se suma.</small>
+        </label>
+        <label>Anticipo <span class="sutil">(lo que ya pagó)</span>
+          <input name="anticipo" value="<?= e($v_form('anticipo') === '0.00' ? '' : $v_form('anticipo')) ?>" inputmode="decimal" maxlength="12" class="campo-dinero" placeholder="0.00" data-total>
+        </label>
+      </div>
+      <dl class="nota-resumen" id="nota-resumen" aria-live="polite">
+        <dt>Subtotal</dt><dd data-t="subtotal">$0.00</dd>
+        <dt>Descuento</dt><dd data-t="descuento">$0.00</dd>
+        <dt>IVA</dt><dd data-t="iva">$0.00</dd>
+        <dt>Envío</dt><dd data-t="envio">$0.00</dd>
+        <dt class="fuerte">Total</dt><dd class="fuerte" data-t="total">$0.00</dd>
+        <dt>Anticipo</dt><dd data-t="anticipo">$0.00</dd>
+        <dt class="fuerte">Saldo</dt><dd class="fuerte" data-t="saldo">$0.00</dd>
+      </dl>
+    </div>
+  </section>
+  <?php endif; ?>
+
+  <label class="campo-ancho"><?= $es_nota ? 'Comentarios' : 'Nota' ?> <span class="sutil">(opcional<?= $es_nota ? ', salen impresos en la nota' : '' ?>)</span>
     <input name="nota" value="<?= e($v_form('nota')) ?>" maxlength="255">
   </label>
 
   <p class="aviso aviso-aviso sin-margen" id="venta-razon" hidden></p>
   <div class="botones">
-    <button class="btn btn-primario" id="venta-registrar"><?= $editando ? 'Guardar cambios' : 'Registrar venta' ?></button>
-    <a class="btn" href="<?= $editando ? '?p=venta&amp;id=' . (int)$venta['id'] : '?p=salidas' ?>">Cancelar</a>
+    <button class="btn btn-primario" id="venta-registrar"><?= $editando ? 'Guardar cambios' : ($es_nota ? 'Registrar nota de venta' : 'Registrar venta') ?></button>
+    <a class="btn" href="<?= $volver ?>">Cancelar</a>
   </div>
 </form>
 
@@ -110,4 +206,4 @@ $accion = $editando ? '?p=venta_editar&amp;id=' . (int)$venta['id'] : '?p=venta_
     <button type="button" class="btn" id="elegir-cancelar">Cancelar</button>
   </div>
 </div>
-<script src="assets/venta_form.js?v=1" defer></script>
+<script src="assets/venta_form.js?v=2" defer></script>

@@ -23,9 +23,6 @@ $recibidas = array_sum(array_map(fn($x) => max(0, (int)$x['recibido']), $partida
 
 <section class="tarjeta datos-orden">
   <dl class="dos-col">
-    <div><dt>Proveedor</dt><dd><?= $o['proveedor'] ? e($o['proveedor']) : '<span class="sutil">Sin proveedor</span>' ?>
-      <?php $contacto = array_filter([$o['proveedor_contacto'] ?? null, $o['proveedor_telefono'] ?? null, $o['proveedor_email'] ?? null]); ?>
-      <?php if ($contacto): ?><div class="mov-sub"><?= e(implode(' · ', $contacto)) ?></div><?php endif; ?></dd></div>
     <div><dt>Creada</dt><dd><?= e(fecha_corta($o['creada'])) ?> · <?= e($o['creada_por_nombre']) ?></dd></div>
     <?php if ($o['enviada']): ?><div><dt>Enviada</dt><dd><?= e(fecha_corta($o['enviada'])) ?></dd></div><?php endif; ?>
     <?php if ($o['recibida']): ?><div><dt>Recibida completa</dt><dd><?= e(fecha_corta($o['recibida'])) ?></dd></div><?php endif; ?>
@@ -41,12 +38,6 @@ $recibidas = array_sum(array_map(fn($x) => max(0, (int)$x['recibido']), $partida
 <form method="post" action="<?= $url ?>" class="tarjeta">
   <?= campo_csrf() ?><input type="hidden" name="accion" value="guardar">
   <div class="form-grid no-imprimir">
-    <label>Proveedor
-      <select name="proveedor_id">
-        <option value="">Sin proveedor</option>
-        <?php foreach ($proveedores as $pid => $nom): ?><option value="<?= (int)$pid ?>" <?= (int)$o['proveedor_id'] === (int)$pid ? 'selected' : '' ?>><?= e($nom) ?></option><?php endforeach; ?>
-      </select>
-    </label>
     <label>Nota <span class="sutil">(opcional)</span><input name="nota" maxlength="255" value="<?= e((string)$o['nota']) ?>"></label>
   </div>
 <?php endif; ?>
@@ -89,7 +80,7 @@ $recibidas = array_sum(array_map(fn($x) => max(0, (int)$x['recibido']), $partida
 <div class="no-imprimir">
 <?php if ($borrador && $partidas): ?>
   <section class="tarjeta accion-venta">
-    <div><strong>¿Ya se la mandaste al proveedor?</strong><div class="sutil">Al marcarla como enviada ya no se edita y se puede recibir en Entradas. Guarda antes tus cambios.</div></div>
+    <div><strong>¿Ya mandaste el pedido?</strong><div class="sutil">Al marcarla como enviada ya no se edita y se puede recibir en Entradas. Guarda antes tus cambios.</div></div>
     <form method="post" action="<?= $url ?>" class="en-linea"><?= campo_csrf() ?><input type="hidden" name="accion" value="enviar">
       <button class="btn btn-primario">Marcar como enviada</button></form>
   </section>

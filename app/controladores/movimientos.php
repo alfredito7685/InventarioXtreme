@@ -82,7 +82,6 @@ function pantalla_movimientos(string $clave): void
     vista('movimientos', [
         'ordenes' => $ordenes,
         'orden_elegida' => isset($ordenes[$orden_elegida]) ? $orden_elegida : 0,
-        'proveedores' => $es_entrada ? opciones_proveedores() : [],
         'ver_costos' => $es_entrada && puede('costos'),
         'titulo' => $cfg['titulo'],
         'clave' => $clave,
@@ -95,13 +94,13 @@ function pantalla_movimientos(string $clave): void
     ]);
 }
 
-/** Motivo de un dañado a partir del formulario: uno de MOTIVOS_DANADO; "Otro" exige el detalle. */
+/** Motivo de un dañado a partir del formulario: uno de MOTIVOS_DANADO; "OTRO" exige el detalle. */
 function motivo_danado_de_formulario(array $post): string
 {
-    $motivo = (string)($post['motivo'] ?? '');
-    $detalle = mb_substr(trim((string)($post['detalle'] ?? '')), 0, 200);
+    $motivo = mayus((string)($post['motivo'] ?? ''));
+    $detalle = mayus(mb_substr(trim((string)($post['detalle'] ?? '')), 0, 200));
     if (!in_array($motivo, MOTIVOS_DANADO, true)) throw new InvalidArgumentException('Elige el motivo del dañado.');
-    if ($motivo === 'Otro') {
+    if ($motivo === 'OTRO') {
         if ($detalle === '') throw new InvalidArgumentException('Escribe qué le pasó a la pieza.');
         return $detalle;
     }
@@ -156,9 +155,9 @@ function pagina_api_registrar(string $metodo): void
 }
 
 /**
- * Entrada con datos opcionales: orden_compra_id (recibir una orden), proveedor_id y costo.
+ * Entrada con datos opcionales: orden_compra_id (recibir una orden) y costo.
  * Con orden: la orden se bloquea, se revisa que el producto venga en ella y que no se reciba de más,
- * y la orden pasa sola a "recibida en parte" o "recibida". El proveedor y el costo salen de la orden.
+ * y la orden pasa sola a "recibida en parte" o "recibida". El costo sale de la orden.
  */
 function registrar_entrada(array $op, array $post, ?string $id_cliente): array
 {
@@ -166,7 +165,6 @@ function registrar_entrada(array $op, array $post, ?string $id_cliente): array
     $orden_id = entero($post['orden_compra_id'] ?? 0);
     $uid = (int)usuario()['id'];
     if (!$orden_id) {
-        $op['proveedor_id'] = id_lista_valido($post['proveedor_id'] ?? '', 'proveedor', null, false, 'un proveedor');
         if (puede('costos')) $op['costo_unitario'] = dinero_de_formulario($post['costo'] ?? '', 'Costo por pieza');
         return registrar_movimientos([$op], $uid, $id_cliente);
     }
@@ -175,7 +173,6 @@ function registrar_entrada(array $op, array $post, ?string $id_cliente): array
     try {
         $o = validar_entrada_de_orden($orden_id, (int)$op['producto_id'], (int)$op['cantidad']);
         $op['orden_compra_id'] = $orden_id;
-        $op['proveedor_id'] = $o['proveedor_id'];
         $op['costo_unitario'] = $o['costo_unitario'];
         if (($op['referencia'] ?? '') === '') $op['referencia'] = folio_orden($orden_id);
         $movs = registrar_movimientos([$op], $uid, $id_cliente);

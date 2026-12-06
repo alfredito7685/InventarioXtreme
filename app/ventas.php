@@ -237,8 +237,9 @@ function siguiente_folio(string $clave = 'venta', string $prefijo = 'V-'): strin
 /**
  * Registra la venta y aparta sus piezas en una sola transacción. Regresa el id.
  * Con el mismo $id_cliente regresa la venta que ya se había creado (doble envío).
+ * $nota: si es nota de venta, lo que regresa datos_nota_de_formulario() (cliente, precios, envío, IVA…).
  */
-function registrar_venta(array $d, array $partidas, int $usuario_id, ?string $id_cliente = null, string $origen = 'manual'): int
+function registrar_venta(array $d, array $partidas, int $usuario_id, ?string $id_cliente = null, string $origen = 'manual', ?array $nota = null): int
 {
     if ($id_cliente !== null && ($ya = valor('SELECT id FROM ventas WHERE id_cliente = ?', [$id_cliente]))) return (int)$ya;
     $pdo = db();
@@ -259,12 +260,17 @@ function registrar_venta(array $d, array $partidas, int $usuario_id, ?string $id
             [$folio, $d['canal_id'], $d['cuenta_ml_id'], $d['numero_venta'], $d['telefono'], $d['cuenta_pago_id'],
              $d['vendedor_id'], $d['surtidor_id'], $d['fecha_venta'], $d['nota'], $origen, $rebasa, $usuario_id, $id_cliente]);
         $id = (int)$pdo->lastInsertId();
-        foreach ($partidas as $pid => $cant) insertar_partida_venta($id, (int)$pid, (int)$cant);
+        foreach ($partidas as $pid => $cant) {
+            // En una nota, el precio es el que se capturó; el costo, el vigente del producto.
+            $previo = $nota ? [$nota['precios'][(int)$pid], precio_costo_actual((int)$pid)[1]] : null;
+            insertar_partida_venta($id, (int)$pid, (int)$cant, $previo);
+        }
+        if ($nota) guardar_datos_nota($id, $nota);
         foreach ($piezas as $pid => $x) {
             q('INSERT INTO venta_avance (venta_id, producto_id, requeridas) VALUES (?,?,?)', [$id, $pid, $x['requeridas']]);
         }
         ajustar_reservado(array_map(fn($x) => $x['requeridas'], $piezas));
-        bitacora('venta_alta', usuario_nombre($usuario_id) . " registró la venta $folio (" . array_sum($partidas) . ' pz)', 'venta', $id, $usuario_id);
+        bitacora('venta_alta', usuario_nombre($usuario_id) . ' registró ' . ($nota ? 'la nota de venta' : 'la venta') . " $folio (" . array_sum($partidas) . ' pz)', 'venta', $id, $usuario_id);
         $pdo->commit();
     } catch (Throwable $ex) {
         $pdo->rollBack();
@@ -279,8 +285,9 @@ function registrar_venta(array $d, array $partidas, int $usuario_id, ?string $id
  * Edita una venta pendiente de surtir. Ajusta lo apartado con la diferencia y conserva el avance
  * de escaneo, salvo en las piezas donde la nueva cantidad queda por debajo de lo escaneado:
  * ahí el escaneo se reinicia. Regresa los avisos para el usuario.
+ * $nota: en una nota de venta, los datos nuevos de la nota (precios, cliente, envío, IVA…).
  */
-function editar_venta(int $venta_id, array $d, array $partidas, int $usuario_id): array
+function editar_venta(int $venta_id, array $d, array $partidas, int $usuario_id, ?array $nota = null): array
 {
     $avisos = [];
     $pdo = db();
@@ -327,7 +334,13 @@ function editar_venta(int $venta_id, array $d, array $partidas, int $usuario_id)
             $valores_previos[(int)$r['producto_id']] = [$r['precio_unitario'], $r['costo_unitario']];
         }
         q('DELETE FROM venta_partidas WHERE venta_id = ?', [$venta_id]);
-        foreach ($partidas as $pid => $cant) insertar_partida_venta($venta_id, (int)$pid, (int)$cant, $valores_previos[(int)$pid] ?? null);
+        $precios_antes = array_map(fn($x) => $x[0], $valores_previos);
+        foreach ($partidas as $pid => $cant) {
+            $previo = $valores_previos[(int)$pid] ?? null;
+            if ($nota) $previo = [$nota['precios'][(int)$pid], $previo[1] ?? precio_costo_actual((int)$pid)[1]];
+            insertar_partida_venta($venta_id, (int)$pid, (int)$cant, $previo);
+        }
+        if ($nota) guardar_datos_nota($venta_id, $nota);
         sincronizar_escaneadas_partidas($venta_id);
 
         q('UPDATE ventas SET canal_id = ?, cuenta_ml_id = ?, numero_venta = ?, telefono = ?, cuenta_pago_id = ?, vendedor_id = ?,
@@ -342,6 +355,15 @@ function editar_venta(int $venta_id, array $d, array $partidas, int $usuario_id)
             if ((string)$v[$c] !== (string)$d[$c]) $cambios_txt[] = "$txt " . antes_despues((string)$v[$c], (string)$d[$c]);
         }
         if ($antes_partidas != $partidas) $cambios_txt[] = 'productos ' . antes_despues(texto_partidas($antes_partidas), texto_partidas($partidas));
+        if ($nota) {
+            foreach ($nota['precios'] as $pid => $precio) {
+                if (isset($precios_antes[$pid]) && (string)$precios_antes[$pid] !== (string)$precio) $cambios_txt[] = "precio #$pid " . antes_despues((string)$precios_antes[$pid], $precio);
+            }
+            foreach (['cliente_id' => 'cliente', 'condiciones' => 'condiciones', 'envio_via' => 'envío vía', 'costo_envio' => 'costo de envío',
+                      'descuento' => 'descuento', 'iva_tasa' => 'IVA', 'anticipo' => 'anticipo'] as $c => $txt) {
+                if ((string)$v[$c] !== (string)$nota[$c]) $cambios_txt[] = "$txt " . antes_despues((string)$v[$c], (string)$nota[$c]);
+            }
+        }
         if ($cambios_txt) bitacora('venta_cambio', usuario_nombre($usuario_id) . " editó la venta {$v['folio']}: " . implode('; ', $cambios_txt), 'venta', $venta_id, $usuario_id);
         $pdo->commit();
     } catch (Throwable $ex) {

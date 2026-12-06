@@ -16,7 +16,10 @@ $es_api = str_starts_with($p, 'api_');
 iniciar_sesion($p !== 'api_contadores');
 
 $metodo = $_SERVER['REQUEST_METHOD'];
-if ($metodo === 'POST') validar_csrf();
+if ($metodo === 'POST') {
+    validar_csrf();
+    $_POST = normalizar_mayusculas($_POST);   // todo el texto libre se guarda en mayúsculas (helpers.php)
+}
 
 // Primera vez: si no hay usuarios, se crea el administrador.
 if ((int)valor('SELECT COUNT(*) FROM usuarios') === 0 && $p !== 'primer_admin') redirigir('?p=primer_admin');

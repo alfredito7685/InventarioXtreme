@@ -35,7 +35,7 @@ function id_catalogo_valido($id, string $grupo, ?int $actual = null): ?int
 function agregar_a_catalogo(string $grupo, string $valor): array
 {
     if (!isset(GRUPOS_CATALOGO[$grupo])) throw new InvalidArgumentException('Lista no válida.');
-    $valor = trim(preg_replace('/\s+/u', ' ', $valor));
+    $valor = mayus(trim(preg_replace('/\s+/u', ' ', $valor)));
     if ($valor === '') throw new RuntimeException('Escribe el nombre.');
     if (mb_strlen($valor) > 100) throw new RuntimeException('Máximo 100 caracteres.');
     $existe = fila('SELECT id, valor, activo FROM catalogo WHERE grupo = ? AND valor = ?', [$grupo, $valor]);
@@ -128,18 +128,20 @@ const LISTAS_REGISTRO = [
         'usos' => 'SELECT COUNT(*) FROM ventas v WHERE v.paqueteria_id = x.id',
         'orden' => 'x.nombre',
     ],
-    'proveedor' => [
-        'tabla' => 'proveedores', 'columna' => 'nombre', 'singular' => 'proveedor', 'plural' => 'Proveedores',
+    // Clientes de las notas de venta: se manejan en ?p=clientes (no es pestaña de Listas).
+    'cliente' => [
+        'tabla' => 'clientes', 'columna' => 'nombre', 'singular' => 'cliente', 'plural' => 'Clientes',
         'campos' => [
-            'nombre' => ['Nombre', 'texto', 100, true],
-            'contacto' => ['Contacto', 'texto', 100, false],
+            'nombre' => ['Nombre o razón social', 'texto', 150, true],
+            'rfc' => ['RFC', 'texto', 13, false],
             'telefono' => ['Teléfono', 'texto', 20, false],
             'email' => ['Correo', 'email', 150, false],
+            'direccion' => ['Dirección', 'texto', 255, false],
+            'direccion_envio' => ['Dirección de envío (si es otra)', 'texto', 255, false],
             'notas' => ['Notas', 'texto', 255, false],
         ],
-        // Productos que lo tienen como principal, más sus órdenes de compra.
-        'usos_titulo' => 'Productos y órdenes',
-        'usos' => 'SELECT (SELECT COUNT(*) FROM productos p WHERE p.proveedor_id = x.id) + (SELECT COUNT(*) FROM ordenes_compra o WHERE o.proveedor_id = x.id)',
+        'usos_titulo' => 'Notas',
+        'usos' => 'SELECT COUNT(*) FROM ventas v WHERE v.cliente_id = x.id',
         'orden' => 'x.nombre',
     ],
 ];

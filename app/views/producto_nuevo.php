@@ -78,7 +78,7 @@ $pisos_form = array_values(array_unique(array_column($opciones['ubicaciones'], '
     <small class="ayuda">Avisa cuando queden estas piezas o menos.</small>
   </label>
 
-  <?php parcial('campos_compra', ['proveedores' => $opciones['proveedores'], 'valores' => ['proveedor_id' => $v('proveedor_id'), 'costo' => $v('costo'), 'precio' => $v('precio'), 'colchon_global' => $v('colchon_global')]]); ?>
+  <?php parcial('campos_compra', ['valores' => ['costo' => $v('costo'), 'precio' => $v('precio'), 'colchon_global' => $v('colchon_global')]]); ?>
 
   <div class="campo-ancho opciones-alta">
     <label class="check"><input type="checkbox" name="es_kit" value="1" <?= $v('es_kit') ? 'checked' : '' ?>> Es un kit (se vende junto y se descuenta cada pieza; sus piezas se agregan después)</label>

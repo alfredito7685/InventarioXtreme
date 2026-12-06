@@ -559,7 +559,7 @@ function guardar_tienda_woo(array $f, array $u): int
             if ($secretos) $cambios .= ($cambios ? '; ' : '') . 'cambió ' . implode(', ', array_map(fn($k) => str_replace(['_cifrado', '_'], ['', ' '], $k), array_keys($secretos)));
             bitacora('integracion', $u['nombre'] . ' editó la tienda ' . $nombre . ($cambios ? ": $cambios" : ''), 'tienda_woo', $id);
         } else {
-            $canal = mb_substr('Página: ' . $nombre, 0, 60);
+            $canal = mayus(mb_substr('Página: ' . $nombre, 0, 60));
             $canal_id = (int)valor('SELECT id FROM canales_venta WHERE nombre = ?', [$canal]);
             if (!$canal_id) {
                 q('INSERT INTO canales_venta (nombre, pide_numero_venta, orden) VALUES (?, 1, (SELECT o FROM (SELECT COALESCE(MAX(orden), 0) + 1 o FROM canales_venta) x))', [$canal]);

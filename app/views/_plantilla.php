@@ -7,6 +7,7 @@ if ($u) {
     $menu['inventario'] = 'Productos';
     if (puede('entrada')) $menu['entradas'] = 'Entradas';
     if (puede_alguno('ventas_registrar', 'ventas_validar', 'ventas_empacar_despachar', 'ventas_cancelar')) $menu['salidas'] = 'Salidas';
+    if (puede('ventas_registrar')) $menu['notas'] = 'Notas de venta';
     if (puede_alguno('full_planear', 'full_preparar')) $menu['full'] = 'Envíos a Full';
     if (puede('devolucion')) $menu['devoluciones'] = 'Devoluciones';
     if (puede('danado')) $menu['danados'] = 'Dañados';
@@ -26,6 +27,7 @@ if ($u) {
 $actual = $_GET['p'] ?? 'inicio';
 if ($actual === 'producto') $actual = 'inventario'; // la ficha de un producto vive dentro de Productos
 if (in_array($actual, ['venta', 'venta_nueva', 'venta_editar', 'venta_validar'], true)) $actual = 'salidas';
+if (in_array($actual, ['nota_nueva', 'nota_editar', 'clientes'], true)) $actual = 'notas';
 $contadores = $u ? contadores_menu() : [];
 $empresa = empresa_nombre();
 $sistema = sistema_nombre();
@@ -37,7 +39,7 @@ $logo = logo_empresa();
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="csrf" content="<?= e(token_csrf()) ?>">
 <title><?= e($titulo ?? $sistema) ?> · <?= e($sistema . ' ' . $empresa) ?></title>
-<link rel="stylesheet" href="assets/app.css?v=9">
+<link rel="stylesheet" href="assets/app.css?v=10">
 <?php /* defer: se ejecutan en orden después de leer la página; los scripts de cada vista también usan defer. */ ?>
 <script src="assets/app.js?v=5" defer></script>
 <script src="assets/escaner.js?v=2" defer></script>

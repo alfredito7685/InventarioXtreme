@@ -21,7 +21,7 @@ function usuario_integraciones(): array
     if (!$f) {
         // Solo se crea si ya hay un administrador real (si no, rompería el alta del primer administrador).
         if (!valor("SELECT 1 FROM usuarios WHERE rol = 'admin' AND usuario <> ? LIMIT 1", [USUARIO_INTEGRACIONES])) throw new RuntimeException('Primero crea el administrador.');
-        q("INSERT IGNORE INTO usuarios (nombre, usuario, pass_hash, rol, activo) VALUES ('Integraciones (automático)', ?, ?, 'admin', 0)",
+        q("INSERT IGNORE INTO usuarios (nombre, usuario, pass_hash, rol, activo) VALUES ('INTEGRACIONES (AUTOMÁTICO)', ?, ?, 'admin', 0)",
             [USUARIO_INTEGRACIONES, password_hash(bin2hex(random_bytes(32)), PASSWORD_DEFAULT)]);
         $f = fila('SELECT id, nombre, rol FROM usuarios WHERE usuario = ?', [USUARIO_INTEGRACIONES]);
     }

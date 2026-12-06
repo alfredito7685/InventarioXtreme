@@ -48,13 +48,13 @@ function pagina_resurtir(string $metodo): void
 
     if (($_GET['csv'] ?? '') === '1') {
         $out = csv_descarga('por-resurtir-' . date('Y-m-d') . '.csv',
-            array_merge(['Producto', 'Marca', 'Color', 'Tipo', 'SKU', 'Codigo', 'Ubicacion', 'Proveedor', 'Existencia', 'Apartado', 'Minimo', 'Sugerido', 'Faltan para el minimo'],
+            array_merge(['Producto', 'Marca', 'Color', 'Tipo', 'SKU', 'Codigo', 'Ubicacion', 'Existencia', 'Apartado', 'Minimo', 'Sugerido', 'Faltan para el minimo'],
                 puede('costos') ? ['Costo'] : []));
-        $st = q('SELECT ' . SQL_PRODUCTO_CAMPOS . ', ' . SQL_CODIGO_PRINCIPAL . " codigo, (SELECT pr.nombre FROM proveedores pr WHERE pr.id = p.proveedor_id) proveedor $desde ORDER BY " . SQL_ORDEN_RESURTIR, $par);
+        $st = q('SELECT ' . SQL_PRODUCTO_CAMPOS . ', ' . SQL_CODIGO_PRINCIPAL . " codigo $desde ORDER BY " . SQL_ORDEN_RESURTIR, $par);
         while ($r = $st->fetch()) {
             $sug = ritmo_venta((int)$r['id'], (int)$r['stock'])['sugerido'];
             fputcsv($out, array_map('celda_csv', array_merge([$r['nombre'], $r['marca'], $r['color'], $r['tipo_producto'], $r['sku'], $r['codigo'],
-                texto_ubicacion($r['piso'], $r['seccion']), $r['proveedor'], $r['stock'], $r['reservado'], $r['stock_min'], $sug,
+                texto_ubicacion($r['piso'], $r['seccion']), $r['stock'], $r['reservado'], $r['stock_min'], $sug,
                 max(0, (int)$r['stock_min'] - (int)$r['stock'])], puede('costos') ? [$r['costo'] ?? ''] : [])));
         }
         exit;

@@ -169,6 +169,7 @@ function pagina_venta_editar(string $metodo): void
     exigir('ventas_registrar');
     $v = venta(entero($_GET['id'] ?? 0));
     if (!$v) { http_response_code(404); vista('error', ['titulo' => 'No encontrada', 'mensaje' => 'Esa venta no existe.']); return; }
+    if ($v['es_nota']) redirigir('?p=nota_editar&id=' . $v['id']);   // la nota se edita con sus precios
     if ($v['estado'] !== 'pendiente_surtir') {
         flash('Solo se edita una venta pendiente de surtir.', 'error');
         redirigir('?p=venta&id=' . $v['id']);
@@ -302,16 +303,23 @@ function pagina_api_venta_avance(string $metodo): void
     json_respuesta(['estado' => $v['estado'], 'avance' => $av, 'completa' => venta_completa($id)]);
 }
 
-/** Nota de venta imprimible: sin precios. */
+/**
+ * Nota de venta imprimible, con formato de factura. En una nota de venta (es_nota) lleva cliente,
+ * precios y totales; en las demás ventas solo productos y cantidades (sin precios, como antes).
+ */
 function pagina_nota_venta(string $metodo): void
 {
     exigir_ver_ventas();
     $v = venta(entero($_GET['id'] ?? 0));
     if (!$v) { http_response_code(404); vista('error', ['titulo' => 'No encontrada', 'mensaje' => 'Esa venta no existe.']); return; }
+    $partidas = partidas_venta((int)$v['id']);
     vista('nota_venta', [
         'titulo' => 'Nota ' . $v['folio'],
         'v' => $v,
-        'partidas' => partidas_venta((int)$v['id']),
+        'partidas' => $partidas,
+        'con_precios' => (bool)$v['es_nota'],
+        'totales' => totales_nota($v, $partidas),
+        'datos_empresa' => datos_empresa_nota(),
         'empresa' => empresa_nombre(),
         'logo' => logo_empresa(),
         'sin_menu' => true,

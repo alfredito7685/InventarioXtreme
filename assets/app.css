@@ -511,3 +511,99 @@ tr.fila-completa td { background: var(--verde-claro); }
 
 /* API: llave recién creada (se muestra una sola vez) */
 .llave-nueva { background: #fff; border: 1px dashed var(--borde); border-radius: 6px; padding: .6rem; font-size: .85rem; white-space: pre-wrap; word-break: break-all; user-select: all; }
+
+/* ---------- Mayúsculas ----------
+   Lo que se escribe se ve como se va a guardar: el servidor lo pasa a mayúsculas (CAMPOS_MAYUSCULAS en
+   app/helpers.php). El texto de ayuda (placeholder) se deja normal. */
+input[name="nombre"],
+input[name="sku"],
+input[name="valor"],
+input[name="piso"],
+input[name="seccion"],
+input[name="nota"],
+textarea[name="nota"],
+input[name="notas"],
+textarea[name="notas"],
+input[name="motivo"],
+textarea[name="motivo"],
+input[name="motivo_forzar"],
+input[name="detalle"],
+textarea[name="detalle"],
+input[name="referencia"],
+input[name="guia"],
+input[name="numero_venta"],
+input[name="codigo"],
+input[name="upc"],
+input[name="otros[]"],
+input[name="pieza"],
+input[name="alias"],
+input[name="inbound_ml"],
+input[name="alcance_valor"],
+input[name="contacto"],
+input[name="rfc"],
+input[name="direccion"],
+textarea[name="direccion"],
+input[name="direccion_envio"],
+textarea[name="direccion_envio"],
+input[name="condiciones"],
+input[name="envio_via"],
+input[name="empresa_direccion"],
+input[name="empresa_telefono"],
+input[name="empresa_rfc"],
+input[name="nota_leyenda"],
+textarea[name="nota_leyenda"],
+#cap-referencia,
+.mayus { text-transform: uppercase; }
+input[name="nombre"]::placeholder,
+input[name="sku"]::placeholder,
+input[name="valor"]::placeholder,
+input[name="piso"]::placeholder,
+input[name="seccion"]::placeholder,
+input[name="nota"]::placeholder,
+textarea[name="nota"]::placeholder,
+input[name="notas"]::placeholder,
+textarea[name="notas"]::placeholder,
+input[name="motivo"]::placeholder,
+textarea[name="motivo"]::placeholder,
+input[name="motivo_forzar"]::placeholder,
+input[name="detalle"]::placeholder,
+textarea[name="detalle"]::placeholder,
+input[name="referencia"]::placeholder,
+input[name="guia"]::placeholder,
+input[name="numero_venta"]::placeholder,
+input[name="codigo"]::placeholder,
+input[name="upc"]::placeholder,
+input[name="otros[]"]::placeholder,
+input[name="pieza"]::placeholder,
+input[name="alias"]::placeholder,
+input[name="inbound_ml"]::placeholder,
+input[name="alcance_valor"]::placeholder,
+input[name="contacto"]::placeholder,
+input[name="rfc"]::placeholder,
+input[name="direccion"]::placeholder,
+textarea[name="direccion"]::placeholder,
+input[name="direccion_envio"]::placeholder,
+textarea[name="direccion_envio"]::placeholder,
+input[name="condiciones"]::placeholder,
+input[name="envio_via"]::placeholder,
+input[name="empresa_direccion"]::placeholder,
+input[name="empresa_telefono"]::placeholder,
+input[name="empresa_rfc"]::placeholder,
+input[name="nota_leyenda"]::placeholder,
+textarea[name="nota_leyenda"]::placeholder,
+#cap-referencia::placeholder,
+.mayus::placeholder { text-transform: none; }
+
+/* ---------- Nota de venta (formulario) ---------- */
+.nota-cliente, .nota-totales { margin-top: 1rem; }
+.nota-cliente-nuevo { margin-top: .5rem; padding: .75rem; border: 1px dashed var(--borde, #ccc); border-radius: 8px; }
+.nota-direcciones { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: .75rem; margin-top: .5rem; }
+.nota-direcciones pre { margin: .25rem 0 0; font: inherit; white-space: pre-wrap; background: var(--fondo, #f5f4f1); padding: .5rem .65rem; border-radius: 6px; }
+.nota-totales-grid { display: grid; grid-template-columns: minmax(0, 2fr) minmax(220px, 1fr); gap: 1rem; align-items: start; }
+.nota-resumen { display: grid; grid-template-columns: 1fr auto; gap: .3rem 1rem; margin: 0; padding: .75rem 1rem; border: 1px solid var(--borde, #ddd); border-radius: 8px; }
+.nota-resumen dd { margin: 0; text-align: right; font-variant-numeric: tabular-nums; }
+.campo-precio { width: 8.5rem; max-width: 100%; text-align: right; }
+@media (max-width: 760px) {
+  .nota-totales-grid { grid-template-columns: 1fr; }
+  .campo-precio { width: 100%; }
+}

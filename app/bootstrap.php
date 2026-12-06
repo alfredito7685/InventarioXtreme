@@ -30,6 +30,7 @@ require APP_DIR . '/configuracion.php';
 require APP_DIR . '/catalogos.php';
 require APP_DIR . '/inventario.php';
 require APP_DIR . '/ventas.php';
+require APP_DIR . '/notas.php';
 require APP_DIR . '/compras.php';
 require APP_DIR . '/conteo.php';
 require APP_DIR . '/full.php';

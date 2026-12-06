@@ -1,7 +1,9 @@
 <?php
 declare(strict_types=1);
 
-/* ---------- Proveedores, órdenes de compra, costo y precio (5.14) ----------
+/* ---------- Órdenes de compra, costo y precio (5.14) ----------
+   Los proveedores ya no se usan: la tabla y las columnas proveedor_id se conservan con lo que ya
+   tenían, pero ninguna pantalla los muestra ni los pide.
    Una orden nace en borrador (desde "Armar orden de compra" en Por resurtir), se marca enviada
    y se recibe desde Entradas: cada entrada ligada a la orden crea su movimiento con orden_compra_id.
    Lo recibido no se guarda en la partida: es la suma de esas entradas (las reversas restan),
@@ -41,20 +43,12 @@ function dinero_de_formulario($v, string $etiqueta): ?string
     return number_format((float)$t, 2, '.', '');
 }
 
-/** Opciones [id => nombre] de proveedores activos (más el actual). */
-function opciones_proveedores(?int $incluir_id = null): array
-{
-    return opciones_lista('proveedor', $incluir_id);
-}
-
 /* ---------- Órdenes ---------- */
 
 function orden_compra(int $id): ?array
 {
-    return fila('SELECT o.*, pr.nombre proveedor, pr.contacto proveedor_contacto, pr.telefono proveedor_telefono,
-                        pr.email proveedor_email, u.nombre creada_por_nombre
+    return fila('SELECT o.*, u.nombre creada_por_nombre
                    FROM ordenes_compra o
-                   LEFT JOIN proveedores pr ON pr.id = o.proveedor_id
                    JOIN usuarios u ON u.id = o.creada_por
                   WHERE o.id = ?', [$id]);
 }
@@ -127,38 +121,35 @@ function productos_en_ordenes_abiertas(array $ids): array
 }
 
 /**
- * Crea las órdenes en borrador, una por proveedor principal (los productos sin proveedor van juntos).
- * $renglones: [producto_id => cantidad]. Regresa los ids creados.
+ * Crea una orden en borrador con todos los productos elegidos.
+ * $renglones: [producto_id => cantidad]. Regresa [id] (lista, para no cambiar a quien la llama).
  */
 function armar_ordenes_compra(array $renglones, int $usuario_id): array
 {
-    $grupos = [];
+    $lista = [];
     foreach ($renglones as $pid => $cant) {
         $pid = (int)$pid;
         $cant = (int)$cant;
         if ($cant <= 0) continue;
         if ($cant > 100000) throw new RuntimeException('Revisa las cantidades: hay una demasiado grande.');
-        $p = fila('SELECT id, nombre, proveedor_id, costo, es_kit, activo FROM productos WHERE id = ?', [$pid]);
+        $p = fila('SELECT id, nombre, costo, es_kit, activo FROM productos WHERE id = ?', [$pid]);
         if (!$p || !$p['activo']) throw new RuntimeException('Uno de los productos ya no existe o está desactivado.');
         if ($p['es_kit']) throw new RuntimeException("{$p['nombre']} es un kit: pide sus piezas.");
-        $grupos[(int)$p['proveedor_id']][] = [$p, $cant];
+        $lista[] = [$p, $cant];
     }
-    if (!$grupos) throw new RuntimeException('Elige al menos un producto con cantidad.');
+    if (!$lista) throw new RuntimeException('Elige al menos un producto con cantidad.');
 
     $pdo = db();
     $pdo->beginTransaction();
     $ids = [];
     try {
-        foreach ($grupos as $prov => $lista) {
-            q('INSERT INTO ordenes_compra (proveedor_id, creada_por) VALUES (?, ?)', [$prov ?: null, $usuario_id]);
-            $oid = (int)$pdo->lastInsertId();
-            foreach ($lista as [$p, $cant]) {
-                q('INSERT INTO orden_compra_partidas (orden_id, producto_id, cantidad, costo_unitario) VALUES (?,?,?,?)', [$oid, $p['id'], $cant, $p['costo']]);
-            }
-            $nombre_prov = $prov ? (string)valor('SELECT nombre FROM proveedores WHERE id = ?', [$prov]) : 'sin proveedor';
-            bitacora('compra', usuario_nombre($usuario_id) . ' armó la orden ' . folio_orden($oid) . " ($nombre_prov) con " . count($lista) . ' producto(s)', 'orden_compra', $oid, $usuario_id);
-            $ids[] = $oid;
+        q('INSERT INTO ordenes_compra (creada_por) VALUES (?)', [$usuario_id]);
+        $oid = (int)$pdo->lastInsertId();
+        foreach ($lista as [$p, $cant]) {
+            q('INSERT INTO orden_compra_partidas (orden_id, producto_id, cantidad, costo_unitario) VALUES (?,?,?,?)', [$oid, $p['id'], $cant, $p['costo']]);
         }
+        bitacora('compra', usuario_nombre($usuario_id) . ' armó la orden ' . folio_orden($oid) . ' con ' . count($lista) . ' producto(s)', 'orden_compra', $oid, $usuario_id);
+        $ids[] = $oid;
         $pdo->commit();
     } catch (Throwable $ex) {
         $pdo->rollBack();
@@ -179,13 +170,13 @@ function total_orden(array $partidas): array
     return ['total' => $total, 'sin_costo' => $sin_costo];
 }
 
-/** Órdenes que se pueden recibir en Entradas: [id => "OC-00012 · Proveedor"]. */
+/** Órdenes que se pueden recibir en Entradas: [id => "OC-00012 · 18/11/2026 · NOTA"]. */
 function ordenes_para_recibir(): array
 {
     $out = [];
-    foreach (filas("SELECT o.id, pr.nombre FROM ordenes_compra o LEFT JOIN proveedores pr ON pr.id = o.proveedor_id
+    foreach (filas("SELECT o.id, o.creada, o.nota FROM ordenes_compra o
                      WHERE o.estado IN ('enviada','recibida_parcial') ORDER BY o.id DESC LIMIT 200") as $r) {
-        $out[(int)$r['id']] = folio_orden((int)$r['id']) . ' · ' . ($r['nombre'] ?? 'Sin proveedor');
+        $out[(int)$r['id']] = folio_orden((int)$r['id']) . ' · ' . date('d/m/Y', strtotime((string)$r['creada'])) . ($r['nota'] ? ' · ' . mb_substr((string)$r['nota'], 0, 40) : '');
     }
     return $out;
 }
@@ -197,7 +188,7 @@ function ordenes_para_recibir(): array
  */
 function validar_entrada_de_orden(int $orden_id, int $producto_id, int $cantidad): array
 {
-    $o = fila('SELECT id, estado, proveedor_id FROM ordenes_compra WHERE id = ? FOR UPDATE', [$orden_id]);
+    $o = fila('SELECT id, estado FROM ordenes_compra WHERE id = ? FOR UPDATE', [$orden_id]);
     if (!$o) throw new RuntimeException('Esa orden de compra no existe.');
     if (!in_array($o['estado'], ESTADOS_ORDEN_ABIERTA, true)) {
         throw new RuntimeException('La orden ' . folio_orden($orden_id) . ' está ' . mb_strtolower(ESTADOS_ORDEN[$o['estado']]) . ': ya no recibe mercancía.');

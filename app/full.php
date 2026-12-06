@@ -18,7 +18,7 @@ const ESTADOS_ENVIO_FULL = [
     'con_diferencias' => 'Con diferencias',
     'cancelado' => 'Cancelado',
 ];
-const MOTIVOS_RETORNO_FULL = ['Retiro solicitado', 'Devolución de Mercado Libre', 'Producto no apto'];
+const MOTIVOS_RETORNO_FULL = ['RETIRO SOLICITADO', 'DEVOLUCIÓN DE MERCADO LIBRE', 'PRODUCTO NO APTO'];
 
 function envio_full(int $id): ?array
 {
@@ -265,6 +265,7 @@ function cerrar_envio_full(int $envio_id, string $motivo, array $usuario): void
 /** Retorno de Full: entrada (+N) ligada a la cuenta, con motivo. */
 function registrar_retorno_full(int $cuenta_id, array $cantidades, string $motivo, array $usuario, ?string $id_cliente = null): array
 {
+    $motivo = mayus($motivo);
     if (!in_array($motivo, MOTIVOS_RETORNO_FULL, true)) throw new RuntimeException('Elige el motivo del retorno.');
     if (!valor('SELECT 1 FROM cuentas_ml WHERE id = ?', [$cuenta_id])) throw new RuntimeException('Elige la cuenta de Mercado Libre.');
     $ops = [];

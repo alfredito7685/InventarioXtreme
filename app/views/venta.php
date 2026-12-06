@@ -9,14 +9,15 @@ $completa = $requeridas > 0 && $escaneadas >= $requeridas;
 $url = '?p=venta&amp;id=' . $vid;
 $quien_cuando = function (?string $nombre, ?string $fecha) { return $fecha ? e(($nombre ?: '—') . ' · ' . fecha_corta($fecha)) : '—'; };
 ?>
-<p><a href="?p=salidas&amp;estado=<?= e($estado) ?>">← Volver a salidas</a></p>
+<?php $es_nota = !empty($v['es_nota']); ?>
+<p><?php if ($es_nota && puede('ventas_registrar')): ?><a href="?p=notas">← Volver a notas de venta</a><?php else: ?><a href="?p=salidas&amp;estado=<?= e($estado) ?>">← Volver a salidas</a><?php endif; ?></p>
 <div class="titulo-fila">
-  <h1>Venta <span class="mono"><?= e($v['folio']) ?></span>
+  <h1><?= $es_nota ? 'Nota de venta' : 'Venta' ?> <span class="mono"><?= e($v['folio']) ?></span>
     <span class="chip chip-estado-<?= e($estado) ?>"><?= e(etiqueta_estado_venta($estado)) ?></span></h1>
   <div class="acciones">
     <a class="btn" href="?p=nota_venta&amp;id=<?= $vid ?>" target="_blank">Nota de venta</a>
     <?php if ($estado === 'pendiente_surtir' && puede('ventas_registrar')): ?>
-      <a class="btn" href="?p=venta_editar&amp;id=<?= $vid ?>">✎ Editar</a>
+      <a class="btn" href="?p=<?= $es_nota ? 'nota_editar' : 'venta_editar' ?>&amp;id=<?= $vid ?>">✎ Editar</a>
     <?php endif; ?>
   </div>
 </div>
@@ -81,6 +82,12 @@ $quien_cuando = function (?string $nombre, ?string $fecha) { return $fecha ? e((
   <section class="tarjeta">
     <h2>Datos</h2>
     <dl class="datos">
+      <?php if ($es_nota): $tn = totales_nota($v, $partidas); ?>
+        <dt>Cliente</dt><dd><?= nl2br(e((string)$v['vendido_a'])) ?></dd>
+        <?php if ($v['condiciones']): ?><dt>Condiciones</dt><dd><?= e($v['condiciones']) ?></dd><?php endif; ?>
+        <?php if ($v['envio_via']): ?><dt>Envío vía</dt><dd><?= e($v['envio_via']) ?></dd><?php endif; ?>
+        <dt>Total</dt><dd class="fuerte"><?= e(texto_dinero($tn['total'])) ?><?php if ($tn['anticipo'] > 0): ?> · saldo <?= e(texto_dinero($tn['saldo'])) ?><?php endif; ?></dd>
+      <?php endif; ?>
       <dt>Canal</dt><dd><?= e($v['canal']) ?><?= $v['cuenta_ml'] ? ' · ' . e($v['cuenta_ml']) : '' ?></dd>
       <?php if ($v['numero_venta']): ?><dt>Número de venta</dt><dd class="mono"><?= e($v['numero_venta']) ?></dd><?php endif; ?>
       <?php if ($v['telefono']): ?><dt>Teléfono</dt><dd><a href="tel:<?= e($v['telefono']) ?>"><?= e($v['telefono']) ?></a></dd><?php endif; ?>

@@ -105,5 +105,19 @@ $nombres_color = [
     <div><button class="btn btn-primario">Guardar</button></div>
   </form>
 </section>
+
+<section class="tarjeta">
+  <h2>Nota de venta</h2>
+  <p class="sutil">Lo que se imprime en el encabezado y el pie de cada nota de venta, junto con el nombre y el logo de la empresa.</p>
+  <form method="post" class="form-grid">
+    <?= campo_csrf() ?><input type="hidden" name="accion" value="nota">
+    <label>Dirección <input name="empresa_direccion" value="<?= e($datos_nota['direccion']) ?>" maxlength="255" placeholder="Calle, número, colonia, ciudad, C.P."></label>
+    <label>Teléfono <input name="empresa_telefono" value="<?= e($datos_nota['telefono']) ?>" maxlength="40" inputmode="tel"></label>
+    <label>RFC <input name="empresa_rfc" value="<?= e($datos_nota['rfc']) ?>" maxlength="13"></label>
+    <label>Leyenda al pie <textarea name="nota_leyenda" maxlength="255" rows="3" placeholder="Ej. Revise su mercancía al recibirla. Devoluciones con 10 % de cargo."><?= e($datos_nota['leyenda']) ?></textarea>
+      <span class="sutil">Políticas de devolución, garantía o datos para pagar.</span></label>
+    <div><button class="btn btn-primario">Guardar</button></div>
+  </form>
+</section>
 </div>
 <script src="assets/configuracion.js?v=1" defer></script>

@@ -1,20 +1,18 @@
 <?php
-/** Armar orden de compra: lo que está por resurtir, agrupado por proveedor principal. */
+/** Armar orden de compra: lo que está por resurtir; lo elegido va en una sola orden. */
 ?>
 <p><a href="?p=resurtir">← Volver a Por resurtir</a></p>
 <h1>Armar orden de compra</h1>
 <p class="sutil">Se propone pedir lo que falta para llegar al sugerido por la venta real o al doble del mínimo (lo que sea mayor), menos la existencia.
-  Cambia las cantidades o desmarca lo que no quieras pedir. Se crea una orden en borrador por cada proveedor.</p>
+  Cambia las cantidades o desmarca lo que no quieras pedir. Se crea una orden en borrador con lo elegido.</p>
 
-<?php if (!$grupos): ?>
+<?php if (!$lista): ?>
   <?php parcial('vacio', ['titulo' => 'Nada por resurtir.', 'texto' => 'Cuando un producto llegue a su mínimo aparecerá aquí.']); ?>
 <?php else: ?>
 <form method="post" class="form-armar">
   <?= campo_csrf() ?>
-  <?php foreach ($grupos as $prov => $lista): ?>
     <section class="tarjeta grupo-orden">
-      <h2><?= $prov !== '' ? e($prov) : 'Sin proveedor' ?> <span class="sutil"><?= count($lista) ?> producto<?= count($lista) === 1 ? '' : 's' ?></span></h2>
-      <?php if ($prov === ''): ?><p class="sutil">Asígnales un proveedor principal en su ficha para que la próxima vez se agrupen solos.</p><?php endif; ?>
+      <h2>Por resurtir <span class="sutil"><?= count($lista) ?> producto<?= count($lista) === 1 ? '' : 's' ?></span></h2>
       <div class="tabla-scroll">
       <table class="tabla tabla-responsiva">
         <thead><tr><th><span class="sr">Pedir</span></th><th>Producto</th><th class="num">Existencia</th><th class="num">Mínimo</th><th class="num">Costo</th><th>Pedir</th></tr></thead>
@@ -35,9 +33,8 @@
       </table>
       </div>
     </section>
-  <?php endforeach; ?>
   <div class="botones botones-fijos">
-    <button class="btn btn-primario btn-grande">Crear órdenes en borrador</button>
+    <button class="btn btn-primario btn-grande">Crear orden en borrador</button>
     <a class="btn" href="?p=resurtir">Cancelar</a>
   </div>
 </form>

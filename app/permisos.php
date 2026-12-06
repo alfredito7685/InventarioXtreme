@@ -43,8 +43,8 @@ const TIPOS_MOVIMIENTO = [
     'retorno_full' => 'Retorno de Full', // solo desde Envíos a Full → Retorno
 ];
 
-// Motivos de un dañado (5.6). "Otro" pide escribir el detalle.
-const MOTIVOS_DANADO = ['Golpeado', 'Incompleto', 'Defecto de fábrica', 'Otro'];
+// Motivos de un dañado (5.6). "OTRO" pide escribir el detalle. En mayúsculas, como todo lo capturado.
+const MOTIVOS_DANADO = ['GOLPEADO', 'INCOMPLETO', 'DEFECTO DE FÁBRICA', 'OTRO'];
 
 // Etiquetas visibles de los movimientos: el único lugar donde se definen.
 // Incluye los tipos que llegan en etapas siguientes (dañado, Full) para que las pantallas no cambien.

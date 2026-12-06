@@ -1,11 +1,15 @@
 <?php
-/** Listas con registro propio: trabajadores, canales, cuentas ML, cuentas de pago, paqueterías y proveedores. */
+/**
+ * Listas con registro propio: trabajadores, canales, cuentas ML, cuentas de pago y paqueterías.
+ * También la pantalla Clientes (?p=clientes, con $en_listas = false): misma tabla, sin las pestañas de Listas.
+ */
 $d = LISTAS_REGISTRO[$tab];
 $col_principal = $d['columna'];
-$accion_url = '?p=listas&amp;tab=' . e($tab);
+$en_listas = $en_listas ?? true;
+$accion_url = $en_listas ? '?p=listas&amp;tab=' . e($tab) : '?p=clientes';
+$es_cliente = $tab === 'cliente';
 $es_trab = $tab === 'trabajador';
 $es_canal = $tab === 'canal';
-$es_prov = $tab === 'proveedor';
 $titulo_usos = $d['usos_titulo'] ?? 'Ventas';
 
 // Un campo del formulario (agregar o editar). $r = registro actual o [] al agregar.
@@ -40,6 +44,7 @@ $campo = function (string $c, array $def, array $r, bool $autofocus = false) use
     }
 };
 ?>
+<?php if ($en_listas): ?>
 <h1>Listas</h1>
 <p class="sutil">Lo que se elige al registrar una venta, sin tener que teclearlo. Lo que ya se usa no se borra: se desactiva y deja de salir al capturar, pero sigue en filtros e historial.</p>
 
@@ -48,6 +53,11 @@ $campo = function (string $c, array $def, array $r, bool $autofocus = false) use
     <a href="?p=listas&amp;tab=<?= $k ?>" class="pestana <?= $tab === $k ? 'activa' : '' ?>" <?= $tab === $k ? 'aria-current="page"' : '' ?>><?= e($t) ?></a>
   <?php endforeach; ?>
 </nav>
+<?php else: ?>
+<p><a href="?p=notas">← Volver a notas de venta</a></p>
+<h1>Clientes</h1>
+<p class="sutil">Los clientes de las notas de venta. Al hacer una nota se copian sus datos; si después cambias aquí al cliente, las notas viejas no cambian. Un cliente con notas no se borra: se desactiva.</p>
+<?php endif; ?>
 
 <section class="tarjeta">
   <h2>Agregar <?= e($d['singular']) ?></h2>
@@ -63,7 +73,8 @@ $campo = function (string $c, array $def, array $r, bool $autofocus = false) use
 
 <div class="barra-herramientas">
   <form method="get" class="buscador-escaneo" role="search">
-    <input type="hidden" name="p" value="listas"><input type="hidden" name="tab" value="<?= e($tab) ?>">
+    <?php if ($en_listas): ?><input type="hidden" name="p" value="listas"><input type="hidden" name="tab" value="<?= e($tab) ?>">
+    <?php else: ?><input type="hidden" name="p" value="clientes"><?php endif; ?>
     <input type="search" name="q" value="<?= e(is_scalar($_GET['q'] ?? null) ? $_GET['q'] : '') ?>" placeholder="Buscar en <?= e(mb_strtolower($d['plural'])) ?>">
     <button class="btn">Buscar</button>
   </form>
@@ -75,11 +86,11 @@ $campo = function (string $c, array $def, array $r, bool $autofocus = false) use
     <th><?= e($d['campos'][$col_principal][0]) ?></th>
     <?php if ($es_trab): ?><th>Correo</th><th>Cuenta de acceso</th><?php endif; ?>
     <?php if ($es_canal): ?><th>Pide</th><?php endif; ?>
-    <?php if ($es_prov): ?><th>Contacto</th><?php endif; ?>
+    <?php if ($es_cliente): ?><th>Datos</th><?php endif; ?>
     <th class="num"><?= e($titulo_usos) ?></th><th>Estado</th><th></th>
   </tr></thead>
   <tbody>
-  <?php $columnas = 4 + ($es_trab ? 2 : 0) + ($es_canal ? 1 : 0) + ($es_prov ? 1 : 0); ?>
+  <?php $columnas = 4 + ($es_trab ? 2 : 0) + ($es_canal ? 1 : 0) + ($es_cliente ? 1 : 0); ?>
   <?php if (!$pg['filas']): ?>
     <tr class="fila-vacia"><td colspan="<?= $columnas ?>"><?php parcial('vacio', ['titulo' => 'Sin registros.', 'texto' => 'Agrega el primero con el formulario de arriba.']); ?></td></tr>
   <?php endif; ?>
@@ -110,9 +121,11 @@ $campo = function (string $c, array $def, array $r, bool $autofocus = false) use
           <?php if (!$r['pide_cuenta_ml'] && !$r['pide_numero_venta'] && !$r['pide_telefono']): ?><span class="sutil">Nada extra</span><?php endif; ?>
         </td>
       <?php endif; ?>
-      <?php if ($es_prov): ?>
-        <td data-etiqueta="Contacto"><?php $datos_prov = array_filter([$r['contacto'], $r['telefono'], $r['email']]); ?>
-          <?= $datos_prov ? e(implode(' · ', $datos_prov)) : '<span class="sutil">—</span>' ?>
+      <?php if ($es_cliente): ?>
+        <td data-etiqueta="Datos"><?php $datos_cli = array_filter([$r['rfc'], $r['telefono'], $r['email']]); ?>
+          <?= $datos_cli ? e(implode(' · ', $datos_cli)) : '<span class="sutil">—</span>' ?>
+          <?php if ($r['direccion']): ?><div class="mov-sub"><?= e($r['direccion']) ?></div><?php endif; ?>
+          <?php if ($r['direccion_envio']): ?><div class="mov-sub">ENVÍO: <?= e($r['direccion_envio']) ?></div><?php endif; ?>
           <?php if ($r['notas']): ?><div class="mov-sub"><?= e($r['notas']) ?></div><?php endif; ?></td>
       <?php endif; ?>
       <td data-etiqueta="<?= e($titulo_usos) ?>" class="num"><?= (int)$r['usos'] ?></td>

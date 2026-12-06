@@ -17,7 +17,9 @@ App web para llevar el inventario de la bodega con lectores de código de barras
 - **Ventas con apartado y validación en puerta:** cada venta aparta sus piezas, se escanea pieza por pieza al armarla y pasa por surtida, empacada y despachada. Folio V-00001 sin huecos.
 - **11 cuentas de Mercado Libre y de 1 a 3 tiendas WooCommerce:** las ventas entran solas (con modo sombra para empezar), y el disponible se publica en cada cuenta y tienda en segundos. Colchones por producto y por publicación contra la sobreventa.
 - **Mercado Libre Full:** envíos con escaneo, piezas en tránsito, stock en los centros de ML, alertas de cobertura y "Armar sugerido".
-- **Compras, conteo físico por anaquel, panel con periodos y bitácora de todo.**
+- **Notas de venta:** sección propia con catálogo de clientes. La nota es una venta (aparta y se valida en puerta) con precio por producto, condiciones, envío, descuento, IVA y anticipo, y se imprime con formato de factura (códigos de barras, vendido a / enviar a, totales).
+- **Todo en MAYÚSCULAS:** lo que se escribe a mano se guarda en mayúsculas para que no haya variantes ("Rojo", "rojo", "ROJO"). No se tocan correos, usuarios de acceso, contraseñas ni llaves.
+- **Compras (sin proveedores), conteo físico por anaquel, panel con periodos y bitácora de todo.**
 - **API** con llaves para conectar otros sistemas con las mismas reglas.
 
 Requisitos: PHP 8.0 o mayor (las pruebas corren en 8.3; el código evita funciones exclusivas de 8.1) y MySQL 8 o MariaDB 10.6. Funciona en el hosting de Hostinger que ya tienen.
@@ -108,11 +110,20 @@ Pónganla en un **subdominio propio**, por ejemplo `inventario.xtremechiwas.com`
 | Rol | Puede |
 |---|---|
 | Administrador | Todo: correcciones, aprobar conteos, cancelar ventas, usuarios, seguridad, configuración, integraciones y llaves de la API, importar, deshacer cualquier movimiento |
-| Compras | Ver, entradas, chequeo, crear y editar productos, costos, alertas y reglas, mínimos sugeridos, por resurtir, compras, registrar ventas, ligar publicaciones, planear envíos a Full, panel |
-| Bodega | Entradas, salidas, devoluciones, dañados, conteo físico, chequeo, ver alertas, deshacer lo propio (15 min), registrar, validar, empacar y despachar ventas, preparar envíos a Full y retornos, por resurtir, panel |
+| Compras | Ver, entradas, chequeo, crear y editar productos, costos, alertas y reglas, mínimos sugeridos, por resurtir, compras, registrar ventas y notas de venta (y sus clientes), ligar publicaciones, planear envíos a Full, panel |
+| Bodega | Entradas, salidas, devoluciones, dañados, conteo físico, chequeo, ver alertas, deshacer lo propio (15 min), registrar ventas y notas de venta (y sus clientes), validar, empacar y despachar ventas, preparar envíos a Full y retornos, por resurtir, panel |
 | Paquetería | Salidas, chequeo, validar, empacar y despachar ventas |
 
 Para cambiar permisos, editen solo la lista `PERMISOS` en `app/permisos.php`.
+
+### Notas de venta
+
+1. **Configuración → Nota de venta:** capturen una vez la dirección, el teléfono, el RFC y la leyenda del pie. Salen impresos en cada nota junto con el nombre y el logo.
+2. **Notas de venta → + Nueva nota:** elijan el cliente (o "+ Cliente nuevo"), el canal (por ejemplo uno llamado MOSTRADOR, que se crea en Listas → Canales), escaneen o busquen los productos y ajusten el precio de cada uno (propone el precio de venta del producto). Abajo van condiciones, envío vía, costo de envío, descuento, IVA y anticipo; los totales se calculan solos.
+3. Al registrarla, la nota **aparta las piezas** y sigue el camino de cualquier venta: validar en la puerta, surtir, empacar y despachar. Se edita mientras está pendiente de surtir.
+4. **Imprimir nota** abre la nota con formato de factura (tamaño carta, con códigos de barras). Las ventas que no son nota también se imprimen así, pero sin precios.
+
+Cuentas: subtotal = cantidad × precio; IVA = (subtotal − descuento) × 16 %; total = subtotal − descuento + IVA + envío; saldo = total − anticipo. Con IVA, los precios se capturan **sin** IVA. La nota es un comprobante interno, no una factura fiscal.
 
 ## 6. Para que siga funcionando a futuro
 
@@ -148,6 +159,7 @@ Cada cambio de estructura viene en `sql/migraciones/`, numerado. Se corren **en 
 | `004_ventas_ml.sql` | Ventas de Mercado Libre que entran solas: modo sombra por cuenta (comparación contra lo capturado a mano) y avisos de integraciones (venta cancelada que ya se armó, paquete que salió sin escanear, sobreventa…) |
 | `005_full.sql` | Mercado Libre Full: envíos a Full con folio F, movimientos "Envío a Full" y "Retorno de Full", stock que ML reporta en sus centros, operaciones de Full, días de reabasto y objetivo, y las alertas de Full (cobertura baja, agotado, sin stock en bodega, no disponible, envío con diferencias) |
 | `006_api.sql` | Llaves de la API interna (solo se guarda su hash) y el conteo por minuto para el límite de 60 peticiones |
+| `007_notas_y_mayusculas.sql` | Clientes y notas de venta (cliente, condiciones, envío, descuento, IVA y anticipo en cada venta). **Pasa a MAYÚSCULAS** el texto ya capturado: productos, SKU, códigos, listas, ubicaciones, trabajadores, canales, ventas, movimientos, reglas y notas. No toca correos, usuarios de acceso, la bitácora ni lo que llega de ML o WooCommerce. Los proveedores se conservan en la base pero ya no se usan |
 
 ## 8. Entorno para programar y probar
 
@@ -212,7 +224,8 @@ Ejemplo: `curl -H "Authorization: Bearer ixk_…" https://inventario.xtremechiwa
 
 ## 10. Siguientes fases (ya contempladas en la estructura)
 
-- **Amazon y notas de venta de WhatsApp** sobre el mismo stock.
+- **Amazon** sobre el mismo stock.
+- **Factura electrónica (CFDI)** a partir de una nota de venta: hoy la nota es un comprobante interno, no fiscal.
 - **Estudio de mercado para los mínimos:** cruzar las ventas propias con la demanda en Mercado Libre.
 - **Guías de mensajería** generadas con los datos de la orden.
 
@@ -226,9 +239,10 @@ app/                     Lógica (no accesible desde internet)
   bootstrap.php          Carga todo; lee config.php
   controladores.php      Entrada, panel, escanear, alertas, historial… y carga controladores/
   controladores/         productos, listas, movimientos, ventas, resurtir, cuentas (usuarios, seguridad, configuración),
-                         compras, conteo, integraciones (incluye llaves de la API) y full
+                         compras, conteo, integraciones (incluye llaves de la API), full y notas (notas de venta y clientes)
   inventario.php         Movimientos (única forma de cambiar existencias), kits, ritmo de venta, búsqueda
   ventas.php             Ventas: registrar, apartar, escanear, surtir, empacar, despachar, cancelar
+  notas.php              Notas de venta: datos del cliente, precios, IVA, envío, descuento, anticipo y totales
   compras.php, conteo.php, full.php, dashboard.php, alertas.php, seguridad.php, configuracion.php, catalogos.php
   permisos.php           Roles y permisos (la matriz está aquí)
   api.php                Llaves, permisos y rutas de la API

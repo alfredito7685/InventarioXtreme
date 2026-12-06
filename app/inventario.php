@@ -255,7 +255,8 @@ function datos_producto_de_formulario(array $post, ?array $actual): array
         'stock_min' => $min === 0 ? null : $min,
         'es_kit' => !empty($post['es_kit']) ? 1 : 0,
         'activo' => $actual ? (!empty($post['activo']) ? 1 : 0) : 1,
-        'proveedor_id' => id_lista_valido($post['proveedor_id'] ?? '', 'proveedor', $actual && $actual['proveedor_id'] ? (int)$actual['proveedor_id'] : null, false, 'un proveedor'),
+        // Los proveedores ya no se usan: se conserva el que tenía (nunca se pide ni se cambia).
+        'proveedor_id' => $actual && $actual['proveedor_id'] ? (int)$actual['proveedor_id'] : null,
         // Costo y precio solo los cambia quien tiene el permiso; para los demás se conservan.
         'costo' => puede('costos') ? dinero_de_formulario($post['costo'] ?? '', 'Costo') : ($actual['costo'] ?? null),
         'precio' => puede('costos') ? dinero_de_formulario($post['precio'] ?? '', 'Precio') : ($actual['precio'] ?? null),
@@ -326,10 +327,6 @@ function editar_producto(array $p, array $d): void
     }
     if ((int)$p['stock_min'] !== (int)$d['stock_min']) {
         $cambios[] = 'mínimo ' . antes_despues($p['stock_min'] ? (int)$p['stock_min'] : 'sin aviso', $d['stock_min'] ?? 'sin aviso');
-    }
-    if ((int)$p['proveedor_id'] !== (int)$d['proveedor_id']) {
-        $prov = fn($x) => $x ? (string)valor('SELECT nombre FROM proveedores WHERE id = ?', [$x]) : null;
-        $cambios[] = 'proveedor ' . antes_despues($prov($p['proveedor_id']), $prov($d['proveedor_id']));
     }
     if ((string)$p['costo'] !== (string)$d['costo']) $cambios[] = 'costo ' . antes_despues($p['costo'], $d['costo']);
     if ((string)$p['precio'] !== (string)$d['precio']) $cambios[] = 'precio ' . antes_despues($p['precio'], $d['precio']);
@@ -568,7 +565,7 @@ function marcar_recuperables(array $movs): array
 }
 
 /**
- * "Recuperar" un dañado (reparado o cambiado con el proveedor): entrada de $cantidad piezas
+ * "Recuperar" un dañado (reparado o cambiado): entrada de $cantidad piezas
  * con la nota "Recuperado del dañado #id", ligada al dañado. No se recupera más de lo que se dañó.
  */
 function recuperar_danado(int $danado_id, int $cantidad, int $usuario_id, ?string $id_cliente = null): array

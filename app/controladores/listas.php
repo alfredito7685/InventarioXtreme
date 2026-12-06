@@ -16,7 +16,6 @@ const PESTANAS_LISTAS = [
     'tipo' => 'Tipos',
     'ubicacion' => 'Ubicaciones',
     'paqueteria' => 'Paqueterías',
-    'proveedor' => 'Proveedores',
 ];
 
 function pagina_listas(string $metodo): void

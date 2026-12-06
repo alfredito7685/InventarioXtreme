@@ -321,6 +321,23 @@ function pagina_configuracion(string $metodo): void
                     flash($cambios ? 'Ajustes de Full guardados.' : 'No cambiaste nada.');
                     break;
 
+                case 'nota':
+                    // Datos que se imprimen en la nota de venta (ya vienen en mayúsculas: CAMPOS_MAYUSCULAS).
+                    $cambios = [];
+                    foreach (['empresa_direccion' => ['dirección', 255], 'empresa_telefono' => ['teléfono', 40],
+                              'empresa_rfc' => ['RFC', 13], 'nota_leyenda' => ['leyenda de la nota', 255]] as $clave => [$txt, $largo]) {
+                        $nuevo = trim(preg_replace('/[ \t]+/u', ' ', (string)($_POST[$clave] ?? '')));
+                        if (mb_strlen($nuevo) > $largo) throw new RuntimeException(ucfirst($txt) . ": máximo $largo caracteres.");
+                        $antes = (string)ajuste_app($clave, '');
+                        if ($nuevo !== $antes) {
+                            guardar_ajuste($clave, $nuevo);
+                            $cambios[] = $txt . ' ' . antes_despues($antes, $nuevo);
+                        }
+                    }
+                    if ($cambios) bitacora('configuracion', $quien['nombre'] . ' cambió ' . implode('; ', $cambios), 'configuracion');
+                    flash($cambios ? 'Datos de la nota de venta guardados.' : 'No cambiaste nada.');
+                    break;
+
                 default:
                     throw new RuntimeException('Acción no válida.');
             }
@@ -341,5 +358,6 @@ function pagina_configuracion(string $metodo): void
         'max_horas' => sesion_max_horas(),
         'reabasto_full' => (int)ajuste_app('dias_reabasto_full', 10),
         'objetivo_full' => (int)ajuste_app('dias_objetivo_full', 30),
+        'datos_nota' => datos_empresa_nota(),
     ]);
 }

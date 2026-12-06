@@ -101,16 +101,16 @@ function pagina_exportar(string $metodo): void
     exigir('ver');
     [$where, $par] = filtros_inventario();
     $dinero = puede('costos');
-    $enc = ['Nombre', 'Marca', 'Color', 'Tipo', 'SKU', 'Codigos', 'Ubicacion', 'Proveedor', 'Existencia', 'Apartado', 'Disponible', 'Minimo', 'Kit', 'Activo'];
+    $enc = ['Nombre', 'Marca', 'Color', 'Tipo', 'SKU', 'Codigos', 'Ubicacion', 'Existencia', 'Apartado', 'Disponible', 'Minimo', 'Kit', 'Activo'];
     if ($dinero) array_push($enc, 'Costo', 'Precio');
     $out = csv_descarga('productos-' . date('Y-m-d-Hi') . '.csv', $enc);
     $st = q('SELECT p.nombre, mc.valor marca, co.valor color, ti.valor tipo_producto, p.sku,
                     (SELECT GROUP_CONCAT(c.codigo SEPARATOR \' \') FROM codigos c WHERE c.producto_id = p.id) codigos,
-                    ub.piso, ub.seccion, pr.nombre proveedor, p.stock, p.reservado, p.stock_min, p.es_kit, p.activo, p.costo, p.precio
-               FROM productos p' . SQL_PRODUCTO_UNIONES . " LEFT JOIN proveedores pr ON pr.id = p.proveedor_id WHERE $where ORDER BY " . orden_inventario(), $par);
+                    ub.piso, ub.seccion, p.stock, p.reservado, p.stock_min, p.es_kit, p.activo, p.costo, p.precio
+               FROM productos p' . SQL_PRODUCTO_UNIONES . " WHERE $where ORDER BY " . orden_inventario(), $par);
     while ($r = $st->fetch()) {
         $fila = [$r['nombre'], $r['marca'], $r['color'], $r['tipo_producto'], $r['sku'], $r['codigos'],
-            texto_ubicacion($r['piso'], $r['seccion']), $r['proveedor'], $r['es_kit'] ? '' : $r['stock'], $r['es_kit'] ? '' : $r['reservado'],
+            texto_ubicacion($r['piso'], $r['seccion']), $r['es_kit'] ? '' : $r['stock'], $r['es_kit'] ? '' : $r['reservado'],
             $r['es_kit'] ? '' : (int)$r['stock'] - (int)$r['reservado'], $r['stock_min'] ?: '',
             $r['es_kit'] ? 'Si' : 'No', $r['activo'] ? 'Si' : 'No'];
         if ($dinero) array_push($fila, $r['costo'] ?? '', $r['precio'] ?? '');
@@ -130,7 +130,6 @@ function opciones_formulario_producto(?array $p): array
         'color' => opciones_catalogo('color', $p ? (int)$p['color_id'] : null),
         'tipo' => opciones_catalogo('tipo', $p ? (int)$p['tipo_id'] : null),
         'ubicaciones' => lista_ubicaciones($p ? (int)$p['ubicacion_id'] : null),
-        'proveedores' => opciones_proveedores($p && $p['proveedor_id'] ? (int)$p['proveedor_id'] : null),
     ];
 }
 

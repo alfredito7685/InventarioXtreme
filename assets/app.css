@@ -618,3 +618,4 @@ textarea[name="nota_leyenda"]::placeholder,
 .nota-apartado { margin-top: .8rem; align-items: flex-start; }
 .nota-apartado input { margin-top: .2rem; }
 .chip.chip-verde { background: var(--verde-claro); color: var(--verde); }
+.lista-turno { margin: .3rem 0 0 1.1rem; }

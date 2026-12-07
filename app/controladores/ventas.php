@@ -277,7 +277,7 @@ function pagina_venta(string $metodo): void
         'pagos' => $v['es_nota'] ? pagos_nota($id) : [],
         'totales_nota' => $v['es_nota'] ? totales_nota($v, filas('SELECT cantidad, precio_unitario FROM venta_partidas WHERE venta_id = ?', [$id])) : null,
         'cuentas_pago' => $v['es_nota'] ? opciones_cuentas_pago() : [],
-        'llego' => $v['es_apartado'] && $v['estado'] === 'pendiente_surtir' ? apartado_llego($id) : null,
+        'sin_turno' => $v['estado'] === 'pendiente_surtir' ? piezas_sin_turno($id) : [],
     ]);
 }
 

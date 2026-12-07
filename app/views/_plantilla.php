@@ -39,7 +39,7 @@ $logo = logo_empresa();
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="csrf" content="<?= e(token_csrf()) ?>">
 <title><?= e($titulo ?? $sistema) ?> · <?= e($sistema . ' ' . $empresa) ?></title>
-<link rel="stylesheet" href="assets/app.css?v=12">
+<link rel="stylesheet" href="assets/app.css?v=13">
 <?php /* defer: se ejecutan en orden después de leer la página; los scripts de cada vista también usan defer. */ ?>
 <script src="assets/app.js?v=5" defer></script>
 <script src="assets/escaner.js?v=2" defer></script>

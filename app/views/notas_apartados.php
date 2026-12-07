@@ -14,7 +14,7 @@ $listos = count(array_filter($apartados, fn($a) => $a['llego']));
   <a href="?p=notas&amp;tab=apartados" class="pestana activa" aria-current="page">Apartados</a>
   <a href="?p=notas&amp;tab=resumen" class="pestana">Resumen</a>
 </nav>
-<p class="sutil">Notas marcadas como apartado que todavía no salen de bodega. Las piezas quedan guardadas para el cliente; cuando llega el producto se le avisa, liquida y ya se puede surtir y enviar.</p>
+<p class="sutil">Notas marcadas como apartado que todavía no salen de bodega. Las piezas quedan guardadas para el cliente; cuando llega el producto se le avisa, liquida y ya se puede surtir y enviar. Si llega menos de lo que se espera, le toca primero a la venta que entró antes (por eso van en orden de entrada).</p>
 
 <div class="cifras cifras-chicas">
   <div class="cifra"><span class="num"><?= count($apartados) ?></span><span>Apartados</span></div>
@@ -37,7 +37,8 @@ $listos = count(array_filter($apartados, fn($a) => $a['llego']));
         <?php if ($a['telefono']): ?><div class="mov-sub"><a href="tel:<?= e($a['telefono']) ?>"><?= e($a['telefono']) ?></a></div><?php endif; ?>
         <?php if ($a['vendedor']): ?><div class="mov-sub">Vendió: <?= e($a['vendedor']) ?></div><?php endif; ?></td>
       <td data-etiqueta="Productos"><?php foreach ($a['productos'] as $p): ?><div><?= (int)$p['cantidad'] ?> × <?= e($p['nombre']) ?></div><?php endforeach; ?></td>
-      <td data-etiqueta="Producto"><?= $a['llego'] ? '<span class="chip chip-mini chip-verde">Ya llegó</span>' : '<span class="chip chip-mini chip-estado-pendiente_surtir">Esperando</span>' ?></td>
+      <td data-etiqueta="Producto"><?= $a['llego'] ? '<span class="chip chip-mini chip-verde">Ya llegó</span>' : '<span class="chip chip-mini chip-estado-pendiente_surtir">Esperando</span>' ?>
+        <?php foreach ($a['sin_turno'] as $f): if ((int)$f['antes'] > 0): ?><div class="mov-sub">Antes: <?= e((string)$f['folios_antes']) ?></div><?php endif; endforeach; ?></td>
       <td data-etiqueta="Total" class="num"><?= e(texto_dinero($t['total'])) ?></td>
       <td data-etiqueta="Pagado" class="num"><?= e(texto_dinero($t['anticipo'])) ?></td>
       <td data-etiqueta="Saldo" class="num fuerte"><?= $t['saldo'] > 0.004 ? e(texto_dinero($t['saldo'])) : '<span class="verde">Liquidado</span>' ?></td>

@@ -295,7 +295,7 @@ function exigir_apartado_liquidado(array $venta): void
 
 /**
  * Apartados abiertos (pendientes de surtir) con sus cuentas y si ya hay piezas para surtirlos:
- * llego = cada pieza tiene existencia suficiente contando lo que tienen apartado las otras ventas.
+ * llego = le alcanza la existencia respetando el turno (las ventas que entraron antes van primero).
  */
 function apartados_abiertos(): array
 {
@@ -307,20 +307,20 @@ function apartados_abiertos(): array
                       LEFT JOIN clientes c ON c.id = v.cliente_id
                       LEFT JOIN trabajadores tv ON tv.id = v.vendedor_id
                      WHERE v.es_apartado = 1 AND v.estado = 'pendiente_surtir'
-                     ORDER BY v.fecha_venta, v.id") as $r) {
+                     ORDER BY v.id") as $r) {
         $r['totales'] = calcular_totales_nota((float)$r['subtotal'], $r);
         $r['productos'] = filas('SELECT p.nombre, vp.cantidad FROM venta_partidas vp JOIN productos p ON p.id = vp.producto_id WHERE vp.venta_id = ? ORDER BY vp.id', [$r['id']]);
-        $r['llego'] = apartado_llego((int)$r['id']);
+        $r['sin_turno'] = piezas_sin_turno((int)$r['id']);
+        $r['llego'] = !$r['sin_turno'];
         $out[] = $r;
     }
     return $out;
 }
 
-/** Ya hay existencia para surtir la venta: a cada pieza le alcanza lo que no tienen apartado las demás ventas. */
+/** Ya llegó el producto para esta venta: le alcanza la existencia respetando el turno de las que entraron antes. */
 function apartado_llego(int $venta_id): bool
 {
-    return (int)valor('SELECT COUNT(*) FROM venta_avance a JOIN productos p ON p.id = a.producto_id
-                        WHERE a.venta_id = ? AND p.stock - (p.reservado - a.requeridas) < a.requeridas', [$venta_id]) === 0;
+    return !piezas_sin_turno($venta_id);
 }
 
 /** Pagos vigentes de un periodo (por día del pago), para "Pagos por tarjeta" del resumen. */

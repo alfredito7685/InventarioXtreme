@@ -250,3 +250,37 @@ prueba('37 · Nota normal (no apartado) con saldo sí se surte; al editar no cam
     igual('surtida', venta($id)['estado'], 'Una nota que no es apartado sale aunque tenga saldo');
     falla(fn() => anular_pago_nota((int)pagos_nota($id)[0]['id'], como('admin'), 'X'), 'Ya salió: el pago no se anula', 'salió de bodega');
 });
+
+prueba('38 · Turno: si llega menos de lo que se espera, la pieza es de la venta que entró primero', function () {
+    $a = producto_prueba('AUD3', 0, ['precio' => 1000.0]);
+    $t = tarjeta_prueba();
+    $primero = apartado_prueba($a, 1, '1000', '1000', $t);   // liquidado desde el inicio
+    q("INSERT INTO clientes (nombre) VALUES ('SEGUNDO CLIENTE')");
+    $cliente2 = cliente((int)db()->lastInsertId());
+    $d = ['cuenta_pago_id' => $t] + datos_venta_nota();
+    $n = datos_nota_de_formulario(['linea_venta_id' => (int)valor('SELECT id FROM lineas_venta LIMIT 1'), 'precios' => [$a => '1000'], 'iva_tasa' => '0',
+                                   'anticipo' => '1000', 'es_apartado' => '1'], [$a => 1], $cliente2);
+    $segundo = registrar_venta($d, [$a => 1], 1, null, 'manual', $n);
+    $normal = venta_prueba([$a => 1]);                         // venta normal que entró después
+
+    q('UPDATE productos SET stock = 1 WHERE id = ?', [$a]);    // llega UNA pieza
+    $ap = array_column(apartados_abiertos(), null, 'id');
+    afirmar($ap[$primero]['llego'], 'Al primero ya le llegó');
+    afirmar(!$ap[$segundo]['llego'], 'El segundo sigue esperando');
+    igual(venta($primero)['folio'], $ap[$segundo]['sin_turno'][0]['folios_antes'], 'Se dice quién va antes');
+
+    foreach ([$segundo, $normal] as $id) {
+        escanear_todo($id);
+        falla(fn() => confirmar_salida_venta($id, como('bodega')), 'No se queda con la pieza del primero', 'entraron antes');
+    }
+    igual(1, (int)stock_de($a)['stock'], 'La pieza sigue en bodega');
+    escanear_todo($primero);
+    confirmar_salida_venta($primero, como('bodega'));
+    igual('surtida', venta($primero)['estado'], 'El primero la recibe');
+
+    q('UPDATE productos SET stock = 1 WHERE id = ?', [$a]);    // llega otra
+    afirmar(apartado_llego($segundo), 'Ahora le toca al segundo');
+    falla(fn() => confirmar_salida_venta($normal, como('bodega')), 'La venta normal sigue después del segundo', 'entraron antes');
+    confirmar_salida_venta($segundo, como('bodega'));
+    igual('surtida', venta($segundo)['estado'], 'El segundo la recibe');
+});

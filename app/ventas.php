@@ -527,6 +527,32 @@ function cambiar_estado_venta(array $venta, string $nuevo, int $usuario_id, arra
  * venta surtida. Sin todo escaneado solo un admin la confirma ("forzar"), con motivo: se descuenta
  * solo lo escaneado y se libera lo que faltó.
  */
+/**
+ * Turno por orden de entrada: cuando no alcanza la existencia para todas las ventas pendientes de un
+ * producto, las piezas le tocan primero a la venta que entró antes (menor id). Regresa las piezas de
+ * esta venta que todavía no le alcanzan: pide (requeridas o escaneadas), stock, antes (lo que piden las
+ * ventas pendientes que entraron antes) y sus folios.
+ */
+function piezas_sin_turno(int $venta_id, string $campo = 'requeridas'): array
+{
+    $campo = $campo === 'escaneadas' ? 'escaneadas' : 'requeridas';
+    $antes = "FROM venta_avance a2 JOIN ventas v2 ON v2.id = a2.venta_id
+              WHERE a2.producto_id = a.producto_id AND v2.estado = 'pendiente_surtir' AND v2.id < a.venta_id";
+    return filas("SELECT p.id, p.nombre, p.stock, a.$campo pide,
+                         (SELECT COALESCE(SUM(a2.requeridas), 0) $antes) antes,
+                         (SELECT GROUP_CONCAT(v2.folio ORDER BY v2.id SEPARATOR ', ') $antes) folios_antes
+                    FROM venta_avance a JOIN productos p ON p.id = a.producto_id
+                   WHERE a.venta_id = ? AND a.$campo > 0
+                  HAVING pide > GREATEST(0, stock - antes)
+                   ORDER BY p.nombre", [$venta_id]);
+}
+
+/** Texto para avisar qué piezas le tocan primero a otras ventas. */
+function texto_sin_turno(array $faltan): string
+{
+    return implode(' ', array_map(fn($f) => "{$f['nombre']}: hay {$f['stock']} y antes esperan {$f['antes']} ({$f['folios_antes']}).", $faltan));
+}
+
 function confirmar_salida_venta(int $venta_id, array $usuario, ?string $motivo_forzar = null): array
 {
     $motivo_forzar = $motivo_forzar !== null ? mb_substr(trim($motivo_forzar), 0, 255) : null;
@@ -539,6 +565,12 @@ function confirmar_salida_venta(int $venta_id, array $usuario, ?string $motivo_f
         exigir_apartado_liquidado($v);   // un apartado no sale de bodega con saldo
         if ($v['requiere_revision']) throw new RuntimeException('Esta venta tiene renglones sin producto: primero di qué producto es en Integraciones → Ventas por revisar.');
         $avance = filas('SELECT * FROM venta_avance WHERE venta_id = ? ORDER BY producto_id', [$venta_id]);
+        // Se bloquean los productos (en orden, sin abrazos mortales) y se respeta el turno: si no alcanza
+        // para todas, las piezas son de las ventas que entraron antes.
+        foreach ($avance as $a) fila('SELECT id FROM productos WHERE id = ? FOR UPDATE', [$a['producto_id']]);
+        if ($sin_turno = piezas_sin_turno($venta_id, 'escaneadas')) {
+            throw new RuntimeException('Estas piezas le tocan primero a ventas que entraron antes. ' . texto_sin_turno($sin_turno));
+        }
         $faltan = array_sum(array_map(fn($a) => (int)$a['requeridas'] - (int)$a['escaneadas'], $avance));
         $escaneadas = array_sum(array_map(fn($a) => (int)$a['escaneadas'], $avance));
         $forzada = $faltan > 0;

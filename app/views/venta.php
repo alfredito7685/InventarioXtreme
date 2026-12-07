@@ -14,6 +14,7 @@ $es_nota = !empty($v['es_nota']);
 $tn = $totales_nota;
 $es_apartado = $es_nota && !empty($v['es_apartado']);
 $falta_liquidar = $es_apartado && $estado === 'pendiente_surtir' && $tn['saldo'] > 0.004;
+$llego = !$sin_turno;
 ?>
 <p><?php if ($es_nota && puede('ventas_registrar')): ?><a href="?p=notas">← Volver a notas de venta</a><?php else: ?><a href="?p=salidas&amp;estado=<?= e($estado) ?>">← Volver a salidas</a><?php endif; ?></p>
 <div class="titulo-fila">
@@ -39,6 +40,15 @@ $falta_liquidar = $es_apartado && $estado === 'pendiente_surtir' && $tn['saldo']
     <strong>Apartado: falta liquidar <?= e(texto_dinero($tn['saldo'])) ?></strong> (pagado <?= e(texto_dinero($tn['anticipo'])) ?> de <?= e(texto_dinero($tn['total'])) ?>).
     <?= $llego ? 'Ya llegó el producto: avisa al cliente para que liquide y se pueda enviar.' : 'Esperando que llegue el producto.' ?>
     No se surte hasta quedar liquidado.
+  </div>
+<?php endif; ?>
+
+<?php if ($sin_turno): ?>
+  <div class="aviso aviso-aviso">
+    <strong>Esperando su turno:</strong> no alcanza la existencia y las piezas son primero de las ventas que entraron antes.
+    <ul class="lista-turno"><?php foreach ($sin_turno as $f): ?>
+      <li><?= e($f['nombre']) ?>: pide <?= (int)$f['pide'] ?>, hay <?= (int)$f['stock'] ?> y antes esperan <?= (int)$f['antes'] ?> (<?= e((string)$f['folios_antes']) ?>).</li>
+    <?php endforeach; ?></ul>
   </div>
 <?php endif; ?>
 

@@ -70,13 +70,13 @@ function comparar_reporte(?float $act, ?float $ant, string $corto, string $modo 
     if ($modo === 'pts') {
         $d = round($act - $ant, 1);
         if (abs($d) < 0.05) return ['texto' => "igual que $corto", 'tono' => ''];
-        $bueno = $d > 0 xor $menos_es_mejor;
+        $bueno = (($d > 0) xor $menos_es_mejor);
         return ['texto' => ($d > 0 ? '+' : '−') . number_format(abs($d), 1) . " pts vs $corto", 'tono' => $bueno ? 'sube' : 'baja'];
     }
     if (abs($ant) < 0.005) return ['texto' => abs($act) < 0.005 ? "igual que $corto" : "sin datos en $corto", 'tono' => ''];
     $pct = (int)round(($act - $ant) * 100 / abs($ant));
     if ($pct === 0) return ['texto' => "igual que $corto", 'tono' => ''];
-    $bueno = $pct > 0 xor $menos_es_mejor;
+    $bueno = (($pct > 0) xor $menos_es_mejor);
     return ['texto' => ($pct > 0 ? '▲ +' : '▼ −') . abs($pct) . "% vs $corto", 'tono' => $bueno ? 'sube' : 'baja'];
 }
 

@@ -60,7 +60,10 @@ function ml_ligar_renglon(int $cuenta_id, array $oi): array
     ];
 }
 
-/** Datos del envío (logística, fecha límite, estado, guía) o [] si no se pudo leer. */
+/**
+ * Datos del envío (logística, estado, guía) o [] si no se pudo leer. ml_llamar() agrega el encabezado
+ * x-format-new: true, obligatorio en /shipments desde el 12 oct 2025.
+ */
 function ml_envio(int $cuenta_id, $shipment_id): array
 {
     if (!$shipment_id) return [];
@@ -71,13 +74,20 @@ function ml_envio(int $cuenta_id, $shipment_id): array
 /** Logística de un envío de ML (fulfillment, cross_docking, drop_off, self_service…). */
 function ml_logistica_de(array $envio): ?string
 {
-    $l = $envio['logistic_type'] ?? ($envio['logistic']['type'] ?? null);
+    $l = $envio['logistic']['type'] ?? ($envio['logistic_type'] ?? null);
     return $l !== null ? mb_substr((string)$l, 0, 30) : null;
 }
 
-/** Fecha límite para despachar (confirmar el campo en la documentación vigente de /shipments). */
-function ml_fecha_limite_de(array $envio): ?string
+/**
+ * Fecha y hora máxima para despachar: GET /shipments/{id}/sla → expected_date.
+ * (estimated_handling_limit se retiró el 13 may 2025; se usa solo si /sla no responde y el envío aún lo trae.)
+ */
+function ml_fecha_limite(int $cuenta_id, $shipment_id, array $envio = []): ?string
 {
+    if ($shipment_id) {
+        $r = ml_api($cuenta_id, 'GET', '/shipments/' . rawurlencode((string)$shipment_id) . '/sla');
+        if ($r['http'] === 200 && is_array($r['datos']) && !empty($r['datos']['expected_date'])) return ml_fecha_local((string)$r['datos']['expected_date']);
+    }
     return ml_fecha_local($envio['shipping_option']['estimated_handling_limit']['date'] ?? ($envio['lead_time']['estimated_handling_limit']['date'] ?? null));
 }
 
@@ -112,7 +122,7 @@ function ml_procesar_orden(array $e): string
         'origen' => 'api_ml', 'canal_id' => canal_ml_id(), 'cuenta_ml_id' => $cuenta_id, 'tienda_woo_id' => null,
         'numero_venta' => $numero, 'ml_pack_id' => $pack, 'ordenes_ml' => array_map('strval', array_keys($pagadas ?: $ordenes)),
         'ml_shipment_id' => $orden['shipping']['id'] ?? null, 'logistica' => ml_logistica_de($envio),
-        'fecha_limite_despacho' => ml_fecha_limite_de($envio), 'estado_externo' => (string)($orden['status'] ?? ''),
+        'fecha_limite_despacho' => !$es_full ? ml_fecha_limite($cuenta_id, $orden['shipping']['id'] ?? null, $envio) : null, 'estado_externo' => (string)($orden['status'] ?? ''),
         'fecha_venta' => ml_fecha_local((string)($orden['date_created'] ?? ''), 'Y-m-d') ?? date('Y-m-d'),
         'es_full' => $es_full,
     ];
@@ -196,7 +206,7 @@ function ml_procesar_envio(array $e): string
     }
     if (!$v) return 'ignorado';   // la orden todavía no es venta (o no se pagó); al llegar la orden se lee su envío
     $logistica = ml_logistica_de($envio);
-    $limite = ml_fecha_limite_de($envio);
+    $limite = $v['es_full'] ? null : ml_fecha_limite($cuenta_id, $m[1], $envio);
     q('UPDATE ventas SET ml_shipment_id = ?, logistica = COALESCE(?, logistica), fecha_limite_despacho = COALESCE(?, fecha_limite_despacho) WHERE id = ?',
         [$m[1], $logistica, $limite, (int)$v['id']]);
     if (in_array((string)($envio['status'] ?? ''), ['shipped', 'delivered'], true) && !$v['es_full']) {

@@ -49,7 +49,7 @@ $ESTADO_CONEXION = ['sin_conectar' => 'Sin conectar', 'conectada' => 'Conectada'
         <h3 class="sin-margen"><?= e($c['alias']) ?></h3>
         <span class="chip chip-mini chip-conexion-<?= e($c['estado_conexion']) ?>"><?= e($ESTADO_CONEXION[$c['estado_conexion']] ?? $c['estado_conexion']) ?></span>
       </div>
-      <?php if ($c['nickname']): ?><p class="mov-sub"><?= e($c['nickname']) ?> · <?= e($c['modo_stock'] === 'user_products' ? 'stock por depósitos (User Products)' : 'stock por publicación') ?></p><?php endif; ?>
+      <?php if ($c['nickname']): ?><p class="mov-sub"><?= e($c['nickname']) ?> · <?= e(['items' => 'stock por publicación', 'user_products' => 'stock por User Product', 'multiorigen' => 'stock multiorigen' . ($c['ml_deposito'] ? ' · ' . $c['ml_deposito'] : ' · falta elegir depósito')][$c['modo_stock']] ?? $c['modo_stock']) ?></p><?php endif; ?>
       <dl class="datos-integracion">
         <dt>Token vence</dt><dd><?= $c['token_expira'] ? e(fecha_corta($c['token_expira'])) : '—' ?></dd>
         <dt>Última notificación</dt><dd><?= e($hace($c['ultima_notificacion'])) ?></dd>
@@ -108,18 +108,39 @@ $ESTADO_CONEXION = ['sin_conectar' => 'Sin conectar', 'conectada' => 'Conectada'
         </form>
       <?php endif; ?>
       <?php if ($c['ml_user_id']): ?>
-        <details class="json-crudo"><summary>Modo de stock</summary>
+        <details class="json-crudo" <?= $c['depositos'] !== null || ($c['modo_stock'] === 'multiorigen' && !$c['ml_store_id']) ? 'open' : '' ?>><summary>Modo de stock</summary>
           <form method="post" class="fila-form">
             <?= campo_csrf() ?><input type="hidden" name="accion" value="ml_modo"><input type="hidden" name="id" value="<?= (int)$c['id'] ?>">
             <label>Cómo se manda el stock
               <select name="modo">
-                <option value="items" <?= $c['modo_stock'] === 'items' ? 'selected' : '' ?>>Por publicación (normal)</option>
-                <option value="user_products" <?= $c['modo_stock'] === 'user_products' ? 'selected' : '' ?>>Por depósitos (User Products, multiorigen)</option>
+                <?php foreach (MODOS_STOCK_ML as $k => $t): ?><option value="<?= e($k) ?>" <?= $c['modo_stock'] === $k ? 'selected' : '' ?>><?= e($t) ?></option><?php endforeach; ?>
               </select>
             </label>
             <button class="btn btn-chico">Guardar</button>
           </form>
-          <p class="mov-sub">Se detecta solo al conectar. Cámbialo solo si Mercado Libre indica que la cuenta maneja stock por depósitos.</p>
+          <form method="post" class="fila-form">
+            <?= campo_csrf() ?><input type="hidden" name="accion" value="ml_detectar_modo"><input type="hidden" name="id" value="<?= (int)$c['id'] ?>">
+            <button class="btn btn-chico">Volver a detectar</button>
+            <span class="mov-sub">Etiquetas en ML: <?= $c['tags_ml'] ? e(str_replace(',', ', ', $c['tags_ml'])) : '—' ?></span>
+          </form>
+          <?php if ($c['modo_stock'] === 'multiorigen'): ?>
+            <p class="mov-sub">Depósito de la bodega: <strong><?= $c['ml_deposito'] ? e($c['ml_deposito']) : 'sin elegir (no se manda stock hasta elegirlo)' ?></strong></p>
+            <?php if ($c['depositos']): ?>
+              <form method="post" class="fila-form">
+                <?= campo_csrf() ?><input type="hidden" name="accion" value="ml_deposito"><input type="hidden" name="id" value="<?= (int)$c['id'] ?>">
+                <label>Depósito
+                  <select name="store_id"><?php foreach ($c['depositos'] as $d): ?><option value="<?= e($d['store_id']) ?>" <?= $d['store_id'] === (string)$c['ml_store_id'] ? 'selected' : '' ?>><?= e($d['nombre']) ?></option><?php endforeach; ?></select>
+                </label>
+                <button class="btn btn-primario btn-chico">Usar este depósito</button>
+              </form>
+            <?php else: ?>
+              <form method="post" class="fila-form">
+                <?= campo_csrf() ?><input type="hidden" name="accion" value="ml_buscar_depositos"><input type="hidden" name="id" value="<?= (int)$c['id'] ?>">
+                <button class="btn btn-chico"><?= $c['ml_deposito'] ? 'Cambiar depósito' : 'Buscar depósitos' ?></button>
+              </form>
+            <?php endif; ?>
+          <?php endif; ?>
+          <p class="mov-sub">Se detecta solo al conectar, con las etiquetas que Mercado Libre le pone a la cuenta. En User Products y multiorigen, las publicaciones del mismo producto reciben el mismo stock (el menor que les toque) y se manda una sola vez.</p>
         </details>
       <?php endif; ?>
       <?php endif; ?>

@@ -11,7 +11,7 @@ declare(strict_types=1);
 
 /**
  * Inserta o actualiza una publicación. $d: origen, cuenta_ml_id|tienda_woo_id, externo_id, variacion_id,
- * sku_externo, titulo, estado_externo, logistica, user_product_id, inventory_id.
+ * sku_externo, titulo, estado_externo, logistica, user_product_id, inventory_id, kit_ml (kit virtual de ML).
  * Regresa ['id', 'nueva' => bool, 'ligada' => bool].
  */
 function guardar_publicacion(array $d): array
@@ -23,6 +23,7 @@ function guardar_publicacion(array $d): array
     $variacion = (string)($d['variacion_id'] ?? '');
     $sku = ($s = trim((string)($d['sku_externo'] ?? ''))) !== '' ? mb_substr($s, 0, 80) : null;
     $full = ($d['logistica'] ?? '') === 'fulfillment';
+    $kit_ml = !empty($d['kit_ml']);   // kit virtual de ML: su stock lo calcula ML (nunca se manda)
 
     $actual = fila('SELECT * FROM publicaciones WHERE origen = ? AND cuenta_ml_id = ? AND tienda_woo_id = ? AND externo_id = ? AND variacion_id = ?',
         [$origen, $cuenta, $tienda, $externo, $variacion]);
@@ -33,14 +34,15 @@ function guardar_publicacion(array $d): array
         'logistica' => isset($d['logistica']) ? mb_substr((string)$d['logistica'], 0, 30) : null,
         'user_product_id' => $d['user_product_id'] ?? null,
         'inventory_id' => $d['inventory_id'] ?? null,
+        'kit_ml' => $kit_ml ? 1 : 0,
     ];
     if (!$actual) {
         [$producto, $sugerido] = liga_por_sku($sku);
         q('INSERT INTO publicaciones (origen, cuenta_ml_id, tienda_woo_id, externo_id, variacion_id, sku_externo, titulo, estado_externo, logistica,
-                                      user_product_id, inventory_id, producto_id, sugerido_id, sincroniza, ligado)
-           VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)',
+                                      user_product_id, inventory_id, producto_id, sugerido_id, sincroniza, kit_ml, ligado)
+           VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)',
             [$origen, $cuenta, $tienda, $externo, $variacion, $campos['sku_externo'], $campos['titulo'], $campos['estado_externo'], $campos['logistica'],
-             $campos['user_product_id'], $campos['inventory_id'], $producto, $sugerido, $full ? 0 : 1, $producto ? date('Y-m-d H:i:s') : null]);
+             $campos['user_product_id'], $campos['inventory_id'], $producto, $sugerido, $full || $kit_ml ? 0 : 1, $campos['kit_ml'], $producto ? date('Y-m-d H:i:s') : null]);
         $id = (int)db()->lastInsertId();
         if ($producto) encolar_stock([$producto], true);
         return ['id' => $id, 'nueva' => true, 'ligada' => (bool)$producto];
@@ -48,8 +50,9 @@ function guardar_publicacion(array $d): array
     $id = (int)$actual['id'];
     $sets = $campos;
     // En Full no se manda stock nunca; al salir de Full vuelve a sincronizar.
-    if ($full) $sets['sincroniza'] = 0;
-    elseif (($actual['logistica'] ?? '') === 'fulfillment') $sets['sincroniza'] = 1;
+    // Igual con los kits virtuales de ML.
+    if ($full || $kit_ml) $sets['sincroniza'] = 0;
+    elseif (($actual['logistica'] ?? '') === 'fulfillment' || !empty($actual['kit_ml'])) $sets['sincroniza'] = 1;
     // Cambió el SKU y la liga fue automática (no a mano): se revisa la liga.
     if ((string)$actual['sku_externo'] !== (string)$sku && !$actual['ligado_por']) {
         [$producto, $sugerido] = liga_por_sku($sku);
@@ -128,5 +131,5 @@ function sin_ligar_activas(string $origen, int $id): int
     $col = $origen === 'ml' ? 'cuenta_ml_id' : 'tienda_woo_id';
     $activos = $origen === 'ml' ? "('active','paused_sin_stock')" : "('publish')";
     return (int)valor("SELECT COUNT(*) FROM publicaciones WHERE origen = ? AND $col = ? AND producto_id IS NULL
-                         AND estado_externo IN $activos AND COALESCE(logistica, '') <> 'fulfillment'", [$origen, $id]);
+                         AND estado_externo IN $activos AND kit_ml = 0 AND COALESCE(logistica, '') <> 'fulfillment'", [$origen, $id]);
 }

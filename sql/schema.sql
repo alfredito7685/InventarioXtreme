@@ -162,7 +162,11 @@ CREATE TABLE cuentas_ml (
   refresh_token_cifrado TEXT NULL,
   token_expira DATETIME NULL,
   estado_conexion ENUM('sin_conectar','conectada','reautorizar','pausada') NOT NULL DEFAULT 'sin_conectar',
-  modo_stock ENUM('items','user_products') NOT NULL DEFAULT 'items',
+  modo_stock ENUM('items','user_products','multiorigen') NOT NULL DEFAULT 'items', -- 009: ver ml_modo_stock_de()
+  tags_ml VARCHAR(500) NULL,                  -- etiquetas de la cuenta en ML (user_product_seller, multiwarehouse…)
+  ml_store_id VARCHAR(40) NULL,               -- multiorigen: depósito de la bodega
+  ml_network_node_id VARCHAR(60) NULL,
+  ml_deposito VARCHAR(120) NULL,              -- nombre del depósito (para mostrarlo)
   sincronizar_stock TINYINT(1) NOT NULL DEFAULT 0,
   modo_ventas ENUM('sombra','real') NOT NULL DEFAULT 'sombra', -- sombra: las órdenes no crean ventas, solo se comparan
   ultimo_error VARCHAR(500) NULL,
@@ -588,7 +592,7 @@ CREATE TABLE publicaciones (
   tienda_woo_id INT UNSIGNED NOT NULL DEFAULT 0,
   externo_id VARCHAR(40) NOT NULL,             -- ML: item_id (MLM123…); Woo: product_id
   variacion_id VARCHAR(40) NOT NULL DEFAULT '',-- '' si no tiene variaciones
-  user_product_id VARCHAR(40) NULL,            -- ML, cuentas en modo user_products
+  user_product_id VARCHAR(40) NULL,            -- ML: publicaciones del mismo User Product comparten stock
   inventory_id VARCHAR(30) NULL,               -- ML Full
   sku_externo VARCHAR(80) NULL,
   producto_id INT UNSIGNED NULL,               -- NULL = sin ligar
@@ -597,6 +601,7 @@ CREATE TABLE publicaciones (
   estado_externo VARCHAR(30) NULL,             -- active, paused, closed… / publish, draft…
   logistica VARCHAR(30) NULL,                  -- ML: fulfillment (Full), cross_docking, drop_off…
   sincroniza TINYINT(1) NOT NULL DEFAULT 1,    -- se apaga en Full o a mano
+  kit_ml TINYINT(1) NOT NULL DEFAULT 0,        -- kit virtual de ML: su stock lo calcula ML, nunca se manda
   colchon INT NOT NULL DEFAULT 0,              -- piezas que NO se publican aquí
   tope INT NULL,                               -- máximo a publicar aquí
   ultimo_enviado INT NULL,
@@ -613,6 +618,7 @@ CREATE TABLE publicaciones (
   INDEX sku_externo (sku_externo),
   INDEX cuenta_ml_id (cuenta_ml_id),
   INDEX tienda_woo_id (tienda_woo_id),
+  INDEX user_product (cuenta_ml_id, user_product_id),
   CONSTRAINT fk_publicaciones_producto FOREIGN KEY (producto_id) REFERENCES productos(id)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 

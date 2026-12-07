@@ -51,15 +51,44 @@ function reencolar_destino(string $origen, int $id): int
     return count($ids);
 }
 
+/** Cambió a dónde se manda el stock de una cuenta de ML (modo o depósito): se vuelve a mandar todo. */
+function reenviar_stock_cuenta_ml(int $cuenta_id): int
+{
+    q("UPDATE publicaciones SET ultimo_enviado = NULL WHERE origen = 'ml' AND cuenta_ml_id = ?", [$cuenta_id]);
+    return reencolar_destino('ml', $cuenta_id);
+}
+
 /**
  * Lo que se publica en una publicación, o null si no se manda:
- * sin ligar, sincroniza = 0, Full o producto desactivado.
+ * sin ligar, sincroniza = 0, Full, kit virtual de ML o producto desactivado.
  *   normal: max(0, stock − reservado − colchón de la publicación − colchón global), con el tope
  *   kit:    min(floor(disponible de cada pieza / cantidad por kit)), cada pieza con su colchón global
+ * User Products (009): en cuentas con User Products, las publicaciones del mismo UP comparten stock en ML
+ * (el último envío gana). Por eso todas reciben el MENOR valor del grupo: el colchón y el tope más estrictos.
  */
 function disponible_para(array $pub): ?int
 {
-    if (empty($pub['producto_id']) || !(int)$pub['sincroniza'] || ($pub['logistica'] ?? '') === 'fulfillment') return null;
+    $n = disponible_propio($pub);
+    if ($n === null || ($pub['origen'] ?? '') !== 'ml' || (string)($pub['user_product_id'] ?? '') === '') return $n;
+    if (modo_stock_ml((int)$pub['cuenta_ml_id']) === 'items') return $n;
+    foreach (filas("SELECT * FROM publicaciones WHERE origen = 'ml' AND cuenta_ml_id = ? AND user_product_id = ? AND id <> ?",
+                   [(int)$pub['cuenta_ml_id'], (string)$pub['user_product_id'], (int)$pub['id']]) as $hermana) {
+        $m = disponible_propio($hermana);
+        if ($m !== null) $n = min($n, $m);
+    }
+    return $n;
+}
+
+/** 'items', 'user_products' o 'multiorigen' (ver ml_modo_stock_de). */
+function modo_stock_ml(int $cuenta_id): string
+{
+    return (string)(valor('SELECT modo_stock FROM cuentas_ml WHERE id = ?', [$cuenta_id]) ?: 'items');
+}
+
+/** Lo que le toca a la publicación por sí sola (sin ver las demás de su User Product). */
+function disponible_propio(array $pub): ?int
+{
+    if (empty($pub['producto_id']) || !(int)$pub['sincroniza'] || !empty($pub['kit_ml']) || ($pub['logistica'] ?? '') === 'fulfillment') return null;
     // Pausada a mano, cerrada o en revisión en la plataforma: no se toca (sí la pausada por falta de stock).
     if (in_array((string)($pub['estado_externo'] ?? ''), ['paused', 'closed', 'under_review', 'inactive', 'trash'], true)) return null;
     $p = fila('SELECT id, stock, reservado, colchon_global, es_kit, activo FROM productos WHERE id = ?', [(int)$pub['producto_id']]);
@@ -83,10 +112,10 @@ function disponible_para(array $pub): ?int
 function publicaciones_que_sincronizan(int $producto_id): array
 {
     return filas(
-        "SELECT pu.* FROM publicaciones pu
+        "SELECT pu.*, c.modo_stock AS modo_stock_ml FROM publicaciones pu
            LEFT JOIN cuentas_ml c ON pu.origen = 'ml' AND c.id = pu.cuenta_ml_id
            LEFT JOIN tiendas_woo t ON pu.origen = 'woo' AND t.id = pu.tienda_woo_id
-          WHERE pu.producto_id = ? AND pu.sincroniza = 1 AND COALESCE(pu.logistica, '') <> 'fulfillment'
+          WHERE pu.producto_id = ? AND pu.sincroniza = 1 AND pu.kit_ml = 0 AND COALESCE(pu.logistica, '') <> 'fulfillment'
             AND ((pu.origen = 'ml' AND c.activo = 1 AND c.estado_conexion = 'conectada' AND c.sincronizar_stock = 1)
               OR (pu.origen = 'woo' AND t.activo = 1 AND t.sincronizar_stock = 1))",
         [$producto_id]
@@ -106,6 +135,7 @@ function sincronizar_stock(int $lote = 50, float $segundos = 40.0): array
 
     // 1. Calcular el valor de cada publicación; solo se manda lo que cambió.
     $por_ml = [];   // "cuenta|item" => [[pub, valor], …] (las variaciones de un item van juntas)
+                    // "cuenta|up:UP" en cuentas con User Products: un solo envío por User Product
     $por_woo = [];  // tienda => [[pub, valor], …]
     $fallas = [];   // producto_id => error
     foreach ($cola as $c) {
@@ -114,7 +144,11 @@ function sincronizar_stock(int $lote = 50, float $segundos = 40.0): array
             $valor = disponible_para($pub);
             if ($valor === null) continue;
             if ($pub['ultimo_enviado'] !== null && (int)$pub['ultimo_enviado'] === $valor && $pub['error'] === null) { $r['sin_cambio']++; continue; }
-            if ($pub['origen'] === 'ml') $por_ml[$pub['cuenta_ml_id'] . '|' . $pub['externo_id']][] = [$pub, $valor];
+            if ($pub['origen'] === 'ml') {
+                $up = (string)($pub['user_product_id'] ?? '');
+                $clave = $up !== '' && ($pub['modo_stock_ml'] ?? 'items') !== 'items' ? "up:$up" : (string)$pub['externo_id'];
+                $por_ml[$pub['cuenta_ml_id'] . '|' . $clave][] = [$pub, $valor];
+            }
             else $por_woo[(int)$pub['tienda_woo_id']][] = [$pub, $valor];
         }
     }
@@ -127,8 +161,8 @@ function sincronizar_stock(int $lote = 50, float $segundos = 40.0): array
     }
     foreach ($por_ml as $clave => $lista) {
         if (microtime(true) > $limite) break;
-        [$cuenta, $item] = explode('|', $clave, 2);
-        $resultados += enviar_lote('ml', fn() => function_exists('enviar_stock_ml') ? enviar_stock_ml((int)$cuenta, $item, $lista) : null, $lista);
+        [$cuenta, $destino] = explode('|', $clave, 2);
+        $resultados += enviar_lote('ml', fn() => function_exists('enviar_stock_ml') ? enviar_stock_ml((int)$cuenta, $destino, $lista) : null, $lista);
     }
 
     // 3. Guardar lo enviado y resolver la cola por producto.

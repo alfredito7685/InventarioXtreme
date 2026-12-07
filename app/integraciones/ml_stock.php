@@ -1,21 +1,40 @@
 <?php
 declare(strict_types=1);
 
-/* ---------- Mercado Libre: envío del disponible (7.7) y reconciliación de stock ----------
-   enviar_stock_ml() lo llama sincronizar_stock() (stock_publicado.php) con todas las publicaciones de UN item
-   que cambiaron. Regresa [pub_id => null (bien) | texto del error].
-   - Cuenta "items": una llamada por item. Sin variaciones: available_quantity. Con variaciones: se leen
-     primero las variaciones VIGENTES del item y se mandan TODAS (las que no cambian, solo con su id), porque
-     en ML un PUT con "variations" incompleto borra las que faltan.
-   - Cuenta "user_products" (multiorigen): una llamada por User Product al depósito del vendedor
-     (selling_address), con el x-version que pide ML. CONFIRMAR rutas y encabezado en la documentación vigente.
+/* ---------- Mercado Libre: envío del disponible (7.7, corregido en 009) y reconciliación de stock ----------
+   enviar_stock_ml() lo llama sincronizar_stock() (stock_publicado.php) con un grupo de publicaciones que
+   cambiaron. $destino es el item ("MLM123") o, en cuentas con User Products, "up:{UP}". Regresa
+   [pub_id => null (bien) | texto del error]. Según el modo de la cuenta (ml_modo_stock_de):
+   - items: una llamada por item. Sin variaciones: available_quantity. Con variaciones: se leen primero las
+     variaciones VIGENTES y se mandan TODAS (las que no cambian, solo con su id), porque en ML un PUT con
+     "variations" incompleto borra las que faltan.
+   - user_products (sin multiorigen): PUT /items a UNA publicación del User Product; ML copia el stock a las
+     demás publicaciones del mismo UP. Una sola llamada por UP.
+   - multiorigen: PUT /user-products/{UP}/stock/type/seller_warehouse al depósito de la bodega
+     (store_id + network_node_id de la cuenta), con el x-version que regresa el GET. Si responde 409 (la
+     versión cambió), se vuelve a leer y se reintenta. selling_address solo vale en Argentina y Chile.
    Mandar 0 pausa la publicación por falta de stock; mandar más de 0 la reactiva. */
 
-function enviar_stock_ml(int $cuenta_id, string $item_id, array $lista): array
+const ML_REINTENTOS_VERSION = 2;
+
+function enviar_stock_ml(int $cuenta_id, string $destino, array $lista): array
 {
-    $c = fila('SELECT modo_stock FROM cuentas_ml WHERE id = ?', [$cuenta_id]);
-    if (!$c) return array_fill_keys(array_map(fn($x) => (int)$x[0]['id'], $lista), 'La cuenta ya no existe.');
-    return $c['modo_stock'] === 'user_products' ? ml_stock_user_products($cuenta_id, $lista) : ml_stock_items($cuenta_id, $item_id, $lista);
+    $ids = array_map(fn($x) => (int)$x[0]['id'], $lista);
+    $c = fila('SELECT modo_stock, ml_store_id, ml_network_node_id FROM cuentas_ml WHERE id = ?', [$cuenta_id]);
+    if (!$c) return array_fill_keys($ids, 'La cuenta ya no existe.');
+    if (str_starts_with($destino, 'up:')) {
+        $up = substr($destino, 3);
+        $valor = min(array_map(fn($x) => (int)$x[1], $lista));
+        if ($c['modo_stock'] === 'multiorigen') return array_fill_keys($ids, ml_stock_multiorigen($cuenta_id, $c, $up, $valor));
+        // User Products sin multiorigen: a una publicación (la primera); ML sincroniza las demás del mismo UP.
+        $rep = $lista[0][0];
+        $res = ml_stock_items($cuenta_id, (string)$rep['externo_id'], [[$rep, $valor]]);
+        return array_fill_keys($ids, $res[(int)$rep['id']] ?? null);
+    }
+    if ($c['modo_stock'] === 'multiorigen') {
+        return array_fill_keys($ids, 'La publicación no tiene User Product: vuelve a importar las publicaciones de la cuenta.');
+    }
+    return ml_stock_items($cuenta_id, $destino, $lista);
 }
 
 function ml_stock_items(int $cuenta_id, string $item_id, array $lista): array
@@ -45,20 +64,26 @@ function ml_stock_items(int $cuenta_id, string $item_id, array $lista): array
     return $out;
 }
 
-function ml_stock_user_products(int $cuenta_id, array $lista): array
+/**
+ * Multiorigen: manda $valor al depósito de la bodega. null si quedó; si no, el error legible.
+ * CONFIRMAR la forma del cuerpo con una cuenta real: {"locations": [{store_id, network_node_id, quantity}]}.
+ */
+function ml_stock_multiorigen(int $cuenta_id, array $cuenta, string $up, int $valor): ?string
 {
-    $out = [];
-    foreach ($lista as [$pub, $valor]) {
-        $up = (string)($pub['user_product_id'] ?? '');
-        if ($up === '') { $out[(int)$pub['id']] = 'La publicación no tiene User Product: vuelve a importar las publicaciones de la cuenta.'; continue; }
-        $g = ml_api($cuenta_id, 'GET', '/user-products/' . rawurlencode($up) . '/stock');
-        if ($g['http'] !== 200) { $out[(int)$pub['id']] = ml_error_de($g) ?? 'No se pudo leer el stock del User Product'; continue; }
-        $version = (string)($g['encabezados']['x-version'] ?? '');
-        $r = ml_api($cuenta_id, 'PUT', '/user-products/' . rawurlencode($up) . '/stock/type/selling_address', ['quantity' => (int)$valor],
-            $version !== '' ? ['x-version: ' . $version] : []);
-        $out[(int)$pub['id']] = ml_error_de($r);
+    if ((string)$cuenta['ml_store_id'] === '' || (string)$cuenta['ml_network_node_id'] === '') {
+        return 'Falta elegir el depósito de la bodega en Integraciones → cuenta → Modo de stock.';
     }
-    return $out;
+    $ruta = '/user-products/' . rawurlencode($up) . '/stock';
+    for ($intento = 0; ; $intento++) {
+        $g = ml_api($cuenta_id, 'GET', $ruta);
+        if ($g['http'] !== 200) return ml_error_de($g) ?? 'No se pudo leer el stock del User Product';
+        $version = (string)($g['encabezados']['x-version'] ?? '');
+        $r = ml_api($cuenta_id, 'PUT', $ruta . '/type/seller_warehouse',
+            ['locations' => [['store_id' => (string)$cuenta['ml_store_id'], 'network_node_id' => (string)$cuenta['ml_network_node_id'], 'quantity' => $valor]]],
+            $version !== '' ? ['x-version: ' . $version] : []);
+        // 409: alguien cambió el stock entre la lectura y el envío (versión vieja): se vuelve a leer.
+        if ($r['http'] !== 409 || $intento >= ML_REINTENTOS_VERSION) return ml_error_de($r);
+    }
 }
 
 /** null si la respuesta es 2xx; si no, el error legible. */
@@ -80,15 +105,15 @@ function ml_reconciliar_stock(float $segundos = 40.0, ?int $solo_cuenta = null):
     $r = ['revisadas' => 0, 'diferentes' => 0, 'errores' => 0];
     $limite = microtime(true) + $segundos;
     $w = $solo_cuenta ? ' AND id = ' . (int)$solo_cuenta : '';
-    $cuentas = filas("SELECT id, alias, modo_stock FROM cuentas_ml WHERE activo = 1 AND estado_conexion = 'conectada' AND sincronizar_stock = 1$w");
+    $cuentas = filas("SELECT id, alias, modo_stock, ml_store_id FROM cuentas_ml WHERE activo = 1 AND estado_conexion = 'conectada' AND sincronizar_stock = 1$w");
     foreach ($cuentas as $c) {
         while (microtime(true) < $limite) {
-            $pubs = filas("SELECT * FROM publicaciones WHERE origen = 'ml' AND cuenta_ml_id = ? AND producto_id IS NOT NULL AND sincroniza = 1
+            $pubs = filas("SELECT * FROM publicaciones WHERE origen = 'ml' AND cuenta_ml_id = ? AND producto_id IS NOT NULL AND sincroniza = 1 AND kit_ml = 0
                              AND COALESCE(logistica, '') <> 'fulfillment' AND (revisado IS NULL OR revisado < NOW() - INTERVAL 20 HOUR)
                            ORDER BY revisado IS NOT NULL, revisado, externo_id LIMIT 60", [(int)$c['id']]);
             if (!$pubs) break;
             try {
-                $externo = $c['modo_stock'] === 'user_products' ? ml_stock_publicado_up((int)$c['id'], $pubs) : ml_stock_publicado_items((int)$c['id'], $pubs);
+                $externo = $c['modo_stock'] === 'multiorigen' ? ml_stock_publicado_up((int)$c['id'], $pubs) : ml_stock_publicado_items((int)$c['id'], $pubs);
             } catch (Throwable $ex) {
                 $r['errores']++;
                 q('UPDATE cuentas_ml SET ultimo_error = ? WHERE id = ?', [mb_substr('Reconciliar stock: ' . $ex->getMessage(), 0, 500), (int)$c['id']]);
@@ -126,16 +151,26 @@ function ml_stock_publicado_items(int $cuenta_id, array $pubs): array
     return $out;
 }
 
-/** [pub_id => cantidad en el depósito del vendedor] para cuentas multiorigen. */
+/** [pub_id => cantidad en el depósito de la bodega] para cuentas multiorigen (una lectura por User Product). */
 function ml_stock_publicado_up(int $cuenta_id, array $pubs): array
 {
+    $store = (string)valor('SELECT ml_store_id FROM cuentas_ml WHERE id = ?', [$cuenta_id]);
     $out = [];
+    $leidos = [];
     foreach ($pubs as $p) {
-        if (!$p['user_product_id']) continue;
-        $d = ml_api_ok($cuenta_id, 'GET', '/user-products/' . rawurlencode((string)$p['user_product_id']) . '/stock');
-        $n = 0;
-        foreach ((array)($d['locations'] ?? []) as $l) if (($l['type'] ?? '') === 'selling_address') $n += (int)($l['quantity'] ?? 0);
-        $out[(int)$p['id']] = $n;
+        $up = (string)($p['user_product_id'] ?? '');
+        if ($up === '') continue;
+        if (!array_key_exists($up, $leidos)) {
+            $d = ml_api_ok($cuenta_id, 'GET', '/user-products/' . rawurlencode($up) . '/stock');
+            $n = 0;
+            foreach ((array)($d['locations'] ?? []) as $l) {
+                if (($l['type'] ?? '') !== 'seller_warehouse') continue;
+                if ($store !== '' && isset($l['store_id']) && (string)$l['store_id'] !== $store) continue;
+                $n += (int)($l['quantity'] ?? 0);
+            }
+            $leidos[$up] = $n;
+        }
+        $out[(int)$p['id']] = $leidos[$up];
     }
     return $out;
 }

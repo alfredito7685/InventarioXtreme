@@ -71,20 +71,69 @@ function ml_completar_conexion(string $state, string $code, array $usuario): arr
                              token_expira = NOW() + INTERVAL ? SECOND, estado_conexion = 'conectada', ultimo_error = NULL WHERE id = ?",
         [(string)$yo['id'], mb_substr((string)($yo['nickname'] ?? ''), 0, 80), mb_substr((string)($yo['site_id'] ?? 'MLM'), 0, 3),
          cifrar((string)$tok['access_token']), cifrar((string)$tok['refresh_token']), max(60, (int)($tok['expires_in'] ?? 21600) - 60), (int)$cuenta['id']]);
-    q('UPDATE cuentas_ml SET modo_stock = ? WHERE id = ?', [ml_modo_stock_de($yo), (int)$cuenta['id']]);
+    ml_guardar_tags((int)$cuenta['id'], $yo);
     bitacora('integracion', $usuario['nombre'] . ' conectó la cuenta de ML ' . $cuenta['alias'] . ' (' . ($yo['nickname'] ?? $yo['id']) . ')', 'cuenta_ml', (int)$cuenta['id']);
     return fila('SELECT * FROM cuentas_ml WHERE id = ?', [(int)$cuenta['id']]);
 }
 
-/**
- * Cuentas multiorigen (stock por depósitos): ML las marca con la etiqueta "warehouse_management".
- * En esas el stock va por User Products. CONFIRMAR en la documentación vigente antes de encender
- * la sincronización (etapa 12): la detección se puede corregir en la ficha de la cuenta.
- */
+/* ---------- Modo de stock de la cuenta (009) ----------
+   Mercado Libre marca cada cuenta con etiquetas (GET /users/me → tags):
+     user_product_seller           → la cuenta usa User Products: varias publicaciones del mismo UP comparten
+                                     stock (ML copia available_quantity a todas). Se manda por PUT /items a una.
+     multiwarehouse / warehouse_management → varios depósitos (multiorigen): el stock va al depósito de la
+                                     bodega con PUT /user-products/{UP}/stock/type/seller_warehouse.
+     ninguna                       → PUT /items de siempre.
+   selling_address solo se edita en Argentina y Chile; en México no se usa.
+   CONFIRMAR con una cuenta real antes de encender la sincronización: el modo se puede corregir en la ficha. */
+
+const MODOS_STOCK_ML = [
+    'items' => 'Por publicación (normal)',
+    'user_products' => 'User Products (las publicaciones del mismo producto comparten stock)',
+    'multiorigen' => 'Multiorigen (stock por depósitos)',
+];
+const ML_TAGS_MULTIORIGEN = ['multiwarehouse', 'warehouse_management'];
+const ML_TAG_USER_PRODUCTS = 'user_product_seller';
+
 function ml_modo_stock_de(array $usuario_ml): string
 {
     $tags = array_map('strval', (array)($usuario_ml['tags'] ?? []));
-    return in_array('warehouse_management', $tags, true) ? 'user_products' : 'items';
+    if (array_intersect(ML_TAGS_MULTIORIGEN, $tags)) return 'multiorigen';
+    if (in_array(ML_TAG_USER_PRODUCTS, $tags, true)) return 'user_products';
+    return 'items';
+}
+
+/** Guarda las etiquetas de ML de la cuenta y el modo que corresponde. Regresa el modo. */
+function ml_guardar_tags(int $cuenta_id, array $usuario_ml): string
+{
+    $modo = ml_modo_stock_de($usuario_ml);
+    $tags = implode(',', array_map('strval', (array)($usuario_ml['tags'] ?? [])));
+    q('UPDATE cuentas_ml SET modo_stock = ?, tags_ml = ? WHERE id = ?', [$modo, mb_substr($tags, 0, 500), $cuenta_id]);
+    return $modo;
+}
+
+/** Vuelve a leer las etiquetas de la cuenta en ML (botón "Volver a detectar"). Regresa el modo. */
+function ml_detectar_modo(int $cuenta_id): string
+{
+    return ml_guardar_tags($cuenta_id, ml_api_ok($cuenta_id, 'GET', '/users/me'));
+}
+
+/**
+ * Depósitos de la cuenta (multiorigen): [['store_id', 'network_node_id', 'nombre'], …].
+ * GET /users/{id}/stores/search?tags=stock_location. CONFIRMAR la forma con una cuenta real.
+ */
+function ml_depositos(int $cuenta_id): array
+{
+    $uid = valor('SELECT ml_user_id FROM cuentas_ml WHERE id = ?', [$cuenta_id]);
+    if (!$uid) return [];
+    $r = ml_api_ok($cuenta_id, 'GET', '/users/' . rawurlencode((string)$uid) . '/stores/search?' . http_build_query(['tags' => 'stock_location']));
+    $out = [];
+    foreach ((array)($r['results'] ?? $r) as $d) {
+        if (!is_array($d) || empty($d['id'])) continue;
+        $dir = $d['location']['address_line'] ?? ($d['location']['address'] ?? '');
+        $out[] = ['store_id' => (string)$d['id'], 'network_node_id' => (string)($d['network_node_id'] ?? ''),
+                  'nombre' => mb_substr(trim((string)($d['description'] ?? ('Depósito ' . $d['id'])) . (is_string($dir) && $dir !== '' ? " · $dir" : '')), 0, 120)];
+    }
+    return $out;
 }
 
 /** POST /oauth/token. Regresa el JSON; lanza excepción con el código de ML si falla. */
@@ -208,8 +257,10 @@ function ml_api_ok(int $cuenta_id, string $metodo, string $ruta, ?array $cuerpo 
 /** Una sola llamada HTTP (con límite por segundo y log sin token). */
 function ml_llamar(int $cuenta_id, string $metodo, string $ruta, ?array $cuerpo, string $token, array $extra = []): array
 {
-    ml_esperar_turno($cuenta_id);
+    ml_esperar_turno();
     $enc = array_merge(['Authorization: Bearer ' . $token, 'Accept: application/json'], $extra);
+    // Desde el 12 oct 2025 /shipments responde solo con el formato nuevo si se pide con este encabezado.
+    if (str_starts_with($ruta, '/shipments') && !preg_grep('/^x-format-new:/i', $enc)) $enc[] = 'x-format-new: true';
     if ($cuerpo !== null) $enc[] = 'Content-Type: application/json';
     $ini = microtime(true);
     $r = http_externo($metodo, ML_API . $ruta, $enc, $cuerpo !== null ? json_encode($cuerpo, JSON_UNESCAPED_UNICODE) : null);
@@ -222,18 +273,22 @@ function ml_llamar(int $cuenta_id, string $metodo, string $ruta, ?array $cuerpo,
             'encabezados' => $r['encabezados'] ?? []];
 }
 
-/** Límite de N llamadas por segundo por cuenta (ajuste ml_llamadas_por_segundo), dentro de este proceso. */
-function ml_esperar_turno(int $cuenta_id): void
+/**
+ * Límite de N llamadas por segundo para TODA la app (ajuste ml_llamadas_por_segundo), dentro de este proceso.
+ * Mercado Libre cuenta el límite por aplicación (Client ID), no por cuenta: con 11 cuentas a la vez, un límite
+ * por cuenta llegaría a 55 por segundo. Ante un 429, ml_api() espera con backoff exponencial y jitter.
+ */
+function ml_esperar_turno(): void
 {
     static $ultimas = [];
     $n = max(1, (int)ajuste_app('ml_llamadas_por_segundo', 5));
     $ahora = microtime(true);
-    $ultimas[$cuenta_id] = array_values(array_filter($ultimas[$cuenta_id] ?? [], fn($t) => $t > $ahora - 1.0));
-    if (count($ultimas[$cuenta_id]) >= $n) {
-        dormir(1.0 - ($ahora - $ultimas[$cuenta_id][0]));
+    $ultimas = array_values(array_filter($ultimas, fn($t) => $t > $ahora - 1.0));
+    if (count($ultimas) >= $n) {
+        dormir(1.0 - ($ahora - $ultimas[0]));
         $ahora = microtime(true);
     }
-    $ultimas[$cuenta_id][] = $ahora;
+    $ultimas[] = $ahora;
 }
 
 /* ---------- Importar publicaciones (7.4) ----------
@@ -305,6 +360,7 @@ function ml_publicaciones_de_item(int $cuenta_id, array $it): array
         'origen' => 'ml', 'cuenta_ml_id' => $cuenta_id, 'externo_id' => (string)$it['id'],
         'titulo' => (string)($it['title'] ?? ''), 'estado_externo' => ml_estado_publicacion($it),
         'logistica' => (string)($it['shipping']['logistic_type'] ?? ''), 'inventory_id' => $it['inventory_id'] ?? null,
+        'kit_ml' => ml_es_kit($it),
     ];
     $vars = (array)($it['variations'] ?? []);
     if (!$vars) return [$base + ['variacion_id' => '', 'sku_externo' => $sku_de($it), 'user_product_id' => $it['user_product_id'] ?? null]];
@@ -318,6 +374,18 @@ function ml_publicaciones_de_item(int $cuenta_id, array $it): array
         ]);
     }
     return $out;
+}
+
+/**
+ * ¿Es un kit virtual de Mercado Libre? Su stock lo calcula ML a partir de los componentes y cada venta llega
+ * como una orden por componente (ya ligados a su producto): la app nunca le manda stock.
+ * CONFIRMAR el nombre exacto de la etiqueta con una publicación real; aquí se aceptan las variantes conocidas.
+ */
+const ML_TAGS_KIT = ['kit', 'virtual_kit', 'kit_virtual', 'is_kit', 'bundle'];
+
+function ml_es_kit(array $it): bool
+{
+    return (bool)array_intersect(ML_TAGS_KIT, array_map('strval', (array)($it['tags'] ?? [])));
 }
 
 /**

@@ -136,7 +136,7 @@ function publicacion_ligada(string $origen, int $destino, string $externo, strin
     $res = guardar_publicacion(['origen' => $origen, $origen === 'ml' ? 'cuenta_ml_id' : 'tienda_woo_id' => $destino, 'externo_id' => $externo,
                                 'variacion_id' => $variacion, 'sku_externo' => $extra['sku'] ?? null, 'titulo' => 'Prueba ' . $externo,
                                 'estado_externo' => $extra['estado'] ?? ($origen === 'ml' ? 'active' : 'publish'), 'logistica' => $extra['logistica'] ?? null,
-                                'inventory_id' => $extra['inventory_id'] ?? null]);
+                                'inventory_id' => $extra['inventory_id'] ?? null, 'user_product_id' => $extra['up'] ?? null, 'kit_ml' => $extra['kit_ml'] ?? false]);
     q('UPDATE publicaciones SET producto_id = ?, ligado_por = 1, ligado = NOW() WHERE id = ?', [$producto_id, $res['id']]);
     return $res['id'];
 }

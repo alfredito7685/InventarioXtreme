@@ -110,14 +110,49 @@ function accion_integraciones(string $tab): void
             case 'ml_modo':
                 exigir('integraciones');
                 $cid = entero($_POST['id'] ?? 0);
-                $modo = ($_POST['modo'] ?? '') === 'user_products' ? 'user_products' : 'items';
+                $modo = in_array($_POST['modo'] ?? '', ['user_products', 'multiorigen'], true) ? (string)$_POST['modo'] : 'items';
                 $antes = valor('SELECT modo_stock FROM cuentas_ml WHERE id = ?', [$cid]);
                 if ($antes === null) throw new RuntimeException('Esa cuenta no existe.');
                 if ($antes !== $modo) {
                     q('UPDATE cuentas_ml SET modo_stock = ? WHERE id = ?', [$modo, $cid]);
                     bitacora('integracion', $u['nombre'] . ' cambió el modo de stock de la cuenta de ML ' . valor('SELECT alias FROM cuentas_ml WHERE id = ?', [$cid]) . ' ' . antes_despues($antes, $modo), 'cuenta_ml', $cid);
+                    reenviar_stock_cuenta_ml($cid);
                 }
                 flash('Modo de stock guardado.');
+                break;
+            case 'ml_detectar_modo':
+                exigir('integraciones');
+                $cid = entero($_POST['id'] ?? 0);
+                $c = fila("SELECT alias, modo_stock FROM cuentas_ml WHERE id = ? AND estado_conexion IN ('conectada','pausada')", [$cid]);
+                if (!$c) throw new RuntimeException('Primero conecta la cuenta.');
+                $modo = ml_detectar_modo($cid);
+                if ($modo !== $c['modo_stock']) {
+                    bitacora('integracion', $u['nombre'] . ' volvió a detectar el modo de stock de la cuenta de ML ' . $c['alias'] . ' ' . antes_despues($c['modo_stock'], $modo), 'cuenta_ml', $cid);
+                    reenviar_stock_cuenta_ml($cid);
+                }
+                flash('Modo detectado: ' . (MODOS_STOCK_ML[$modo] ?? $modo) . '.');
+                break;
+            case 'ml_buscar_depositos':
+                exigir('integraciones');
+                $cid = entero($_POST['id'] ?? 0);
+                if (!valor("SELECT 1 FROM cuentas_ml WHERE id = ? AND estado_conexion IN ('conectada','pausada')", [$cid])) throw new RuntimeException('Primero conecta la cuenta.');
+                $deps = ml_depositos($cid);
+                $_SESSION['ml_depositos'][$cid] = $deps;
+                flash($deps ? 'Elige cuál depósito es la bodega.' : 'Mercado Libre no regresó depósitos para esta cuenta.');
+                break;
+            case 'ml_deposito':
+                exigir('integraciones');
+                $cid = entero($_POST['id'] ?? 0);
+                $elegido = null;
+                foreach ($_SESSION['ml_depositos'][$cid] ?? [] as $d) if ($d['store_id'] === (string)($_POST['store_id'] ?? '')) $elegido = $d;
+                if (!$elegido) throw new RuntimeException('Vuelve a buscar los depósitos y elige uno de la lista.');
+                $alias = valor('SELECT alias FROM cuentas_ml WHERE id = ?', [$cid]);
+                q('UPDATE cuentas_ml SET ml_store_id = ?, ml_network_node_id = ?, ml_deposito = ? WHERE id = ?',
+                    [$elegido['store_id'], $elegido['network_node_id'], $elegido['nombre'], $cid]);
+                unset($_SESSION['ml_depositos'][$cid]);
+                bitacora('integracion', $u['nombre'] . ' eligió el depósito "' . $elegido['nombre'] . '" para el stock de la cuenta de ML ' . $alias, 'cuenta_ml', $cid);
+                reenviar_stock_cuenta_ml($cid);
+                flash('Depósito guardado: el stock de la bodega se manda ahí.');
                 break;
             case 'aviso_atender':
                 exigir('integraciones');
@@ -219,13 +254,14 @@ function datos_resumen_integraciones(): array
     foreach (filas('SELECT cuenta_ml_id, SUM(disponible) piezas FROM stock_full GROUP BY cuenta_ml_id') as $r) $full[(int)$r['cuenta_ml_id']]['piezas'] = (int)$r['piezas'];
     foreach (en_transito_full(null, true) as $k => $n) { $cid = (int)explode('|', (string)$k)[0]; $full[$cid]['transito'] = ($full[$cid]['transito'] ?? 0) + $n; }
     foreach (filas("SELECT cuenta_ml_id, COUNT(*) n FROM envios_full WHERE estado = 'con_diferencias' AND cerrado IS NULL GROUP BY cuenta_ml_id") as $r) $full[(int)$r['cuenta_ml_id']]['diferencias'] = (int)$r['n'];
-    $cuentas = filas('SELECT id, alias, ml_user_id, nickname, activo, token_expira, estado_conexion, modo_stock, modo_ventas, sincronizar_stock,
+    $cuentas = filas('SELECT id, alias, ml_user_id, nickname, activo, token_expira, estado_conexion, modo_stock, tags_ml, ml_store_id, ml_deposito, modo_ventas, sincronizar_stock,
                              ultimo_error, ultima_notificacion, ultima_reconciliacion FROM cuentas_ml ORDER BY activo DESC, alias');
     foreach ($cuentas as &$c) {
         $c['pubs'] = $pubs['ml' . $c['id']] ?? null;
         $c['ventas_hoy'] = $ventas_hoy['ml' . $c['id']] ?? 0;
         $c['sin_ligar_activas'] = sin_ligar_activas('ml', (int)$c['id']);
         $c['full'] = $full[(int)$c['id']] ?? [];
+        $c['depositos'] = $_SESSION['ml_depositos'][(int)$c['id']] ?? null;
         $c['importacion'] = [
             'inicio' => ajuste_app("ml_importacion_{$c['id']}_inicio", ''),
             'fin' => ajuste_app("ml_importacion_{$c['id']}_fin", ''),

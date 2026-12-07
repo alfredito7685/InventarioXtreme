@@ -226,6 +226,7 @@ prueba('26 · Un envío a Full en preparación aparta y baja lo publicado; al sa
     $a = producto_prueba('A1', 10);
     ml_falso_item('MLF', ['seller_sku' => 'A1', 'shipping' => ['logistic_type' => 'fulfillment'], 'inventory_id' => 'INV1']);
     ml_falso_item('MLN', ['seller_sku' => 'A1']);
+    ml_falso_item('MLKV2', ['seller_sku' => 'NO-EXISTE', 'tags' => ['kit_virtual']]);
     woo_falso_producto(500, ['sku' => 'A1']);
     publicacion_ligada('ml', 1, 'MLF', '', $a, ['logistica' => 'fulfillment', 'inventory_id' => 'INV1']);
     publicacion_ligada('ml', 2, 'MLN', '', $a);
@@ -287,4 +288,102 @@ prueba('28 · Full con 5 días de cobertura y 10 de reabasto alerta; el sugerido
     igual(1, (int)valor("SELECT COUNT(*) FROM alertas a JOIN reglas_alerta r ON r.id = a.regla_id WHERE r.tipo = 'full_cobertura_baja' AND a.producto_id = ? AND a.estado = 'abierta'", [$a]), 'Alerta full_cobertura_baja');
     $s = armar_sugerido_full(1);
     igual(12, $s['cantidades'][$a] ?? 0, 'Sugerido: 25 que faltan, con tope en las 12 de bodega');
+});
+
+/* ---------- Fase A: Mercado Libre al día con la documentación vigente (009) ---------- */
+
+prueba('47 · El modo de stock sale de las etiquetas de la cuenta en ML', function () {
+    igual('items', ml_modo_stock_de(['tags' => ['normal', 'mshops']]), 'Sin etiquetas especiales: por publicación');
+    igual('user_products', ml_modo_stock_de(['tags' => ['user_product_seller']]), 'user_product_seller: User Products');
+    igual('multiorigen', ml_modo_stock_de(['tags' => ['user_product_seller', 'multiwarehouse']]), 'multiwarehouse: multiorigen');
+    igual('multiorigen', ml_modo_stock_de(['tags' => ['warehouse_management']]), 'warehouse_management: multiorigen');
+    simuladores_limpios();
+    cuenta_ml_prueba(1);
+    $GLOBALS['ml_falso']['tags'] = ['user_product_seller'];
+    igual('user_products', ml_detectar_modo(1), 'Volver a detectar lee /users/me');
+    igual('user_product_seller', (string)valor('SELECT tags_ml FROM cuentas_ml WHERE id = 1'), 'Guarda las etiquetas');
+});
+
+prueba('48 · Multiorigen: un solo envío por User Product a seller_warehouse, con el menor valor y reintento ante 409', function () {
+    simuladores_limpios();
+    cuenta_ml_prueba(1);
+    q("UPDATE cuentas_ml SET modo_stock = 'multiorigen' WHERE id = 1");
+    $a = producto_prueba('A1', 7);
+    $p1 = publicacion_ligada('ml', 1, 'MLM10', '', $a, ['up' => 'UP1']);
+    $p2 = publicacion_ligada('ml', 1, 'MLM11', '', $a, ['up' => 'UP1']);
+    q('UPDATE publicaciones SET colchon = 2 WHERE id = ?', [$p2]);
+    igual(5, disponible_para(fila('SELECT * FROM publicaciones WHERE id = ?', [$p1])), 'Las del mismo UP reciben el menor (7 − colchón 2)');
+
+    encolar_stock([$a], true);
+    correr_trabajadores();
+    afirmar(str_contains((string)valor('SELECT error FROM publicaciones WHERE id = ?', [$p1]), 'depósito'), 'Sin depósito elegido no manda y lo dice');
+    igual(0, count(llamadas_ml('PUT', '/user-products/UP1/stock/type/seller_warehouse')), 'Ninguna llamada sin depósito');
+
+    q("UPDATE cuentas_ml SET ml_store_id = 'S1', ml_network_node_id = 'N1', ml_deposito = 'Bodega' WHERE id = 1");
+    ml_falso_fallar('PUT', '/user-products/UP1/stock/type/seller_warehouse', 409, 1);
+    reenviar_stock_cuenta_ml(1);
+    correr_trabajadores();
+    igual(5, (int)$GLOBALS['ml_falso']['stock_up']['UP1'], 'ML tiene 5 en el depósito de la bodega');
+    igual(2, count(llamadas_ml('PUT', '/user-products/UP1/stock/type/seller_warehouse')), 'Un 409 y el bueno: una sola vez por UP, no una por publicación');
+    igual(0, count(llamadas_ml('PUT', '/user-products/UP1/stock/type/selling_address')), 'Nunca usa selling_address (solo AR y CL)');
+    igual([null, null], [valor('SELECT error FROM publicaciones WHERE id = ?', [$p1]), valor('SELECT error FROM publicaciones WHERE id = ?', [$p2])], 'Las dos al día');
+
+    $GLOBALS['ml_falso']['stock_up']['UP1'] = 9;   // alguien lo cambió a mano
+    q('UPDATE publicaciones SET revisado = NULL');
+    q('DELETE FROM cola_stock');
+    $r = ml_reconciliar_stock(20);
+    igual(1, $r['diferentes'], 'La reconciliación lee seller_warehouse (no suma lo que está en Full)');
+    correr_trabajadores();
+    igual(5, (int)$GLOBALS['ml_falso']['stock_up']['UP1'], 'Y lo corrige');
+});
+
+prueba('49 · User Products sin multiorigen: una sola llamada a PUT /items por User Product', function () {
+    simuladores_limpios();
+    cuenta_ml_prueba(1);
+    q("UPDATE cuentas_ml SET modo_stock = 'user_products' WHERE id = 1");
+    $a = producto_prueba('A1', 6);
+    ml_falso_item('MLM20', ['seller_sku' => 'A1', 'user_product_id' => 'UP2']);
+    ml_falso_item('MLM21', ['seller_sku' => 'A1', 'user_product_id' => 'UP2']);
+    publicacion_ligada('ml', 1, 'MLM20', '', $a, ['up' => 'UP2']);
+    $p = publicacion_ligada('ml', 1, 'MLM21', '', $a, ['up' => 'UP2']);
+    q('UPDATE publicaciones SET tope = 4 WHERE id = ?', [$p]);
+    encolar_stock([$a], true);
+    $GLOBALS['ml_falso']['llamadas'] = [];
+    correr_trabajadores();
+    $puts = array_merge(llamadas_ml('PUT', '/items/MLM20'), llamadas_ml('PUT', '/items/MLM21'));
+    igual(1, count($puts), 'Una sola llamada (ML copia el stock a las demás del mismo UP)');
+    igual(4, (int)json_decode((string)$puts[0]['cuerpo'], true)['available_quantity'], 'Con el tope más estricto del grupo');
+});
+
+prueba('50 · /shipments lleva x-format-new y la fecha límite sale de /sla (expected_date)', function () {
+    simuladores_limpios();
+    cuenta_ml_prueba(1);
+    producto_prueba('A1', 5);
+    orden_ml(8001, 'MLM1', 'A1', 1, ['envio' => 555001]);
+    $GLOBALS['ml_falso']['sla']['555001'] = '2026-12-08T20:00:00.000-00:00';
+    notificar_ml(1, 'orders_v2', '/orders/8001');
+    correr_trabajadores();
+    $esperada = (new DateTimeImmutable('2026-12-08T20:00:00Z'))->setTimezone(new DateTimeZone(date_default_timezone_get()))->format('Y-m-d H:i:s');
+    igual($esperada, (string)valor("SELECT fecha_limite_despacho FROM ventas WHERE numero_venta = '8001'"), 'Fecha límite = expected_date en hora local');
+    $envios = array_filter($GLOBALS['ml_falso']['llamadas'], fn($l) => str_starts_with($l['ruta'], '/shipments'));
+    afirmar(count($envios) >= 2, 'Consultó el envío y su SLA');
+    foreach ($envios as $l) afirmar(in_array('x-format-new: true', $l['enc'], true), 'Toda llamada a /shipments lleva x-format-new: true (' . $l['ruta'] . ')');
+    igual('cross_docking', (string)valor("SELECT logistica FROM ventas WHERE numero_venta = '8001'"), 'Lee la logística del envío');
+});
+
+prueba('51 · Un kit virtual de ML se importa sin sincronizar y nunca recibe stock', function () {
+    simuladores_limpios();
+    cuenta_ml_prueba(1);
+    $a = producto_prueba('A1', 5);
+    ml_falso_item('MLKV', ['seller_sku' => 'A1', 'tags' => ['kit']]);
+    ml_falso_item('MLN', ['seller_sku' => 'A1']);
+    ml_falso_item('MLKV2', ['seller_sku' => 'NO-EXISTE', 'tags' => ['kit_virtual']]);
+    ml_iniciar_importacion(1);
+    correr_trabajadores();
+    $kit = fila("SELECT * FROM publicaciones WHERE externo_id = 'MLKV'");
+    igual(['kit_ml' => 1, 'sincroniza' => 0], ['kit_ml' => (int)$kit['kit_ml'], 'sincroniza' => (int)$kit['sincroniza']], 'Marcado como kit de ML, sin sincronizar');
+    igual(null, disponible_para($kit), 'No se le calcula stock');
+    igual(0, count(llamadas_ml('PUT', '/items/MLKV')), 'No se le manda stock');
+    igual(5, (int)$GLOBALS['ml_falso']['items']['MLN']['available_quantity'], 'La publicación normal sí lo recibe');
+    igual(0, sin_ligar_activas('ml', 1), 'El kit no bloquea encender la sincronización');
 });

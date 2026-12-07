@@ -142,7 +142,7 @@ Los perfiles definitivos se deciden después; por ahora:
 | Rol | Puede |
 |---|---|
 | Administrador | Todo: ajustes de existencia, aprobar conteos, cancelar ventas, usuarios, seguridad, configuración, integraciones y llaves de la API, importar, deshacer cualquier movimiento |
-| Compras | Ver, entradas, chequeo, crear y editar productos, costos, alertas y reglas, mínimos sugeridos, por resurtir, compras, registrar ventas y notas de venta (y sus clientes), ligar publicaciones, planear envíos a Full, reportes |
+| Compras | Ver, entradas, chequeo, crear y editar productos, costos, alertas y reglas, mínimos sugeridos, por resurtir, compras, registrar ventas y notas de venta (y sus clientes), ligar publicaciones, reportes (Full es solo del rol Full y de los administradores) |
 | Bodega | Ver productos (sin precios), entradas, devoluciones, dañados, chequeo, surtir pedidos (escanear) y contar anaquel |
 | Paquetería | Ver productos (sin precios), empacar y entregar pedidos |
 | Full | Ver productos (sin precios), chequeo, alertas, planear y preparar envíos a Full, retornos, mínimos en Full, ligar publicaciones |

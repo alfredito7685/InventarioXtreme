@@ -7,7 +7,7 @@ declare(strict_types=1);
 //     Es un administrador marcado en ajustes_app 'admin_principal' (si no hay, el admin activo más antiguo).
 //   - Administrador: todo, incluido dinero, utilidad, seguridad y ajustes. Es el único que hace Ajustes de stock
 //     ('ajuste') y aprueba conteos ('conteo_aprobar').
-//   - Compras: ve costos y precios (transparencia: varias personas revisan que las ventas sean rentables).
+//   - Compras: ve costos y precios (transparencia: varias personas revisan que las ventas sean rentables). Sin Full.
 //   - Bodega: Escanear (entrada, devolución, dañado, chequeo), surtir pedidos y Contar anaquel. Sin precios.
 //     La salida manual no es suya: lo vendido sale de bodega al surtir el pedido.
 //   - Paquetería: empacar y entregar pedidos. Sin Full, entradas, compras, precios ni ajustes.
@@ -21,7 +21,7 @@ const PERMISOS = [
                 'cuentas', 'seguridad', 'configuracion', 'integraciones', 'ligar_publicaciones',
                 'full_planear', 'full_preparar', 'costos', 'conteo', 'conteo_aprobar', 'compras', 'resurtir'],
     'compras' => ['ver', 'entrada', 'chequeo', 'editar_producto', 'alertas', 'reglas', 'sugeridos', 'historial', 'listas', 'resurtir',
-                  'dashboard', 'ventas_registrar', 'ligar_publicaciones', 'full_planear', 'costos', 'compras'],
+                  'dashboard', 'ventas_registrar', 'ligar_publicaciones', 'costos', 'compras'],
     'bodega' => ['ver', 'entrada', 'devolucion', 'danado', 'chequeo', 'ventas_validar', 'conteo'],
     'paqueteria' => ['ver', 'ventas_empacar_despachar'],
     'full' => ['ver', 'chequeo', 'alertas', 'full_planear', 'full_preparar', 'ligar_publicaciones'],

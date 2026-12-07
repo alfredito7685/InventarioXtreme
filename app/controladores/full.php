@@ -6,7 +6,7 @@ declare(strict_types=1);
    ?p=full&tab=cobertura   publicaciones Full ordenadas por días de cobertura, con "Armar envío"
    ?p=full&tab=retorno     Retorno de Full (entrada por escaneo ligada a la cuenta)
    ?p=full&id=N            el envío: productos, armar sugerido, preparar, escanear, confirmar salida, cancelar, cerrar
-   Permisos: full_planear (admin, compras) arma y edita; full_preparar (admin, bodega) aparta, escanea y confirma. */
+   Permisos: full_planear y full_preparar son del rol Full y de los administradores. */
 
 const PESTANAS_FULL = ['envios' => 'Envíos', 'cobertura' => 'Cobertura en Full', 'retorno' => 'Retorno de Full'];
 

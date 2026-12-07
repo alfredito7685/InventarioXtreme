@@ -3,6 +3,8 @@
 --   1 · Split: cuando ML divide un envío en dos cajas, la venta NO se cancela: queda "en división"
 --       (ml_split_desde) sin liberar lo apartado, y luego con varios envíos (ventas_envios_ml): una venta,
 --       dos guías. Pedidos, Imprimir guías y la hora de despacho trabajan por envío.
+--   2 · Kits virtuales: ML crea una orden por componente; todas caen en una sola venta (como un carrito)
+--       y la venta guarda el título de la publicación del kit (ml_kit_titulo) para el distintivo "Kit de ML".
 --
 -- Correr DESPUÉS de la 011. Se puede correr dos veces sin dañar nada.
 -- Cómo correrla en Hostinger:
@@ -34,3 +36,8 @@ CREATE TABLE IF NOT EXISTS ventas_envios_ml (
   UNIQUE KEY cuenta_envio (cuenta_ml_id, ml_shipment_id),
   CONSTRAINT fk_envios_ml_venta FOREIGN KEY (venta_id) REFERENCES ventas(id)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+-- ---------- 2 · Kits virtuales ----------
+SET @s = IF((SELECT COUNT(*) FROM information_schema.COLUMNS WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'ventas' AND COLUMN_NAME = 'ml_kit_titulo') = 0,
+  'ALTER TABLE ventas ADD COLUMN ml_kit_titulo VARCHAR(255) NULL AFTER ml_split_desde', 'DO 0');
+PREPARE m FROM @s; EXECUTE m; DEALLOCATE PREPARE m;

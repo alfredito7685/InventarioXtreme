@@ -9,7 +9,7 @@
 //   …código de la app…
 //   $GLOBALS['ml_falso']['llamadas']        // lo que la app pidió, para revisar
 // Responde a: POST /oauth/token, GET /users/me, GET /users/{id}/items/search, GET /items?ids=,
-//   GET|PUT /items/{id}, PUT /items/{id}/variations/{v}, GET /orders/{id}, GET /orders/search,
+//   GET|PUT /items/{id}, PUT /items/{id}/variations/{v}, GET /orders/{id}, GET /orders/{id}/bundle (kits), GET /orders/search,
 //   GET /packs/{id} (con lo que haya en ['packs'][id], p. ej. status_detail del split), GET /shipments/{id}, GET /shipments/{id}/sla, GET /users/{id}/stores/search,
 //   GET /user-products/{id}/stock y PUT …/stock/type/seller_warehouse (con x-version: 409 si es vieja).
 //   Posventa: claims, returns (v2), reasons?flow=seller_return_failed, …/returns/attachments (form-data), return-review y reviews.
@@ -18,7 +18,7 @@ declare(strict_types=1);
 
 function ml_falso_iniciar(int $user_id = 111): void
 {
-    $GLOBALS['ml_falso'] = ['user_id' => $user_id, 'nickname' => 'VENDEDOR_PRUEBA', 'items' => [], 'ordenes' => [], 'packs' => [],
+    $GLOBALS['ml_falso'] = ['user_id' => $user_id, 'nickname' => 'VENDEDOR_PRUEBA', 'items' => [], 'ordenes' => [], 'packs' => [], 'bundles' => [],
                             'envios' => [], 'sla' => [], 'stock_up' => [], 'version_up' => [], 'tags' => [], 'depositos' => [],
                             'costos' => [], 'reclamos' => [], 'devoluciones' => [], 'revisiones' => [], 'motivos' => [], 'adjuntos' => [], 'triage' => [], 'preguntas' => [], 'respuestas' => [],
                             'reputacion' => null, 'visitas' => [], 'reposicion' => [], 'perdidas' => [], 'facturas' => [],
@@ -186,6 +186,10 @@ function ml_falso_transporte(string $metodo, string $url, array $enc, ?string $c
     }
     if ($metodo === 'GET' && $ruta === '/orders/search') {
         return $res(200, ['results' => array_values($s['ordenes']), 'paging' => ['total' => count($s['ordenes'])]]);
+    }
+    if ($metodo === 'GET' && preg_match('#^/orders/(\d+)/bundle$#', $ruta, $m)) {
+        // Kit virtual: ['bundles'][order_id] = respuesta (la misma para cada orden del kit). CONFIRMAR la forma real.
+        return isset($s['bundles'][$m[1]]) ? $res(200, $s['bundles'][$m[1]]) : $res(404, ['message' => 'bundle not found']);
     }
     if ($metodo === 'GET' && preg_match('#^/orders/(\d+)$#', $ruta, $m)) {
         return isset($s['ordenes'][(int)$m[1]]) ? $res(200, $s['ordenes'][(int)$m[1]]) : $res(404, ['message' => 'order not found']);

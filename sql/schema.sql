@@ -272,6 +272,7 @@ CREATE TABLE ventas (
   comision_ml DECIMAL(10,2) NULL,              -- lo que cobró ML por vender (sale_fee)
   costo_envio_ml DECIMAL(10,2) NULL,           -- lo que pagó el vendedor por el envío (/shipments/{id}/costs)
   ml_split_desde DATETIME NULL,                -- 012: ML dividió el paquete; sigue "en división" hasta tener sus envíos nuevos
+  ml_kit_titulo VARCHAR(255) NULL,             -- 012: venta de un kit virtual de ML (una orden por componente): título del kit
   telefono VARCHAR(20) NULL,
   cuenta_pago_id INT UNSIGNED NULL,
   vendedor_id INT UNSIGNED NULL,               -- trabajador que vendió (obligatorio en manuales)

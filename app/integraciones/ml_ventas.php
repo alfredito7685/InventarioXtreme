@@ -120,13 +120,16 @@ function ml_datos_dinero_envio(int $cuenta_id, $shipment_id, array $envio, array
     foreach ($pagadas as $o) foreach ((array)($o['order_items'] ?? []) as $oi) {
         if (isset($oi['sale_fee'])) $comision = ($comision ?? 0.0) + (float)$oi['sale_fee'] * max(1, (int)($oi['quantity'] ?? 1));
     }
-    return ml_estado_envio_de($envio) + ['comision_ml' => $comision !== null ? round($comision, 2) : null, 'costo_envio_ml' => ml_costo_envio($cuenta_id, $shipment_id)];
+    // Costo del envío: uno por envío distinto (un carrito comparte envío; las órdenes de un kit pueden no hacerlo).
+    $envios = array_values(array_unique(array_filter(array_merge([(string)$shipment_id], array_map(fn($o) => (string)($o['shipping']['id'] ?? ''), $pagadas)))));
+    $costos = array_filter(array_map(fn($s) => ml_costo_envio($cuenta_id, $s), $envios), fn($x) => $x !== null);
+    return ml_estado_envio_de($envio) + ['comision_ml' => $comision !== null ? round($comision, 2) : null, 'costo_envio_ml' => $costos ? round(array_sum($costos), 2) : null];
 }
 
 /** Guarda en la venta los datos de ML que no son de bodega (solo los que vienen con valor). */
 function ml_guardar_extra_venta(int $venta_id, array $extra): void
 {
-    $extra = array_filter(array_intersect_key($extra, array_flip(['ml_envio_estado', 'ml_envio_subestado', 'comision_ml', 'costo_envio_ml'])), fn($x) => $x !== null);
+    $extra = array_filter(array_intersect_key($extra, array_flip(['ml_envio_estado', 'ml_envio_subestado', 'comision_ml', 'costo_envio_ml', 'ml_kit_titulo'])), fn($x) => $x !== null);
     if (!$extra) return;
     q('UPDATE ventas SET ' . implode(', ', array_map(fn($c) => "$c = ?", array_keys($extra))) . ' WHERE id = ?', array_merge(array_values($extra), [$venta_id]));
 }
@@ -151,9 +154,23 @@ function ml_procesar_orden(array $e): string
             if ($oid !== '' && !isset($ordenes[$oid])) $ordenes[$oid] = ml_api_ok($cuenta_id, 'GET', '/orders/' . $oid);
         }
     }
+    // Kit virtual (012): sin pack, ML manda una orden por componente; todas forman una venta, como un carrito.
+    $kit = null;
+    $sid = isset($orden['shipping']['id']) && $orden['shipping']['id'] ? (string)$orden['shipping']['id'] : null;
+    if (!$pack && ml_orden_es_de_kit($cuenta_id, $orden)) {
+        $kit = ml_grupo_kit($cuenta_id, $orden);
+        // Las que ya están en una venta del mismo kit también cuentan (si el bundle no respondió, se une por el envío).
+        $ph = implode(',', array_fill(0, count($kit['ordenes']), '?'));
+        $vk = fila("SELECT v.* FROM venta_ordenes_ml o JOIN ventas v ON v.id = o.venta_id WHERE o.cuenta_ml_id = ? AND o.ml_order_id IN ($ph) LIMIT 1", array_merge([$cuenta_id], $kit['ordenes']))
+            ?: venta_kit_por_envio($cuenta_id, $sid);
+        $ids = $kit['ordenes'];
+        if ($vk) $ids = array_merge($ids, array_map('strval', array_column(filas('SELECT ml_order_id FROM venta_ordenes_ml WHERE venta_id = ?', [(int)$vk['id']]), 'ml_order_id')));
+        foreach (array_unique($ids) as $oid) if (!isset($ordenes[$oid])) $ordenes[$oid] = ml_api_ok($cuenta_id, 'GET', '/orders/' . $oid);
+    }
     $pagadas = array_filter($ordenes, fn($o) => ($o['status'] ?? '') === 'paid');
     $canceladas = array_filter($ordenes, fn($o) => ($o['status'] ?? '') === 'cancelled');
-    $numero = $pack ?? (string)$orden['id'];
+    $numero = $pack ?? ($kit ? ml_numero_kit($kit) : (string)$orden['id']);
+    $grupo = $kit ? 'kit' : 'carrito';
 
     $envio = ml_envio($cuenta_id, $orden['shipping']['id'] ?? null);
     // Split (012): ML dividió el paquete en dos envíos. Las órdenes canceladas por eso NO son una cancelación.
@@ -161,7 +178,8 @@ function ml_procesar_orden(array $e): string
     $canceladas_de_verdad = array_filter($canceladas, fn($o) => ml_codigo_cancelacion($o) !== 'pack_splitted');
     $extra = ml_datos_dinero_envio($cuenta_id, $orden['shipping']['id'] ?? null, $envio, $pagadas);
     $renglones = [];
-    foreach ($pagadas as $o) foreach ((array)($o['order_items'] ?? []) as $oi) $renglones[] = ml_ligar_renglon($cuenta_id, $oi);
+    foreach ($pagadas as $o) foreach ((array)($o['order_items'] ?? []) as $oi) $renglones[] = ml_ligar_renglon($cuenta_id, $oi) + ['orden' => (string)$o['id']];
+    if ($kit) $extra['ml_kit_titulo'] = ml_titulo_kit($cuenta_id, $kit, $ordenes);
     $es_full = ml_logistica_de($envio) === 'fulfillment' || ($renglones && !array_filter($renglones, fn($r) => !$r['full']));
     $d = [
         'origen' => 'api_ml', 'canal_id' => canal_ml_id(), 'cuenta_ml_id' => $cuenta_id, 'tienda_woo_id' => null,
@@ -181,12 +199,12 @@ function ml_procesar_orden(array $e): string
     }
 
     $existente = venta_externa_existente(['ordenes_ml' => array_map('strval', array_keys($ordenes))] + $d);
+    if (!$existente && $kit) $existente = venta_kit_por_envio($cuenta_id, $sid);
     if (!$pagadas && $split) {
         if ($existente) ml_marcar_division($existente, $numero);
         return $existente ? 'hecho' : 'ignorado';
     }
     // Un envío nuevo de un split: se liga a la venta original (mismas piezas, otra guía); no es otra venta.
-    $sid = isset($orden['shipping']['id']) && $orden['shipping']['id'] ? (string)$orden['shipping']['id'] : null;
     if ($pagadas && $sid && ($v_split = ml_venta_de_split($cuenta_id, $existente, $sid, $envio))) {
         ml_ligar_envio_split($v_split, $cuenta_id, $sid, $pack, $envio, array_map('strval', array_keys($pagadas)));
         return 'hecho';
@@ -203,19 +221,28 @@ function ml_procesar_orden(array $e): string
     }
     if ($canceladas && $existente) {
         crear_aviso('pack_cancelado_parcial', "venta:{$existente['id']}:" . implode(',', array_keys($canceladas)),
-            "En el carrito $numero de ML se canceló una parte (" . count($canceladas) . ' de ' . count($ordenes) . " órdenes). Revisa la venta {$existente['folio']}: hay que quitar lo cancelado a mano.",
+            "En el $grupo $numero de ML se canceló una parte (" . count($canceladas) . ' de ' . count($ordenes) . " órdenes). Revisa la venta {$existente['folio']}: hay que quitar lo cancelado a mano.",
             true, (int)$existente['id'], $cuenta_id);
     }
     if ($existente && $existente['origen'] === 'api_ml') {
         $ya = array_map('strval', array_column(filas('SELECT ml_order_id FROM venta_ordenes_ml WHERE venta_id = ?', [(int)$existente['id']]), 'ml_order_id'));
         $nuevas = array_diff(array_map('strval', array_keys($pagadas)), $ya);
-        if ($ya && $nuevas) {
+        if ($kit && $ya && $nuevas) {
+            // Componentes del kit que faltaban en la venta: se unen (renglón y apartado), como si hubieran llegado juntos.
+            unir_ordenes_kit($existente, $cuenta_id, array_intersect_key($pagadas, array_flip($nuevas)), $renglones);
+        } elseif ($ya && $nuevas) {
             crear_aviso('pack_orden_nueva', "venta:{$existente['id']}:" . implode(',', $nuevas),
                 "El carrito $numero de ML tiene órdenes que no están en la venta {$existente['folio']} (" . implode(', ', $nuevas) . '). Revisa qué falta armar.', true, (int)$existente['id'], $cuenta_id);
         }
     }
     $res = registrar_venta_externa($d, array_map(fn($r) => array_intersect_key($r, array_flip(['producto_id', 'publicacion_id', 'sku_externo', 'cantidad', 'precio_unitario'])), $renglones));
     ml_guardar_extra_venta((int)$res['id'], $extra);
+    if ($kit && !$kit['ok']) {
+        // El bundle no respondió: la venta se crea igual con lo que llegó; al llegar otra orden del kit se une.
+        crear_aviso('kit_sin_bundle', 'venta:' . $res['id'] . ':' . $orden['id'],
+            'Venta de kit: revisar que no falten componentes. Mercado Libre no respondió las órdenes relacionadas de la orden ' . $orden['id']
+            . ' (venta ' . valor('SELECT folio FROM ventas WHERE id = ?', [(int)$res['id']]) . ').', true, (int)$res['id'], $cuenta_id);
+    }
     return 'hecho';
 }
 
@@ -358,7 +385,8 @@ function ml_orden_pendiente_de_procesar(array $c, array $o): bool
     if ($oid === '' || !in_array($estado, ['paid', 'cancelled'], true)) return false;
     if ($c['modo_ventas'] === 'sombra') {
         $numero = !empty($o['pack_id']) ? (string)$o['pack_id'] : $oid;
-        $s = fila('SELECT estado_externo FROM ml_sombra WHERE cuenta_ml_id = ? AND numero_venta = ?', [(int)$c['id'], $numero]);
+        // Un kit se anota con el número del grupo: también se busca la orden en la lista de órdenes anotadas.
+        $s = fila('SELECT estado_externo FROM ml_sombra WHERE cuenta_ml_id = ? AND (numero_venta = ? OR FIND_IN_SET(?, ml_order_ids)) ORDER BY numero_venta = ? DESC LIMIT 1', [(int)$c['id'], $numero, $oid, $numero]);
         return !$s || ($estado === 'cancelled' && !in_array($s['estado_externo'], ['cancelled', 'pack_splitted'], true));
     }
     $v = fila('SELECT v.estado, v.ml_split_desde, EXISTS(SELECT 1 FROM ventas_envios_ml e WHERE e.venta_id = v.id) dividida

@@ -167,3 +167,99 @@ prueba('76 · Split en modo sombra: solo se anota, sin tocar ventas ni avisar un
     $c = fila('SELECT * FROM cuentas_ml WHERE id = 1');
     afirmar(!ml_orden_pendiente_de_procesar($c, $GLOBALS['ml_falso']['ordenes'][6001]), 'La reconciliación no la vuelve a encolar');
 });
+
+/* ---------- Kits virtuales ---------- */
+
+/** Kit de 2 componentes (A1 ×1 y B1 ×2) vendido sin pack: una orden por componente, mismo envío. */
+function kit_prueba(bool $con_bundle = true, array $extra = []): array
+{
+    reiniciar_bd();
+    simuladores_limpios();
+    cuenta_ml_prueba(1);
+    $a = producto_prueba('A1', 5);
+    $b = producto_prueba('B1', 5);
+    orden_ml(7001, 'MLM1', 'A1', 1, ['envio' => 600, 'sale_fee' => 30.0, 'pack' => $extra['pack'] ?? null]);
+    orden_ml(7002, 'MLM2', 'B1', 2, ['envio' => 600, 'sale_fee' => 20.0, 'pack' => $extra['pack'] ?? null]);
+    foreach ([7001, 7002] as $o) $GLOBALS['ml_falso']['ordenes'][$o]['order_items'][0]['bundle'] = ['id' => 'BND77'];   // indicio de kit (CONFIRMAR)
+    if ($con_bundle) {
+        $resp = ['id' => 'BND77', 'title' => 'Kit pistola + diábolos', 'orders' => [['id' => 7001], ['id' => 7002]]];
+        $GLOBALS['ml_falso']['bundles'] = ['7001' => $resp, '7002' => $resp];
+    }
+    return [$a, $b];
+}
+
+prueba('77 · Kit virtual de 2 componentes sin pack: una sola venta con 2 renglones, título del kit y la segunda notificación no crea otra', function () {
+    [$a, $b] = kit_prueba();
+    notificar_ml(1, 'orders_v2', '/orders/7001');
+    correr_trabajadores();
+    notificar_ml(1, 'orders_v2', '/orders/7002');
+    notificar_ml(1, 'orders_v2', '/orders/7001');
+    correr_trabajadores();
+    igual(1, (int)valor('SELECT COUNT(*) FROM ventas'), 'Una sola venta');
+    $v = fila('SELECT * FROM ventas');
+    igual(['BND77', 'Kit pistola + diábolos'], [$v['numero_venta'], $v['ml_kit_titulo']], 'Número del bundle y título del kit');
+    igual(2, (int)valor('SELECT COUNT(*) FROM venta_partidas WHERE venta_id = ?', [$v['id']]), 'Dos renglones');
+    igual(['7001', '7002'], array_map('strval', array_column(filas('SELECT ml_order_id FROM venta_ordenes_ml WHERE venta_id = ? ORDER BY ml_order_id', [$v['id']]), 'ml_order_id')), 'Las dos órdenes');
+    igual([1, 2], [(int)stock_de($a)['reservado'], (int)stock_de($b)['reservado']], 'Aparta la suma, como un carrito');
+    igual(70.0, (float)$v['comision_ml'], 'Comisión sumada por orden (30 + 20×2)');
+    igual(0, (int)valor('SELECT COUNT(*) FROM avisos_integracion'), 'Sin avisos');
+
+    // Sin id de bundle: número "B" + el menor order_id.
+    igual('B7001', ml_numero_kit(['id' => null, 'ordenes' => ['7002', '7001'], 'titulo' => null]), 'Número estable sin id de bundle');
+});
+
+prueba('78 · Kit dentro de un pack: igual que hoy (carrito), sin consultar el bundle', function () {
+    kit_prueba(true, ['pack' => 9100]);
+    notificar_ml(1, 'orders_v2', '/orders/7001');
+    correr_trabajadores();
+    igual(1, (int)valor('SELECT COUNT(*) FROM ventas'), 'Una venta');
+    igual(['9100', null], [(string)valor('SELECT numero_venta FROM ventas'), valor('SELECT ml_kit_titulo FROM ventas')], 'Con el número de carrito, sin tratarla como kit');
+    igual(0, count(llamadas_ml('GET', '/orders/7001/bundle')), 'No consulta el bundle');
+});
+
+prueba('79 · Kit: si se cancelan todas sus órdenes se cancela la venta; si solo una, aviso de cancelación parcial', function () {
+    [$a, $b] = kit_prueba();
+    notificar_ml(1, 'orders_v2', '/orders/7001');
+    correr_trabajadores();
+    $vid = (int)valor('SELECT id FROM ventas');
+    $GLOBALS['ml_falso']['ordenes'][7002]['status'] = 'cancelled';
+    notificar_ml(1, 'orders_v2', '/orders/7002');
+    correr_trabajadores();
+    igual('pendiente_surtir', valor('SELECT estado FROM ventas WHERE id = ?', [$vid]), 'Una sola cancelada: la venta sigue');
+    $av = (string)valor("SELECT mensaje FROM avisos_integracion WHERE tipo = 'pack_cancelado_parcial' AND venta_id = ?", [$vid]);
+    afirmar(str_contains($av, 'kit BND77') && str_contains($av, '1 de 2'), "Aviso de cancelación parcial del kit ($av)");
+    $GLOBALS['ml_falso']['ordenes'][7001]['status'] = 'cancelled';
+    notificar_ml(1, 'orders_v2', '/orders/7001');
+    correr_trabajadores();
+    igual('cancelada', valor('SELECT estado FROM ventas WHERE id = ?', [$vid]), 'Todas canceladas: se cancela');
+    igual([0, 0], [(int)stock_de($a)['reservado'], (int)stock_de($b)['reservado']], 'Libera lo apartado');
+});
+
+prueba('80 · Kit con el bundle caído: la venta se crea con la orden que llegó y un aviso; la siguiente orden del kit se une a ella', function () {
+    [$a, $b] = kit_prueba(false);
+    notificar_ml(1, 'orders_v2', '/orders/7001');
+    correr_trabajadores();
+    igual(1, (int)valor('SELECT COUNT(*) FROM ventas'), 'No se pierde la venta');
+    $v = fila('SELECT * FROM ventas');
+    igual(1, (int)valor('SELECT COUNT(*) FROM venta_partidas WHERE venta_id = ?', [$v['id']]), 'Con el renglón que llegó');
+    afirmar($v['ml_kit_titulo'] !== null, 'Marcada como kit');
+    $av = (string)valor("SELECT mensaje FROM avisos_integracion WHERE tipo = 'kit_sin_bundle'");
+    afirmar(str_starts_with($av, 'Venta de kit: revisar que no falten componentes'), "Aviso ($av)");
+
+    notificar_ml(1, 'orders_v2', '/orders/7002');
+    notificar_ml(1, 'orders_v2', '/orders/7002', 'repetida');
+    correr_trabajadores();
+    igual(1, (int)valor('SELECT COUNT(*) FROM ventas'), 'La segunda orden se une (por el envío), no crea otra venta');
+    igual(2, (int)valor('SELECT COUNT(*) FROM venta_partidas WHERE venta_id = ?', [$v['id']]), 'Ya con los 2 renglones');
+    igual([1, 2], [(int)stock_de($a)['reservado'], (int)stock_de($b)['reservado']], 'Aparta lo de las dos, una sola vez');
+    igual(2, (int)valor('SELECT requeridas FROM venta_avance WHERE venta_id = ? AND producto_id = ?', [$v['id'], $b]), 'El avance de bodega incluye el componente nuevo');
+    igual(70.0, (float)valor('SELECT comision_ml FROM ventas WHERE id = ?', [$v['id']]), 'Comisión de las dos órdenes');
+
+    // Si el bundle vuelve después, tampoco se duplica nada.
+    $resp = ['id' => 'BND77', 'title' => 'Kit pistola + diábolos', 'orders' => [7001, 7002]];
+    $GLOBALS['ml_falso']['bundles'] = ['7001' => $resp, '7002' => $resp];
+    notificar_ml(1, 'orders_v2', '/orders/7001', 'otra');
+    correr_trabajadores();
+    igual([1, 2, 1, 2], [(int)valor('SELECT COUNT(*) FROM ventas'), (int)valor('SELECT COUNT(*) FROM venta_partidas'), (int)stock_de($a)['reservado'], (int)stock_de($b)['reservado']], 'Sin duplicados');
+    igual('Kit pistola + diábolos', valor('SELECT ml_kit_titulo FROM ventas'), 'Toma el título del kit');
+});

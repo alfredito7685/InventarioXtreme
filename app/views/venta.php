@@ -134,6 +134,7 @@ $llego = !$sin_turno;
       <dt>Entregó a paquetería</dt><dd><?= $quien_cuando($v['despachada_nombre'], $v['despachada']) ?></dd>
       <?php if ($v['paqueteria'] || $v['guia']): ?><dt>Paquetería</dt><dd><?= e(trim(($v['paqueteria'] ?? '') . ' ' . ($v['guia'] ? '· guía ' . $v['guia'] : ''))) ?></dd><?php endif; ?>
       <?php if ($v['cuenta_ml_id'] && !$v['es_full'] && $v['fecha_limite_despacho']): ?><dt>Hora de despacho</dt><dd class="<?= strtotime($v['fecha_limite_despacho']) < time() && $v['estado'] !== 'despachada' ? 'rojo fuerte' : '' ?>"><?= e($v['estado'] === 'despachada' ? fecha_corta($v['fecha_limite_despacho']) : (string)texto_despacho($v['fecha_limite_despacho'])) ?><?= $v['ml_atraso'] ? ' · ' . e($v['ml_atraso']) : '' ?></dd><?php endif; ?>
+      <?php if (!empty($v['ml_kit_titulo'])): ?><dt>Kit de ML</dt><dd><span class="chip chip-mini">Kit de ML</span> <?= e($v['ml_kit_titulo']) ?> <span class="sutil">· una orden por componente</span></dd><?php endif; ?>
       <?php if (!empty($v['ml_split_desde'])): ?><dt>Paquete dividido</dt><dd class="fuerte">En división: Mercado Libre dividió el paquete <?= e(hace_tiempo($v['ml_split_desde'])) ?> y faltan sus envíos nuevos. La venta sigue activa.</dd><?php endif; ?>
       <?php if (!empty($envios_ml)): ?>
         <dt>Envíos en ML</dt>

@@ -33,10 +33,13 @@ CREATE TABLE intentos_login (
 -- Catálogos que se eligen de una lista (marca, color, tipo). No se borra lo que ya se usa: se desactiva.
 CREATE TABLE catalogo (
   id INT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
-  grupo ENUM('marca','color','tipo') NOT NULL,
+  grupo ENUM('marca','color','tipo','linea') NOT NULL,
+  padre_id INT UNSIGNED NULL,                  -- marca: su línea (011). NULL = marca sin línea
   valor VARCHAR(100) NOT NULL,
   activo TINYINT(1) NOT NULL DEFAULT 1,
-  UNIQUE KEY grupo_valor (grupo, valor)
+  UNIQUE KEY grupo_padre_valor (grupo, padre_id, valor),   -- el código impide repetir nombre con padre NULL
+  INDEX grupo_padre (grupo, padre_id),
+  CONSTRAINT fk_catalogo_padre FOREIGN KEY (padre_id) REFERENCES catalogo(id)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 -- Ubicaciones de la bodega: piso + anaquel o sección.
@@ -458,7 +461,7 @@ CREATE TABLE reglas_alerta (
   nombre VARCHAR(120) NOT NULL,
   tipo ENUM('stock_minimo','agotado','stock_menor_a','ajuste_grande','baja_acelerada','sin_movimiento',
             'full_cobertura_baja','full_minimo','full_agotado','full_no_disponible','full_diferencia_recepcion','full_sin_stock_bodega') NOT NULL,
-  alcance ENUM('todos','marca','sku') NOT NULL DEFAULT 'todos',
+  alcance ENUM('todos','marca','sku','linea') NOT NULL DEFAULT 'todos',
   alcance_valor VARCHAR(120) NULL,
   umbral DECIMAL(10,2) NULL,
   roles VARCHAR(100) NOT NULL DEFAULT 'admin,compras',

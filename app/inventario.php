@@ -3,20 +3,21 @@ declare(strict_types=1);
 
 /* ---------- Lectura de productos ---------- */
 
-// Campos y uniones para leer un producto con sus catálogos. 'marca', 'color', 'tipo_producto',
+// Campos y uniones para leer un producto con sus catálogos. 'linea' (de la marca), 'marca', 'color', 'tipo_producto',
 // 'piso' y 'seccion' salen de las listas; el producto solo guarda los id.
-const SQL_PRODUCTO_CAMPOS = 'p.*, mc.valor marca, co.valor color, ti.valor tipo_producto, ub.piso, ub.seccion';
+const SQL_PRODUCTO_CAMPOS = 'p.*, li.valor linea, mc.padre_id linea_id, mc.valor marca, co.valor color, ti.valor tipo_producto, ub.piso, ub.seccion';
 const SQL_PRODUCTO_UNIONES = ' LEFT JOIN catalogo mc ON mc.id = p.marca_id'
+    . ' LEFT JOIN catalogo li ON li.id = mc.padre_id'
     . ' LEFT JOIN catalogo co ON co.id = p.color_id'
     . ' LEFT JOIN catalogo ti ON ti.id = p.tipo_id'
     . ' LEFT JOIN ubicaciones ub ON ub.id = p.ubicacion_id';
 // Código principal que se muestra en las listas: el primer UPC; si no hay, el interno; si no, otro.
 const SQL_CODIGO_PRINCIPAL = "(SELECT c.codigo FROM codigos c WHERE c.producto_id = p.id ORDER BY FIELD(c.tipo, 'upc', 'interno', 'otro'), c.id LIMIT 1)";
 
-/** "marca · color · tipo" (lo que exista). */
+/** "línea · marca · color · tipo" (lo que exista). */
 function descripcion_producto(array $p): string
 {
-    return implode(' · ', array_filter([$p['marca'] ?? null, $p['color'] ?? null, $p['tipo_producto'] ?? null],
+    return implode(' · ', array_filter([$p['linea'] ?? null, $p['marca'] ?? null, $p['color'] ?? null, $p['tipo_producto'] ?? null],
         fn($x) => $x !== null && $x !== ''));
 }
 
@@ -67,11 +68,11 @@ function buscar_productos(string $texto, int $limite = 20): array
     $like = patron_like($texto);
     return filas(
         'SELECT ' . SQL_PRODUCTO_CAMPOS . ' FROM productos p' . SQL_PRODUCTO_UNIONES . '
-          WHERE p.activo = 1 AND (p.nombre LIKE ? OR mc.valor LIKE ? OR p.sku LIKE ?
+          WHERE p.activo = 1 AND (p.nombre LIKE ? OR mc.valor LIKE ? OR li.valor LIKE ? OR p.sku LIKE ?
                 OR EXISTS (SELECT 1 FROM codigos c WHERE c.producto_id = p.id AND c.codigo LIKE ?))
           ORDER BY p.nombre
           LIMIT ' . max(1, min(100, $limite)),
-        [$like, $like, $like, $like]
+        [$like, $like, $like, $like, $like]
     );
 }
 
@@ -245,10 +246,17 @@ function datos_producto_de_formulario(array $post, ?array $actual): array
     $min_txt = trim((string)($post['stock_min'] ?? ''));
     if ($min_txt !== '' && (!is_numeric($min_txt) || (int)$min_txt < 0)) throw new RuntimeException('El aviso de mínimo debe ser un número de 0 en adelante.');
     $min = $min_txt === '' ? null : (int)$min_txt;
+    $marca_id = id_catalogo_valido($post['marca_id'] ?? '', 'marca', $actual ? (int)$actual['marca_id'] : null);
+    // La línea no se guarda en el producto: sale de la marca. Si se eligió una, la marca debe ser de esa línea.
+    $linea_id = entero($post['linea_id'] ?? 0);
+    if ($linea_id > 0) {
+        if (!$marca_id) throw new RuntimeException('Elige la marca dentro de la línea (la línea se guarda a través de su marca).');
+        if ((int)valor('SELECT padre_id FROM catalogo WHERE id = ?', [$marca_id]) !== $linea_id) throw new RuntimeException('Esa marca no es de la línea elegida.');
+    }
     return [
         'nombre' => $nombre,
         'sku' => $sku === '' ? null : $sku,
-        'marca_id' => id_catalogo_valido($post['marca_id'] ?? '', 'marca', $actual ? (int)$actual['marca_id'] : null),
+        'marca_id' => $marca_id,
         'color_id' => id_catalogo_valido($post['color_id'] ?? '', 'color', $actual ? (int)$actual['color_id'] : null),
         'tipo_id' => id_catalogo_valido($post['tipo_id'] ?? '', 'tipo', $actual ? (int)$actual['tipo_id'] : null),
         'ubicacion_id' => id_ubicacion_valido($post['ubicacion_id'] ?? '', $actual ? (int)$actual['ubicacion_id'] : null),

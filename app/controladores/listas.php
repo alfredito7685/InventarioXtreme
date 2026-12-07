@@ -12,6 +12,7 @@ const PESTANAS_LISTAS = [
     'cuenta_ml' => 'Cuentas de Mercado Libre',
     'cuenta_pago' => 'Cuentas de pago',
     'linea_venta' => 'Teléfonos de venta',
+    'linea' => 'Líneas',
     'marca' => 'Marcas',
     'color' => 'Colores',
     'tipo' => 'Tipos',
@@ -69,12 +70,24 @@ function pagina_listas(string $metodo): void
     } else {
         $where = 'c.grupo = ?';
         $par = [$tab];
-        if ($buscar !== '') { $where .= ' AND c.valor LIKE ?'; $par[] = patron_like($buscar); }
-        $col = ['marca' => 'marca_id', 'color' => 'color_id', 'tipo' => 'tipo_id'][$tab];
+        if ($buscar !== '') {
+            // En marcas también se busca por el nombre de su línea.
+            $where .= $tab === 'marca' ? ' AND (c.valor LIKE ? OR l.valor LIKE ?)' : ' AND c.valor LIKE ?';
+            $par[] = patron_like($buscar);
+            if ($tab === 'marca') $par[] = patron_like($buscar);
+        }
+        if ($tab === 'marca' && ($_GET['linea'] ?? '') !== '') {
+            if ($_GET['linea'] === 'sin') $where .= ' AND c.padre_id IS NULL';
+            else { $where .= ' AND c.padre_id = ?'; $par[] = entero($_GET['linea']); }
+        }
+        // Productos que lo usan (una línea: los de todas sus marcas) y, en líneas, cuántas marcas tiene.
+        $usos = $tab === 'linea'
+            ? '(SELECT COUNT(*) FROM productos p JOIN catalogo m ON m.id = p.marca_id WHERE m.padre_id = c.id) usos, (SELECT COUNT(*) FROM catalogo m WHERE m.padre_id = c.id) marcas'
+            : '(SELECT COUNT(*) FROM productos p WHERE p.' . COLUMNA_PRODUCTO_CATALOGO[$tab] . ' = c.id) usos';
         $pg = paginar(
-            "SELECT COUNT(*) FROM catalogo c WHERE $where",
-            "SELECT c.*, (SELECT COUNT(*) FROM productos p WHERE p.$col = c.id) usos
-               FROM catalogo c WHERE $where ORDER BY c.activo DESC, c.valor",
+            "SELECT COUNT(*) FROM catalogo c LEFT JOIN catalogo l ON l.id = c.padre_id WHERE $where",
+            "SELECT c.*, l.valor linea, $usos
+               FROM catalogo c LEFT JOIN catalogo l ON l.id = c.padre_id WHERE $where ORDER BY c.activo DESC, " . ($tab === 'marca' ? 'l.valor IS NOT NULL DESC, l.valor, ' : '') . 'c.valor',
             $par, 25);
     }
     vista($es_registro ? 'listas_registro' : 'listas', [
@@ -84,6 +97,7 @@ function pagina_listas(string $metodo): void
         'editar' => entero($_GET['editar'] ?? 0),
         'pisos' => $tab === 'ubicacion' ? pisos() : [],
         'usuarios' => $usuarios,
+        'lineas' => $tab === 'marca' ? opciones_catalogo('linea', null, true) : [],
     ]);
 }
 
@@ -186,25 +200,32 @@ function accion_lista_registro(string $lista, string $accion): void
     }
 }
 
+// Columna de productos que apunta a cada grupo (la línea no: sale de la marca).
+const COLUMNA_PRODUCTO_CATALOGO = ['marca' => 'marca_id', 'color' => 'color_id', 'tipo' => 'tipo_id'];
+
 function accion_lista_catalogo(string $grupo, string $accion): void
 {
     $nombre_grupo = mb_strtolower(GRUPOS_CATALOGO[$grupo][0]);
     $quien = usuario()['nombre'];
     if ($accion === 'agregar') {
-        $r = agregar_a_catalogo($grupo, (string)($_POST['valor'] ?? ''));
+        $r = agregar_a_catalogo($grupo, (string)($_POST['valor'] ?? ''), entero($_POST['padre_id'] ?? 0) ?: null);
         flash($r['nuevo'] ? ucfirst($nombre_grupo) . " \"{$r['valor']}\" agregada." : "\"{$r['valor']}\" ya existía en la lista.", $r['nuevo'] ? 'ok' : 'aviso');
         return;
     }
     $id = entero($_POST['id'] ?? 0);
     $actual = fila('SELECT * FROM catalogo WHERE id = ? AND grupo = ?', [$id, $grupo]);
     if (!$actual) throw new RuntimeException('Ese valor no existe.');
-    $col = ['marca' => 'marca_id', 'color' => 'color_id', 'tipo' => 'tipo_id'][$grupo];
     switch ($accion) {
+        case 'mover':
+            if ($grupo !== 'marca') throw new RuntimeException('Acción no válida.');
+            mover_marca_de_linea($id, entero($_POST['padre_id'] ?? 0) ?: null);
+            flash('Marca movida de línea.');
+            break;
         case 'renombrar':
             $valor = trim(preg_replace('/\s+/u', ' ', (string)($_POST['valor'] ?? '')));
             if ($valor === '' || mb_strlen($valor) > 100) throw new RuntimeException('Escribe un nombre de 1 a 100 caracteres.');
             if ($valor === $actual['valor']) return;
-            $otro = valor('SELECT id FROM catalogo WHERE grupo = ? AND valor = ? AND id <> ?', [$grupo, $valor, $id]);
+            $otro = valor('SELECT id FROM catalogo WHERE grupo = ? AND valor = ? AND padre_id <=> ? AND id <> ?', [$grupo, $valor, $actual['padre_id'], $id]);
             if ($otro) throw new RuntimeException("Ya existe \"$valor\" en la lista.");
             q('UPDATE catalogo SET valor = ? WHERE id = ?', [$valor, $id]);
             bitacora('listas', "$quien renombró $nombre_grupo " . antes_despues($actual['valor'], $valor), 'catalogo', $id);
@@ -218,7 +239,10 @@ function accion_lista_catalogo(string $grupo, string $accion): void
             flash($activo ? 'Reactivado: vuelve a salir en las listas.' : 'Desactivado: ya no sale al capturar, pero los productos que lo tienen lo conservan.');
             break;
         case 'borrar':
-            if ((int)valor("SELECT COUNT(*) FROM productos WHERE $col = ?", [$id]) > 0) {
+            if ($grupo === 'linea' && (int)valor('SELECT COUNT(*) FROM catalogo WHERE padre_id = ?', [$id]) > 0) {
+                throw new RuntimeException('No se puede borrar porque tiene marcas. Muévelas a otra línea o desactívala.');
+            }
+            if ($grupo !== 'linea' && (int)valor('SELECT COUNT(*) FROM productos WHERE ' . COLUMNA_PRODUCTO_CATALOGO[$grupo] . ' = ?', [$id]) > 0) {
                 throw new RuntimeException('No se puede borrar porque hay productos que lo usan. Desactívalo.');
             }
             q('DELETE FROM catalogo WHERE id = ?', [$id]);

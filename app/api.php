@@ -237,6 +237,7 @@ function api_producto_json(array $p, bool $detalle = false): array
         'id' => (int)$p['id'], 'sku' => $p['sku'], 'nombre' => $p['nombre'],
         'existencia' => (int)$p['stock'], 'apartado' => (int)$p['reservado'], 'disponible' => disponible_producto($p),
         'minimo' => $p['stock_min'] !== null ? (int)$p['stock_min'] : null, 'es_kit' => (bool)$p['es_kit'], 'activo' => (bool)$p['activo'],
+        'linea' => array_key_exists('linea', $p) ? $p['linea'] : linea_de_marca($p['marca_id'] ? (int)$p['marca_id'] : null),
         'marca' => nombre_catalogo($p['marca_id'] ? (int)$p['marca_id'] : null), 'color' => nombre_catalogo($p['color_id'] ? (int)$p['color_id'] : null),
         'tipo' => nombre_catalogo($p['tipo_id'] ? (int)$p['tipo_id'] : null), 'ubicacion' => nombre_ubicacion($p['ubicacion_id'] ? (int)$p['ubicacion_id'] : null),
     ];
@@ -254,9 +255,24 @@ function api_productos_lista(): array
     [$por, $desde, $pag] = api_pagina();
     $q = trim((string)($_GET['q'] ?? ''));
     if ($q !== '') return [200, ['productos' => array_map('api_producto_json', buscar_productos($q, $por))]];
-    $w = isset($_GET['activo']) ? ' WHERE activo = ' . (($_GET['activo'] === '0') ? 0 : 1) : '';
-    $total = (int)valor("SELECT COUNT(*) FROM productos$w");
-    $filas = filas("SELECT * FROM productos$w ORDER BY id LIMIT $por OFFSET $desde");
+    $cond = []; $par = [];
+    if (isset($_GET['activo'])) $cond[] = 'activo = ' . (($_GET['activo'] === '0') ? 0 : 1);
+    // ?linea= acepta el id o el nombre de la línea; "sin" da los que no tienen línea.
+    $linea = trim((string)($_GET['linea'] ?? ''));
+    if ($linea !== '') {
+        if (mb_strtolower($linea) === 'sin') {
+            $cond[] = '(marca_id IS NULL OR marca_id IN (SELECT id FROM catalogo WHERE grupo = \'marca\' AND padre_id IS NULL))';
+        } else {
+            $lid = ctype_digit($linea) ? (int)$linea
+                : (int)valor("SELECT id FROM catalogo WHERE grupo = 'linea' AND valor = ?", [mayus($linea)]);
+            if (!$lid || !valor("SELECT 1 FROM catalogo WHERE id = ? AND grupo = 'linea'", [$lid])) throw new ErrorApi(404, 'linea_no_existe', 'No existe esa línea.');
+            $cond[] = "marca_id IN (SELECT id FROM catalogo WHERE grupo = 'marca' AND padre_id = ?)";
+            $par[] = $lid;
+        }
+    }
+    $w = $cond ? ' WHERE ' . implode(' AND ', $cond) : '';
+    $total = (int)valor("SELECT COUNT(*) FROM productos$w", $par);
+    $filas = filas("SELECT * FROM productos$w ORDER BY id LIMIT $por OFFSET $desde", $par);
     return [200, ['productos' => array_map('api_producto_json', $filas), 'pagina' => $pag, 'por_pagina' => $por, 'total' => $total]];
 }
 

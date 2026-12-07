@@ -3,7 +3,7 @@
 App web para llevar el inventario de la bodega con lectores de código de barras (USB o Bluetooth) y con la cámara del celular.
 
 - **Productos:** nombre, marca, color, tipo (de listas), códigos de barras, SKU, ubicación (piso y anaquel), existencia y aviso de mínimo.
-- **Listas:** marcas, colores, tipos y ubicaciones que se eligen sin teclear.
+- **Listas:** líneas, marcas, colores, tipos y ubicaciones que se eligen sin teclear. Cada marca puede ir dentro de una línea.
 - **Códigos únicos:** un código (UPC, otro código o SKU) solo puede ser de un producto. Un administrador puede marcarlo como compartido entre variantes.
 - **Entradas, Devoluciones y Dañados:** pantallas propias con lector o cámara. Entradas tiene modo "pieza por pieza". Una devolución que llega dañada entra y se aparta como dañado. Un dañado se puede "Recuperar".
 - **Escanear:** entrada, salida, devolución, corrección (conteo físico) y chequeo.
@@ -203,6 +203,17 @@ Pedidos → **Reclamos y devoluciones** → pestaña Devoluciones → **Revisar*
 
 Si ML rechaza la revisión, la ficha muestra el error y el botón **Reintentar envío a ML**: no vuelve a mover el inventario, no vuelve a subir las fotos y, en carritos con revisión por orden, no repite las órdenes que ML ya aceptó.
 
+### Líneas y marcas
+
+Una **línea** agrupa marcas (por ejemplo *Pistolas* → Crosman, Umarex). El producto guarda solo su marca; la línea sale de la marca, así que al mover una marca de línea se mueven todos sus productos. Una misma marca puede existir en dos líneas (son dos marcas distintas en la lista).
+
+- **Listas → Líneas:** crear, renombrar y desactivar. Una línea con marcas no se borra.
+- **Listas → Marcas:** columna Línea para **mover** cada marca; filtro por línea. Las marcas que ya existían quedan **sin línea** hasta que se les asigne.
+- **Producto:** primero Línea, luego Marca (solo las de esa línea), con *+ Nueva línea* y *+ Nueva marca* (que nace dentro de la línea elegida).
+- **Productos** y **Por resurtir:** filtros Línea y Marca, columna *Línea · Marca*; la búsqueda también encuentra por línea.
+- **Reglas de alerta:** alcance *Una línea (todas sus marcas)*.
+- **CSV:** la exportación trae la columna Linea; la importación acepta *Linea* y crea la línea y la marca si no existen. Si el archivo no trae línea y la marca ya existe en una sola línea, se usa esa.
+
 ### Qué hace cada usuario (solo administradores)
 
 Todo lo que se hace en el sistema queda en la **bitácora** con el nombre del usuario que lo hizo: notas y ventas registradas, cambios, pagos y anulaciones, salidas de bodega, cancelaciones, correcciones de existencia, cambios a productos, listas y configuración, entradas al sistema. Pueden ser varios administradores (por ejemplo 5) y todos lo ven igual.
@@ -252,7 +263,7 @@ Cada cambio de estructura viene en `sql/migraciones/`, numerado. Se corren **en 
 | `008_apartados_y_pagos.sql` | **Apartados** y **pagos de cada nota** (anticipo, abonos y liquidación con día y tarjeta). Las notas que ya existían con anticipo y tarjeta reciben ese anticipo como su primer pago. Revisa antes cada tabla, columna y llave: completa lo que le haya faltado a la 007 (aunque haya quedado a medias o se haya modificado) y se puede correr dos veces sin dañar nada. También permite el rol **Full**, agrega a las cuentas el **chat de Telegram** y la **última revisión de actividad** del administrador principal, y pasa ahí lo que ya estaba guardado. Al final muestra las notas con anticipo pero sin tarjeta, que se quedan sin pago registrado |
 | `009_ml_actualizacion.sql` | **Mercado Libre al día con su documentación vigente.** Tres modos de stock por cuenta: por publicación, **User Products** (las publicaciones del mismo producto comparten stock: se manda una vez, con el menor valor) y **multiorigen** (al depósito de la bodega con `seller_warehouse`; `selling_address` solo vale en Argentina y Chile). Las cuentas que ya estaban como "User Products" pasan a multiorigen. Guarda las etiquetas de ML de cada cuenta y el depósito elegido, y marca los **kits virtuales de ML** (su stock lo calcula ML: nunca se les manda). Se puede correr dos veces |
 | `010_ml_funciones.sql` | **Funciones nuevas de Mercado Libre.** Despacho: estado del envío de ML, guía impresa y atraso en cada venta (botón **Imprimir guías** en Pedidos, "Sale hoy 14:00" y avisos antes y después de la hora de despacho). Posventa: **reclamos y devoluciones** (revisión OK o con falla, reingreso o merma, fotos de evidencia). Dinero: **comisión de ML y costo del envío** por venta (utilidad neta en Reportes). Métricas: **reputación por cuenta**, **preguntas** con respuesta desde la app, **visitas y conversión** por publicación y la **reposición de Full que sugiere ML**. Correr después de la 009; se puede correr dos veces |
-| `011_devoluciones_telegram_lineas.sql` | **Devoluciones de ML como pide su documentación vigente:** la revisión ante ML (OK, o con falla con el **motivo que da ML** y las fotos que se le suben) queda **separada** de lo que hace la bodega (vuelve al stock o merma). Guarda el subtipo, el estado del dinero, las órdenes y lo que dijo la revisión de ML de cada devolución. **Evidencias por Telegram:** fotos de cada paquete (solo la referencia de Telegram), sesiones del bot, códigos de un solo uso y chats desconocidos; la bandeja de eventos acepta las actualizaciones del bot. Correr después de la 010; se puede correr dos veces |
+| `011_devoluciones_telegram_lineas.sql` | **Devoluciones de ML como pide su documentación vigente:** la revisión ante ML (OK, o con falla con el **motivo que da ML** y las fotos que se le suben) queda **separada** de lo que hace la bodega (vuelve al stock o merma). Guarda el subtipo, el estado del dinero, las órdenes y lo que dijo la revisión de ML de cada devolución. **Evidencias por Telegram:** fotos de cada paquete (solo la referencia de Telegram), sesiones del bot, códigos de un solo uso y chats desconocidos; la bandeja de eventos acepta las actualizaciones del bot. **Líneas:** el catálogo acepta el grupo `linea` y `padre_id` (la línea de cada marca; las marcas que ya existían quedan sin línea), llave única por grupo + línea + valor, y las reglas de alerta aceptan alcance `linea`. Correr después de la 010; se puede correr dos veces |
 
 ## 8. Entorno para programar y probar
 
@@ -297,7 +308,7 @@ Nunca se prueba directo en Hostinger. En la Mac:
 
 | Método | Ruta | Permiso | Qué hace |
 |---|---|---|---|
-| GET | `/productos` (`?q=`, `?activo=`) | consultar | Productos con existencia, apartado y disponible |
+| GET | `/productos` (`?q=`, `?activo=`, `?linea=` id, nombre o `sin`) | consultar | Productos con existencia, apartado y disponible; cada uno trae `linea` y `marca` |
 | GET | `/productos/buscar?codigo=` | consultar | Por SKU o código de barras |
 | GET | `/productos/por-resurtir` | consultar | Los que llegaron a su mínimo, con sugerido |
 | GET | `/productos/{id}`, `/productos/{id}/disponible`, `/productos/{id}/movimientos` | consultar | Ficha, disponible por publicación, kardex |

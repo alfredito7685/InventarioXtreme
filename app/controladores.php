@@ -331,9 +331,9 @@ function pagina_reglas(string $metodo): void
             if ($accion === 'guardar') {
                 $tipo = (string)($_POST['tipo'] ?? '');
                 if (!isset(TIPOS_ALERTA[$tipo])) throw new RuntimeException('Tipo de alerta no válido.');
-                $alcance = in_array($_POST['alcance'] ?? '', ['todos', 'marca', 'sku'], true) ? $_POST['alcance'] : 'todos';
+                $alcance = in_array($_POST['alcance'] ?? '', ['todos', 'linea', 'marca', 'sku'], true) ? $_POST['alcance'] : 'todos';
                 $valor = trim((string)($_POST['alcance_valor'] ?? ''));
-                if ($alcance !== 'todos' && $valor === '') throw new RuntimeException('Escribe la marca o el SKU al que aplica.');
+                if ($alcance !== 'todos' && $valor === '') throw new RuntimeException('Escribe la línea, la marca o el SKU al que aplica.');
                 $umbral = trim((string)($_POST['umbral'] ?? ''));
                 if (in_array($tipo, ['stock_menor_a', 'ajuste_grande', 'sin_movimiento'], true) && !is_numeric($umbral)) throw new RuntimeException('Esta alerta necesita un número.');
                 $roles = array_intersect((array)($_POST['roles'] ?? []), array_keys(NOMBRES_ROL));
@@ -464,6 +464,7 @@ function pagina_historial(string $metodo): void
 /* ---------- Importar ---------- */
 
 const ALIAS_COLUMNAS = [
+    'linea' => ['linea', 'línea', 'line'],
     'marca' => ['marca', 'brand', 'fabricante'],
     // "Modelo" se sigue aceptando: en la base ahora se llama nombre.
     'nombre' => ['nombre', 'modelo', 'model', 'descripcion', 'descripción', 'producto'],
@@ -517,10 +518,24 @@ function importar_csv(string $archivo, bool $actualizar_stock, int $usuario_id):
             $nombre = mayus(mb_substr(trim(preg_replace('/\s+/u', ' ', $get('nombre'))), 0, 255));
             $min = isset($mapa['stock_min']) ? (max(0, entero($get('stock_min'))) ?: null) : false; // false = no viene la columna
             $stock_txt = $get('stock');
+            $linea = mayus(mb_substr(trim(preg_replace('/\s+/u', ' ', $get('linea'))), 0, 100));
             $marca_id = null;
             if ($marca !== '') {
-                if (!isset($marcas_cache[mb_strtolower($marca)])) $marcas_cache[mb_strtolower($marca)] = agregar_a_catalogo('marca', $marca)['id'];
-                $marca_id = $marcas_cache[mb_strtolower($marca)];
+                // La línea va en la marca: si viene, se crea (o se usa) y la marca queda dentro de ella.
+                $clave = mb_strtolower($linea . '|' . $marca);
+                if (!isset($marcas_cache[$clave])) {
+                    $linea_id = null;
+                    if ($linea !== '') {
+                        if (!isset($marcas_cache['L|' . mb_strtolower($linea)])) $marcas_cache['L|' . mb_strtolower($linea)] = agregar_a_catalogo('linea', $linea)['id'];
+                        $linea_id = (int)$marcas_cache['L|' . mb_strtolower($linea)];
+                    }
+                    // Sin línea en el archivo: si la marca ya existe en una sola línea, se usa esa (no se duplica).
+                    $unica = $linea_id ? [] : filas("SELECT id FROM catalogo WHERE grupo = 'marca' AND valor = ? LIMIT 2", [$marca]);
+                    $marcas_cache[$clave] = count($unica) === 1 ? (int)$unica[0]['id'] : agregar_a_catalogo('marca', $marca, $linea_id)['id'];
+                }
+                $marca_id = $marcas_cache[$clave];
+            } elseif ($linea !== '' && count($res['avisos']) < 200) {
+                $res['avisos'][] = "Fila $fila_n: trae línea $linea sin marca; la línea se guarda en la marca, así que no se aplicó.";
             }
 
             $p = fila('SELECT id, stock FROM productos WHERE sku = ?', [$sku]);

@@ -27,11 +27,13 @@ function filtros_inventario(): array
     $buscar = texto_get('q');
     if ($buscar !== '') {
         $like = patron_like($buscar);
-        $where[] = '(p.nombre LIKE ? OR mc.valor LIKE ? OR p.sku LIKE ? OR EXISTS (SELECT 1 FROM codigos c WHERE c.producto_id = p.id AND c.codigo LIKE ?))';
-        array_push($par, $like, $like, $like, $like);
+        $where[] = '(p.nombre LIKE ? OR mc.valor LIKE ? OR li.valor LIKE ? OR p.sku LIKE ? OR EXISTS (SELECT 1 FROM codigos c WHERE c.producto_id = p.id AND c.codigo LIKE ?))';
+        array_push($par, $like, $like, $like, $like, $like);
     }
     if (($piso = texto_get('piso', 40)) !== '') { $where[] = 'ub.piso = ?'; $par[] = $piso; }
-    foreach (['ubicacion' => 'p.ubicacion_id', 'marca' => 'p.marca_id', 'color' => 'p.color_id', 'tipo' => 'p.tipo_id'] as $k => $col) {
+    // Línea: las marcas de esa línea (la línea sale de la marca). "sin" = productos cuya marca no tiene línea.
+    if (texto_get('linea', 10) === 'sin') $where[] = 'mc.padre_id IS NULL';
+    foreach (['linea' => 'mc.padre_id', 'ubicacion' => 'p.ubicacion_id', 'marca' => 'p.marca_id', 'color' => 'p.color_id', 'tipo' => 'p.tipo_id'] as $k => $col) {
         $v = entero($_GET[$k] ?? 0);
         if ($v > 0) { $where[] = "$col = ?"; $par[] = $v; }
     }
@@ -47,11 +49,12 @@ function filtros_inventario(): array
 
 function orden_inventario(): string
 {
-    $cols = ['nombre' => 'p.nombre', 'marca' => 'mc.valor', 'sku' => 'p.sku', 'stock' => 'p.stock', 'min' => 'p.stock_min', 'ubicacion' => 'ub.piso, ub.seccion'];
+    $cols = ['nombre' => 'p.nombre', 'marca' => 'li.valor, mc.valor', 'sku' => 'p.sku', 'stock' => 'p.stock', 'min' => 'p.stock_min', 'ubicacion' => 'ub.piso, ub.seccion'];
     $o = texto_get('o', 20);
     $col = $cols[$o] ?? 'p.nombre';
     $dir = texto_get('d', 1) === 'd' ? 'DESC' : 'ASC';
     if ($col === 'ub.piso, ub.seccion') return "ub.piso $dir, ub.seccion $dir, p.nombre ASC";
+    if ($col === 'li.valor, mc.valor') return "li.valor $dir, mc.valor $dir, p.nombre ASC";
     return "$col $dir, p.nombre ASC";
 }
 
@@ -88,10 +91,12 @@ function pagina_inventario(string $metodo): void
             'piso' => array_combine(pisos(), pisos()) ?: [],
             'ubicacion' => array_column(array_map(fn($u) => ['id' => $u['id'], 't' => texto_ubicacion($u['piso'], $u['seccion'])],
                 filas('SELECT id, piso, seccion FROM ubicaciones ORDER BY piso, seccion')), 't', 'id'),
-            'marca' => opciones_catalogo('marca', null, true),
+            'linea' => ['sin' => 'Sin línea'] + opciones_catalogo('linea', null, true),
+            'marca' => opciones_marcas_con_linea(),
             'color' => opciones_catalogo('color', null, true),
             'tipo' => opciones_catalogo('tipo', null, true),
         ],
+        'lineas_marcas' => lineas_de_marcas(),
         'titulo' => 'Productos',
     ]);
 }
@@ -101,15 +106,15 @@ function pagina_exportar(string $metodo): void
     exigir('ver');
     [$where, $par] = filtros_inventario();
     $dinero = puede('costos');
-    $enc = ['Nombre', 'Marca', 'Color', 'Tipo', 'SKU', 'Codigos', 'Ubicacion', 'Existencia', 'Apartado', 'Disponible', 'Minimo', 'Kit', 'Activo'];
+    $enc = ['Nombre', 'Linea', 'Marca', 'Color', 'Tipo', 'SKU', 'Codigos', 'Ubicacion', 'Existencia', 'Apartado', 'Disponible', 'Minimo', 'Kit', 'Activo'];
     if ($dinero) array_push($enc, 'Costo', 'Precio');
     $out = csv_descarga('productos-' . date('Y-m-d-Hi') . '.csv', $enc);
-    $st = q('SELECT p.nombre, mc.valor marca, co.valor color, ti.valor tipo_producto, p.sku,
+    $st = q('SELECT p.nombre, li.valor linea, mc.valor marca, co.valor color, ti.valor tipo_producto, p.sku,
                     (SELECT GROUP_CONCAT(c.codigo SEPARATOR \' \') FROM codigos c WHERE c.producto_id = p.id) codigos,
                     ub.piso, ub.seccion, p.stock, p.reservado, p.stock_min, p.es_kit, p.activo, p.costo, p.precio
                FROM productos p' . SQL_PRODUCTO_UNIONES . " WHERE $where ORDER BY " . orden_inventario(), $par);
     while ($r = $st->fetch()) {
-        $fila = [$r['nombre'], $r['marca'], $r['color'], $r['tipo_producto'], $r['sku'], $r['codigos'],
+        $fila = [$r['nombre'], $r['linea'], $r['marca'], $r['color'], $r['tipo_producto'], $r['sku'], $r['codigos'],
             texto_ubicacion($r['piso'], $r['seccion']), $r['es_kit'] ? '' : $r['stock'], $r['es_kit'] ? '' : $r['reservado'],
             $r['es_kit'] ? '' : (int)$r['stock'] - (int)$r['reservado'], $r['stock_min'] ?: '',
             $r['es_kit'] ? 'Si' : 'No', $r['activo'] ? 'Si' : 'No'];
@@ -126,7 +131,9 @@ function pagina_exportar(string $metodo): void
 function opciones_formulario_producto(?array $p): array
 {
     return [
+        'linea' => opciones_catalogo('linea', $p && $p['linea_id'] ? (int)$p['linea_id'] : null),
         'marca' => opciones_catalogo('marca', $p ? (int)$p['marca_id'] : null),
+        'marca_linea' => lineas_de_marcas(),
         'color' => opciones_catalogo('color', $p ? (int)$p['color_id'] : null),
         'tipo' => opciones_catalogo('tipo', $p ? (int)$p['tipo_id'] : null),
         'ubicaciones' => lista_ubicaciones($p ? (int)$p['ubicacion_id'] : null),
@@ -299,7 +306,7 @@ function pagina_api_catalogo(string $metodo): void
     $grupo = (string)($_POST['grupo'] ?? '');
     if (!isset(GRUPOS_CATALOGO[$grupo])) json_respuesta(['error' => 'Lista no válida.'], 400);
     try {
-        json_respuesta(['ok' => true] + agregar_a_catalogo($grupo, (string)($_POST['valor'] ?? '')));
+        json_respuesta(['ok' => true] + agregar_a_catalogo($grupo, (string)($_POST['valor'] ?? ''), entero($_POST['padre'] ?? 0) ?: null));
     } catch (Throwable $ex) {
         json_respuesta(['error' => $ex instanceof PDOException ? 'No se pudo guardar.' : $ex->getMessage()], 422);
     }

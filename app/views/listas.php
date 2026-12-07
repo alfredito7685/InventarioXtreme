@@ -2,6 +2,9 @@
 /** Listas: lo que se elige al capturar sin teclearlo. Pestañas por GET (?tab=). */
 $es_ubic = $tab === 'ubicacion';
 $singular = $es_ubic ? 'ubicación' : mb_strtolower(GRUPOS_CATALOGO[$tab][0]);
+$es_marca = $tab === 'marca';
+$es_linea = $tab === 'linea';
+$extra_col = $es_marca || $es_linea ? 1 : 0;
 ?>
 <h1>Listas</h1>
 <p class="sutil">Lo que se elige al capturar, sin tener que teclearlo. Lo que ya se usa no se borra: se desactiva y deja de salir al capturar, pero se conserva en los productos y en el historial.</p>
@@ -21,6 +24,9 @@ $singular = $es_ubic ? 'ubicación' : mb_strtolower(GRUPOS_CATALOGO[$tab][0]);
       <datalist id="lista-pisos"><?php foreach ($pisos as $piso): ?><option value="<?= e($piso) ?>"><?php endforeach; ?></datalist>
       <label>Anaquel o sección <input name="seccion" maxlength="40" placeholder="A1 (opcional)"></label>
     <?php else: ?>
+      <?php if ($es_marca): ?>
+        <label>Línea <select name="padre_id"><option value="">Sin línea</option><?php foreach ($lineas as $lid => $lt): ?><option value="<?= (int)$lid ?>" <?= (string)($_GET['linea'] ?? '') === (string)$lid ? 'selected' : '' ?>><?= e($lt) ?></option><?php endforeach; ?></select></label>
+      <?php endif; ?>
       <label class="campo-crece"><?= e(GRUPOS_CATALOGO[$tab][0]) ?> <input name="valor" required maxlength="100" placeholder="Nombre"></label>
     <?php endif; ?>
     <button class="btn btn-primario">Agregar</button>
@@ -31,6 +37,10 @@ $singular = $es_ubic ? 'ubicación' : mb_strtolower(GRUPOS_CATALOGO[$tab][0]);
   <form method="get" class="buscador-escaneo" role="search">
     <input type="hidden" name="p" value="listas"><input type="hidden" name="tab" value="<?= e($tab) ?>">
     <input type="search" name="q" value="<?= e(is_scalar($_GET['q'] ?? null) ? $_GET['q'] : '') ?>" placeholder="Buscar en <?= e(mb_strtolower(PESTANAS_LISTAS[$tab])) ?>">
+    <?php if ($es_marca): $lf = (string)($_GET['linea'] ?? ''); ?>
+      <select name="linea" aria-label="Línea" onchange="this.form.submit()"><option value="">Todas las líneas</option><option value="sin" <?= $lf === 'sin' ? 'selected' : '' ?>>Sin línea</option>
+        <?php foreach ($lineas as $lid => $lt): ?><option value="<?= (int)$lid ?>" <?= $lf === (string)$lid ? 'selected' : '' ?>><?= e($lt) ?></option><?php endforeach; ?></select>
+    <?php endif; ?>
     <button class="btn">Buscar</button>
   </form>
 </div>
@@ -39,11 +49,12 @@ $singular = $es_ubic ? 'ubicación' : mb_strtolower(GRUPOS_CATALOGO[$tab][0]);
 <table class="tabla tabla-responsiva">
   <thead><tr>
     <?php if ($es_ubic): ?><th>Piso</th><th>Anaquel o sección</th><?php else: ?><th><?= e(GRUPOS_CATALOGO[$tab][0]) ?></th><?php endif; ?>
+    <?php if ($es_marca): ?><th>Línea</th><?php elseif ($es_linea): ?><th class="num">Marcas</th><?php endif; ?>
     <th class="num">Productos</th><th>Estado</th><th></th>
   </tr></thead>
   <tbody>
   <?php if (!$pg['filas']): ?>
-    <tr class="fila-vacia"><td colspan="<?= $es_ubic ? 5 : 4 ?>"><?php parcial('vacio', ['titulo' => 'Sin registros.', 'texto' => 'Agrega el primero con el formulario de arriba.']); ?></td></tr>
+    <tr class="fila-vacia"><td colspan="<?= ($es_ubic ? 5 : 4) + $extra_col ?>"><?php parcial('vacio', ['titulo' => 'Sin registros.', 'texto' => 'Agrega el primero con el formulario de arriba.']); ?></td></tr>
   <?php endif; ?>
   <?php foreach ($pg['filas'] as $r): $id = (int)$r['id']; $en_edicion = $editar === $id; ?>
     <tr class="<?= $r['activo'] ? '' : 'fila-inactiva' ?>">
@@ -66,6 +77,18 @@ $singular = $es_ubic ? 'ubicación' : mb_strtolower(GRUPOS_CATALOGO[$tab][0]);
         <td data-etiqueta="Sección"><?= $r['seccion'] !== '' ? e($r['seccion']) : '<span class="sutil">—</span>' ?></td>
       <?php else: ?>
         <td data-etiqueta="Nombre" class="celda-principal"><strong><?= e($r['valor']) ?></strong></td>
+      <?php endif; ?>
+      <?php if ($es_marca): ?>
+        <td data-etiqueta="Línea">
+          <form method="post" action="?p=listas&amp;tab=marca" class="en-linea"><?= campo_csrf() ?><input type="hidden" name="accion" value="mover"><input type="hidden" name="id" value="<?= $id ?>">
+            <select name="padre_id" aria-label="Línea de <?= e($r['valor']) ?>" onchange="this.form.submit()">
+              <option value="">Sin línea</option>
+              <?php foreach ($lineas as $lid => $lt): ?><option value="<?= (int)$lid ?>" <?= (int)$r['padre_id'] === (int)$lid ? 'selected' : '' ?>><?= e($lt) ?></option><?php endforeach; ?>
+            </select><noscript><button class="btn btn-chico">Mover</button></noscript>
+          </form>
+        </td>
+      <?php elseif ($es_linea): ?>
+        <td data-etiqueta="Marcas" class="num"><a href="?p=listas&amp;tab=marca&amp;linea=<?= $id ?>"><?= (int)$r['marcas'] ?></a></td>
       <?php endif; ?>
       <td data-etiqueta="Productos" class="num">
         <?php if ((int)$r['usos'] > 0): ?>

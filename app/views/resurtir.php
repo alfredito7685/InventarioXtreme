@@ -41,7 +41,7 @@ if (puede('sugeridos')) $chips['sugeridos'] = 'Mínimos sugeridos · todos los p
 <?php endif; ?>
 
 <div class="barra-herramientas">
-  <?php parcial('buscador_escaneo', ['conservar' => ['piso', 'marca', 'color', 'tipo', 'ver'], 'placeholder' => 'Busca por nombre, marca o código']); ?>
+  <?php parcial('buscador_escaneo', ['conservar' => ['piso', 'linea', 'marca', 'color', 'tipo', 'ver'], 'placeholder' => 'Busca por nombre, línea, marca o código']); ?>
   <?php parcial('filtros', ['conservar' => ['q', 'ver'], 'filtros' => $filtros]); ?>
 </div>
 

@@ -1,5 +1,6 @@
 /* Formulario de producto (alta y edición):
-   - "Agregar nueva…" en marca, color y tipo
+   - "Agregar nueva…" en línea, marca, color y tipo (una marca nueva queda dentro de la línea elegida)
+   - Línea filtra el select de Marca (con "Sin línea", solo las marcas sin línea)
    - Piso filtra el select de Anaquel o sección
    - "Otros códigos" como chips (Enter para agregar)
    - Escaneo con lector o cámara en los campos de código
@@ -18,21 +19,51 @@
       var valor = window.prompt('Nuevo valor para ' + etiqueta.toLowerCase() + ':');
       if (!valor || !valor.trim()) { sel.value = anterior; return; }
       sel.disabled = true;
-      App.api('api_catalogo', { grupo: sel.dataset.catalogo, valor: valor.trim() }).then(function (j) {
+      var datos = { grupo: sel.dataset.catalogo, valor: valor.trim() };
+      var selLinea = sel.form && sel.form.querySelector('select[data-catalogo="linea"]');
+      if (sel.dataset.catalogo === 'marca' && selLinea && /^\d+$/.test(selLinea.value)) datos.padre = selLinea.value;
+      App.api('api_catalogo', datos).then(function (j) {
         var op = sel.querySelector('option[value="' + j.id + '"]');
         if (!op) {
           op = document.createElement('option');
           op.value = j.id;
           op.textContent = j.valor;
+          if (sel.dataset.catalogo === 'marca') op.dataset.linea = String(j.padre_id || 0);
           sel.insertBefore(op, sel.querySelector('option[value="__nueva"]'));
         }
         sel.value = String(j.id);
         anterior = sel.value;
+        sel.dispatchEvent(new Event('change'));
       }).catch(function (e) {
         alert(e.message);
         sel.value = anterior;
       }).then(function () { sel.disabled = false; });
     });
+  });
+
+  /* ---------- Línea → Marca ---------- */
+  document.querySelectorAll('select[data-catalogo="linea"]').forEach(function (lin) {
+    var marca = lin.form && lin.form.querySelector('select[data-catalogo="marca"]');
+    if (!marca) return;
+    function filtrar() {
+      var l = /^\d+$/.test(lin.value) ? lin.value : '0';
+      Array.prototype.forEach.call(marca.options, function (op) {
+        if (!op.value || op.value === '__nueva') return;
+        var ver = op.dataset.linea === l;
+        op.hidden = !ver; op.disabled = !ver && !op.selected;
+      });
+      var actual = marca.options[marca.selectedIndex];
+      if (actual && actual.value && actual.dataset.linea !== l) marca.value = '';
+    }
+    // Al abrir: si la marca tiene línea, se elige la línea.
+    var elegida = marca.options[marca.selectedIndex];
+    if (elegida && elegida.value && elegida.dataset.linea && elegida.dataset.linea !== '0' && !lin.value) lin.value = elegida.dataset.linea;
+    lin.addEventListener('change', function () { if (lin.value !== '__nueva') filtrar(); });
+    marca.addEventListener('change', function () {
+      var op = marca.options[marca.selectedIndex];
+      if (op && op.value && op.value !== '__nueva' && op.dataset.linea && op.dataset.linea !== '0' && lin.value !== op.dataset.linea) { lin.value = op.dataset.linea; filtrar(); }
+    });
+    filtrar();
   });
 
   /* ---------- Piso → Anaquel o sección ---------- */

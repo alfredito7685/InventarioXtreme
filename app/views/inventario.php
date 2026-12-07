@@ -7,7 +7,7 @@ $orden = function (string $col, string $txt): string {
     return '<a href="' . e(url_pagina(['o' => $col, 'd' => $d, 'pag' => null])) . '">' . e($txt) . $flecha . '</a>';
 };
 $puede_editar = puede('editar_producto');
-$claves_filtro = ['piso', 'ubicacion', 'marca', 'color', 'tipo'];
+$claves_filtro = ['piso', 'ubicacion', 'linea', 'marca', 'color', 'tipo'];
 ?>
 <div class="titulo-fila">
   <h1>Productos <span class="sutil">· <?= number_format($total_catalogo) ?> en el catálogo</span></h1>
@@ -18,11 +18,12 @@ $claves_filtro = ['piso', 'ubicacion', 'marca', 'color', 'tipo'];
 </div>
 
 <div class="barra-herramientas">
-  <?php parcial('buscador_escaneo', ['conservar' => array_merge($claves_filtro, ['f', 'o', 'd']), 'placeholder' => 'Busca por nombre, marca o código', 'autofocus' => true]); ?>
+  <?php parcial('buscador_escaneo', ['conservar' => array_merge($claves_filtro, ['f', 'o', 'd']), 'placeholder' => 'Busca por nombre, línea, marca o código', 'autofocus' => true]); ?>
   <?php parcial('filtros', ['conservar' => ['q', 'f', 'o', 'd'], 'filtros' => [
       ['nombre' => 'piso', 'etiqueta' => 'Piso', 'opciones' => $opciones['piso']],
       ['nombre' => 'ubicacion', 'etiqueta' => 'Anaquel o sección', 'opciones' => $opciones['ubicacion']],
-      ['nombre' => 'marca', 'etiqueta' => 'Marca', 'opciones' => $opciones['marca']],
+      ['nombre' => 'linea', 'etiqueta' => 'Línea', 'opciones' => $opciones['linea']],
+      ['nombre' => 'marca', 'etiqueta' => 'Marca', 'opciones' => $opciones['marca'], 'depende' => 'linea', 'padres' => $lineas_marcas],
       ['nombre' => 'color', 'etiqueta' => 'Color', 'opciones' => $opciones['color']],
       ['nombre' => 'tipo', 'etiqueta' => 'Tipo', 'opciones' => $opciones['tipo']],
   ]]); ?>
@@ -51,6 +52,7 @@ $claves_filtro = ['piso', 'ubicacion', 'marca', 'color', 'tipo'];
 <table class="tabla tabla-inventario tabla-responsiva">
   <thead><tr>
     <th><?= $orden('nombre', 'Producto') ?></th>
+    <th><?= $orden('marca', 'Línea · Marca') ?></th>
     <th>Código</th>
     <th><?= $orden('ubicacion', 'Ubicación') ?></th>
     <th class="num"><?= $orden('stock', 'Existencia') ?></th>
@@ -59,13 +61,13 @@ $claves_filtro = ['piso', 'ubicacion', 'marca', 'color', 'tipo'];
   </tr></thead>
   <tbody>
   <?php if (!$rows): ?>
-    <tr class="fila-vacia"><td colspan="6"><?php parcial('vacio', ['titulo' => 'No hay productos con ese filtro.', 'texto' => 'Prueba con otra búsqueda o quita los filtros.']); ?></td></tr>
+    <tr class="fila-vacia"><td colspan="7"><?php parcial('vacio', ['titulo' => 'No hay productos con ese filtro.', 'texto' => 'Prueba con otra búsqueda o quita los filtros.']); ?></td></tr>
   <?php endif; ?>
   <?php foreach ($rows as $r):
       $min = (int)$r['stock_min'];
       $en_min = !$r['es_kit'] && $min > 0 && (int)$r['stock'] <= $min;
       $agotado = !$r['es_kit'] && (int)$r['stock'] <= 0;
-      $desc = descripcion_producto($r);
+      $desc = implode(' · ', array_filter([$r['color'], $r['tipo_producto']], fn($x) => $x !== null && $x !== ''));
       $ubic = texto_ubicacion($r['piso'], $r['seccion']); ?>
     <tr class="<?= $agotado ? 'fila-rojo' : ($en_min ? 'fila-aviso' : '') ?>" data-href="?p=producto&amp;id=<?= (int)$r['id'] ?>">
       <td data-etiqueta="Producto" class="celda-principal">
@@ -73,6 +75,7 @@ $claves_filtro = ['piso', 'ubicacion', 'marca', 'color', 'tipo'];
         <?= $r['es_kit'] ? ' <span class="chip chip-mini">Kit</span>' : '' ?><?= $r['activo'] ? '' : ' <span class="chip chip-mini">Desactivado</span>' ?>
         <?php if ($desc !== ''): ?><div class="mov-sub"><?= e($desc) ?></div><?php endif; ?>
       </td>
+      <td data-etiqueta="Línea · Marca"><?= ($lm = texto_marca($r['linea'], $r['marca'])) !== '' ? e($lm) : '<span class="sutil">—</span>' ?></td>
       <td data-etiqueta="Código" class="mono"><?= $r['codigo_principal'] !== null ? e($r['codigo_principal']) : ($r['sku'] ? e($r['sku']) . ' <span class="sutil">(SKU)</span>' : '<span class="sutil">Sin código</span>') ?></td>
       <td data-etiqueta="Ubicación"><?= $ubic !== '' ? e($ubic) : '<span class="sutil">—</span>' ?></td>
       <td data-etiqueta="Existencia" class="num fuerte"><?= $r['es_kit'] ? '—' : (int)$r['stock'] ?></td>

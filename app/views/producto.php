@@ -61,12 +61,12 @@ $nombres_tipo_codigo = ['upc' => 'Código de barras', 'interno' => 'Interno', 'o
       <label class="campo-ancho">Nombre <span class="rojo">*</span>
         <input name="nombre" value="<?= e($p['nombre']) ?>" required maxlength="255" <?= $dis ?>>
       </label>
-      <?php foreach (['marca' => 'Marca', 'color' => 'Color', 'tipo' => 'Tipo'] as $g => $txt): ?>
+      <?php foreach (['linea' => 'Línea', 'marca' => 'Marca', 'color' => 'Color', 'tipo' => 'Tipo'] as $g => $txt): ?>
         <label><?= e($txt) ?>
           <select name="<?= $g ?>_id" data-catalogo="<?= $g ?>" <?= $dis ?>>
             <option value="">Sin <?= e(mb_strtolower($txt)) ?></option>
             <?php foreach ($opciones[$g] as $id => $t): ?>
-              <option value="<?= (int)$id ?>" <?= (int)$p[$g . '_id'] === (int)$id ? 'selected' : '' ?>><?= e($t) ?></option>
+              <option value="<?= (int)$id ?>" <?= (int)$p[$g . '_id'] === (int)$id ? 'selected' : '' ?> <?= $g === 'marca' ? 'data-linea="' . (int)($opciones['marca_linea'][$id] ?? 0) . '"' : '' ?>><?= e($t) ?></option>
             <?php endforeach; ?>
             <?php if ($editar && puede('listas')): ?><option value="__nueva">+ Agregar nueva…</option><?php endif; ?>
           </select>
@@ -201,4 +201,4 @@ $nombres_tipo_codigo = ['upc' => 'Código de barras', 'interno' => 'Interno', 'o
   <?php parcial('paginacion', ['pg' => $pg_movs]); ?>
 </section>
 
-<?php if ($editar): ?><script src="assets/producto.js?v=1" defer></script><?php endif; ?>
+<?php if ($editar): ?><script src="assets/producto.js?v=2" defer></script><?php endif; ?>

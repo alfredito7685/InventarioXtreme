@@ -33,6 +33,7 @@ function regla_aplica(array $regla, array $p): bool
     $v = mb_strtolower(trim((string)$regla['alcance_valor']));
     return match ($regla['alcance']) {
         'marca' => mb_strtolower(trim((string)($p['marca'] ?? ''))) === $v,
+        'linea' => mb_strtolower(trim((string)($p['linea'] ?? ''))) === $v,   // todas las marcas de esa línea
         'sku' => mb_strtolower(trim((string)($p['sku'] ?? ''))) === $v,
         default => true,
     };
@@ -43,6 +44,7 @@ function sql_alcance(array $regla, string $alias = 'p'): array
     return match ($regla['alcance']) {
         // La marca vive en el catálogo; la comparación no distingue mayúsculas (collation _ci).
         'marca' => [" AND EXISTS (SELECT 1 FROM catalogo cm WHERE cm.id = $alias.marca_id AND cm.valor = ?)", [trim((string)$regla['alcance_valor'])]],
+        'linea' => [" AND EXISTS (SELECT 1 FROM catalogo cm JOIN catalogo cl ON cl.id = cm.padre_id WHERE cm.id = $alias.marca_id AND cl.valor = ?)", [trim((string)$regla['alcance_valor'])]],
         'sku' => [" AND LOWER($alias.sku) = LOWER(?)", [trim((string)$regla['alcance_valor'])]],
         default => ['', []],
     };

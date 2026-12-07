@@ -265,12 +265,12 @@ function ml_llamar(int $cuenta_id, string $metodo, string $ruta, ?array $cuerpo,
     $ini = microtime(true);
     $r = http_externo($metodo, ML_API . $ruta, $enc, $cuerpo !== null ? json_encode($cuerpo, JSON_UNESCAPED_UNICODE) : null);
     $ms = (int)round((microtime(true) - $ini) * 1000);
-    $datos = $r['cuerpo'] !== '' ? json_decode((string)$r['cuerpo'], true) : null;
+    $datos = $r['cuerpo'] !== '' && $r['cuerpo'][0] !== '%' && !str_starts_with((string)$r['cuerpo'], 'PK') ? json_decode((string)$r['cuerpo'], true) : null;
     $err = $r['error'] ?? null;
     if ($err === null && ($r['http'] < 200 || $r['http'] >= 300) && is_array($datos)) $err = mb_substr((string)($datos['message'] ?? $datos['error'] ?? ''), 0, 300) ?: null;
     log_llamada('ml', $cuenta_id, null, $metodo, $ruta, $r['http'] ?: null, $ms, $err);
     return ['http' => (int)$r['http'], 'datos' => $datos, 'error' => $r['error'] ?? null, 'retry_after' => $r['encabezados']['retry-after'] ?? null,
-            'encabezados' => $r['encabezados'] ?? []];
+            'encabezados' => $r['encabezados'] ?? [], 'cuerpo' => (string)$r['cuerpo']];   // cuerpo crudo: PDF y ZPL de las guías
 }
 
 /**

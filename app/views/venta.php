@@ -133,6 +133,15 @@ $llego = !$sin_turno;
       <dt>Empacó</dt><dd><?= $quien_cuando($v['empacada_nombre'], $v['empacada']) ?></dd>
       <dt>Entregó a paquetería</dt><dd><?= $quien_cuando($v['despachada_nombre'], $v['despachada']) ?></dd>
       <?php if ($v['paqueteria'] || $v['guia']): ?><dt>Paquetería</dt><dd><?= e(trim(($v['paqueteria'] ?? '') . ' ' . ($v['guia'] ? '· guía ' . $v['guia'] : ''))) ?></dd><?php endif; ?>
+      <?php if ($v['cuenta_ml_id'] && !$v['es_full'] && $v['fecha_limite_despacho']): ?><dt>Hora de despacho</dt><dd class="<?= strtotime($v['fecha_limite_despacho']) < time() && $v['estado'] !== 'despachada' ? 'rojo fuerte' : '' ?>"><?= e($v['estado'] === 'despachada' ? fecha_corta($v['fecha_limite_despacho']) : (string)texto_despacho($v['fecha_limite_despacho'])) ?><?= $v['ml_atraso'] ? ' · ' . e($v['ml_atraso']) : '' ?></dd><?php endif; ?>
+      <?php if ($v['ml_envio_estado']): ?><dt>Envío en ML</dt><dd><?= e(str_replace('_', ' ', $v['ml_envio_estado'] . ($v['ml_envio_subestado'] ? ' · ' . $v['ml_envio_subestado'] : ''))) ?><?= $v['guia_impresa'] ? ' · guía impresa ' . e(hace_tiempo($v['guia_impresa'])) : '' ?></dd><?php endif; ?>
+      <?php if (puede('costos') && ($v['comision_ml'] !== null || $v['costo_envio_ml'] !== null)): ?><dt>Mercado Libre cobró</dt><dd>Comisión <?= e(texto_dinero((float)$v['comision_ml'])) ?> · envío <?= e(texto_dinero((float)$v['costo_envio_ml'])) ?></dd><?php endif; ?>
+      <?php if ($v['cuenta_ml_id'] && $v['numero_venta'] && !$v['es_nota']): ?>
+        <dt>Factura de ML</dt><dd><a href="?p=factura_ml&amp;venta=<?= (int)$v['id'] ?>&amp;formato=pdf">PDF</a> · <a href="?p=factura_ml&amp;venta=<?= (int)$v['id'] ?>&amp;formato=xml">XML</a></dd>
+      <?php endif; ?>
+      <?php if (puede('posventa') && ($rec = filas('SELECT claim_id, estado FROM reclamos_ml WHERE venta_id = ?', [(int)$v['id']]))): ?>
+        <dt>Reclamos</dt><dd><a href="?p=posventa&amp;estado=todos"><?= e(implode(', ', array_map(fn($x) => $x['claim_id'] . ($x['estado'] === 'opened' ? ' (abierto)' : ''), $rec))) ?></a></dd>
+      <?php endif; ?>
     </dl>
   </section>
 </div>

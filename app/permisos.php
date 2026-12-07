@@ -14,15 +14,17 @@ declare(strict_types=1);
 //   - Full: el área de Mercado Libre Full (otra persona): Por modelo (SKU por cuenta, mínimos en Full), armar,
 //     preparar y enviar envíos a Full, retornos y ligar publicaciones. Sin precios ni ajustes.
 // 'costos' = ver y editar costo y precio, y las cifras en dinero de Reportes.
+// 'posventa' = reclamos y devoluciones de ML (bodega revisa lo que regresa); 'preguntas' = responder preguntas de ML.
+// Imprimir guías de ML va con 'ventas_empacar_despachar' (paquetería).
 const PERMISOS = [
     'admin' => ['ver', 'entrada', 'salida', 'devolucion', 'ajuste', 'chequeo', 'editar_producto',
                 'alertas', 'reglas', 'sugeridos', 'historial', 'importar', 'usuarios', 'deshacer', 'listas', 'danado',
                 'dashboard', 'ventas_registrar', 'ventas_validar', 'ventas_empacar_despachar', 'ventas_cancelar',
                 'cuentas', 'seguridad', 'configuracion', 'integraciones', 'ligar_publicaciones',
-                'full_planear', 'full_preparar', 'costos', 'conteo', 'conteo_aprobar', 'compras', 'resurtir'],
+                'full_planear', 'full_preparar', 'costos', 'conteo', 'conteo_aprobar', 'compras', 'resurtir', 'posventa', 'preguntas'],
     'compras' => ['ver', 'entrada', 'chequeo', 'editar_producto', 'alertas', 'reglas', 'sugeridos', 'historial', 'listas', 'resurtir',
-                  'dashboard', 'ventas_registrar', 'ligar_publicaciones', 'costos', 'compras'],
-    'bodega' => ['ver', 'entrada', 'devolucion', 'danado', 'chequeo', 'ventas_validar', 'conteo'],
+                  'dashboard', 'ventas_registrar', 'ligar_publicaciones', 'costos', 'compras', 'posventa', 'preguntas'],
+    'bodega' => ['ver', 'entrada', 'devolucion', 'danado', 'chequeo', 'ventas_validar', 'conteo', 'posventa'],
     'paqueteria' => ['ver', 'ventas_empacar_despachar'],
     'full' => ['ver', 'chequeo', 'alertas', 'full_planear', 'full_preparar', 'ligar_publicaciones'],
 ];

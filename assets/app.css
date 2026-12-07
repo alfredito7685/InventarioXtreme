@@ -857,3 +857,11 @@ textarea[name="nota_leyenda"]::placeholder,
 @media (max-width: 1100px) { .kpis-5 { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
 @media (max-width: 760px) { .kpis-5 { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
 .aviso-fila { display: flex; justify-content: space-between; align-items: center; gap: .6rem 1rem; flex-wrap: wrap; }
+
+/* ---------- Mercado Libre: posventa y preguntas (010) ---------- */
+.fotos-evidencia { display: flex; flex-wrap: wrap; gap: .5rem; margin-top: .6rem; }
+.fotos-evidencia img { width: 120px; height: 120px; object-fit: cover; border-radius: 8px; border: 1px solid var(--borde, #ddd); }
+.lista-preguntas { display: grid; gap: .6rem; }
+.pregunta p { margin: .4rem 0; }
+.pregunta textarea { width: 100%; min-height: 3.2rem; }
+.opciones-tarjeta { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: .6rem; margin: .8rem 0; }

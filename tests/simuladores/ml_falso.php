@@ -19,6 +19,8 @@ function ml_falso_iniciar(int $user_id = 111): void
 {
     $GLOBALS['ml_falso'] = ['user_id' => $user_id, 'nickname' => 'VENDEDOR_PRUEBA', 'items' => [], 'ordenes' => [], 'packs' => [],
                             'envios' => [], 'sla' => [], 'stock_up' => [], 'version_up' => [], 'tags' => [], 'depositos' => [],
+                            'costos' => [], 'reclamos' => [], 'devoluciones' => [], 'revisiones' => [], 'preguntas' => [], 'respuestas' => [],
+                            'reputacion' => null, 'visitas' => [], 'reposicion' => [], 'perdidas' => [], 'facturas' => [],
                             'fallas' => [], 'llamadas' => [], 'tokens' => 0];
     $GLOBALS['__sin_esperas'] = true;
     usar_transporte('ml_falso_transporte');
@@ -73,6 +75,54 @@ function ml_falso_transporte(string $metodo, string $url, array $enc, ?string $c
     }
     if ($metodo === 'GET' && $ruta === '/users/me') return $res(200, ['id' => $s['user_id'], 'nickname' => $s['nickname'], 'site_id' => 'MLM', 'tags' => $s['tags']]);
     if ($metodo === 'GET' && preg_match('#^/users/\d+/stores/search$#', $ruta)) return $res(200, ['results' => $s['depositos']]);
+    if ($metodo === 'GET' && preg_match('#^/users/(\d+)$#', $ruta)) return $res(200, ['id' => $s['user_id'], 'seller_reputation' => $s['reputacion']]);
+    if ($metodo === 'GET' && preg_match('#^/users/\d+/questions/response_time$#', $ruta)) return $res(200, ['total' => ['response_time' => 45]]);
+    if ($metodo === 'GET' && preg_match('#^/users/\d+/invoices/orders/(\d+)$#', $ruta, $m)) {
+        return isset($s['facturas'][$m[1]]) ? $res(200, ['id' => $s['facturas'][$m[1]]]) : $res(404, ['message' => 'invoice not found']);
+    }
+    if ($metodo === 'GET' && preg_match('#^/users/\d+/invoices/documents/(pdf|xml)/(\w+)$#', $ruta, $m)) {
+        return ['http' => 200, 'cuerpo' => $m[1] === 'pdf' ? "%PDF-1.4 factura {$m[2]}" : "<cfdi id=\"{$m[2]}\"/>", 'encabezados' => [], 'error' => null];
+    }
+    if ($metodo === 'GET' && $ruta === '/shipment_labels') {
+        return ['http' => 200, 'cuerpo' => ($qs['response_type'] ?? '') === 'zpl2' ? '^XA ' . ($qs['shipment_ids'] ?? '') . ' ^XZ' : '%PDF-1.4 guias ' . ($qs['shipment_ids'] ?? ''), 'encabezados' => [], 'error' => null];
+    }
+    if ($metodo === 'GET' && preg_match('#^/post-purchase/v1/claims/(\d+)$#', $ruta, $m)) {
+        return isset($s['reclamos'][$m[1]]) ? $res(200, $s['reclamos'][$m[1]]) : $res(404, ['message' => 'claim not found']);
+    }
+    if ($metodo === 'GET' && $ruta === '/post-purchase/v1/claims/search') {
+        return $res(200, ['data' => array_values(array_filter($s['reclamos'], fn($c) => ($c['status'] ?? '') === 'opened'))]);
+    }
+    if ($metodo === 'GET' && preg_match('#^/post-purchase/v2/claims/(\d+)/returns$#', $ruta, $m)) {
+        return isset($s['devoluciones'][$m[1]]) ? $res(200, $s['devoluciones'][$m[1]]) : $res(404, ['message' => 'return not found']);
+    }
+    if ($metodo === 'GET' && preg_match('#^/post-purchase/v1/claims/(\d+)/charges/return-cost$#', $ruta)) return $res(200, ['amount' => 99.5, 'currency_id' => 'MXN']);
+    if ($metodo === 'POST' && preg_match('#^/post-purchase/v1/returns/(\d+)/return-review$#', $ruta, $m)) {
+        $s['revisiones'][$m[1]] = $datos;
+        return $res(200, ['ok' => true]);
+    }
+    if ($metodo === 'GET' && preg_match('#^/questions/(\d+)$#', $ruta, $m)) {
+        return isset($s['preguntas'][$m[1]]) ? $res(200, $s['preguntas'][$m[1]]) : $res(404, ['message' => 'question not found']);
+    }
+    if ($metodo === 'GET' && $ruta === '/questions/search') {
+        $sin = array_values(array_filter($s['preguntas'], fn($p) => $p['status'] === 'UNANSWERED'));
+        return $res(200, ['questions' => $sin, 'total' => count($sin)]);
+    }
+    if ($metodo === 'POST' && $ruta === '/answers') {
+        $qid = (string)($datos['question_id'] ?? '');
+        if (!isset($s['preguntas'][$qid])) return $res(404, ['message' => 'question not found']);
+        $s['preguntas'][$qid]['status'] = 'ANSWERED';
+        $s['respuestas'][$qid] = (string)($datos['text'] ?? '');
+        return $res(200, ['question_id' => (int)$qid]);
+    }
+    if ($metodo === 'GET' && $ruta === '/items/visits') {
+        return $res(200, array_map(fn($id) => ['item_id' => $id, 'total_visits' => $s['visitas'][$id] ?? 0], explode(',', (string)($qs['ids'] ?? ''))));
+    }
+    if ($metodo === 'GET' && preg_match('#^/marketplace/fbm/sellers/\d+/user-products/replenishment$#', $ruta)) return $res(200, ['results' => $s['reposicion']]);
+    if ($metodo === 'GET' && $ruta === '/missed_feeds') {
+        $lista = array_values(array_filter($s['perdidas'], fn($n) => !isset($qs['topic']) || $n['topic'] === $qs['topic']));
+        if (isset($qs['topic']) && $qs['topic'] === 'items' && ($qs['site_id'] ?? '') !== 'MLM') return $res(400, ['message' => 'site_id is required for items']);
+        return $res(200, ['messages' => array_slice($lista, (int)($qs['offset'] ?? 0), (int)($qs['limit'] ?? 100)), 'total' => count($lista)]);
+    }
     if ($metodo === 'GET' && preg_match('#^/users/\d+/items/search$#', $ruta)) {
         $ids = array_keys($s['items']);
         $ini = (int)($qs['offset'] ?? 0);
@@ -129,6 +179,10 @@ function ml_falso_transporte(string $metodo, string $url, array $enc, ?string $c
                      : $res(404, ['message' => 'pack not found']);
     }
     if (str_starts_with($ruta, '/shipments') && $encabezado('x-format-new') !== 'true') return $res(400, ['message' => 'x-format-new header is required']);
+    if ($metodo === 'GET' && preg_match('#^/shipments/(\d+)/costs$#', $ruta, $m)) {
+        return isset($s['costos'][$m[1]]) ? $res(200, ['senders' => [['user_id' => $s['user_id'], 'cost' => $s['costos'][$m[1]]]], 'receiver' => ['cost' => 0]]) : $res(404, ['message' => 'costs not found']);
+    }
+    if ($metodo === 'GET' && preg_match('#^/shipments/(\d+)/delays$#', $ruta)) return $res(200, ['delays' => [['type' => 'handling_delayed']]]);
     if ($metodo === 'GET' && preg_match('#^/shipments/(\d+)/sla$#', $ruta, $m)) {
         return isset($s['sla'][$m[1]]) ? $res(200, ['status' => 'on_time', 'expected_date' => $s['sla'][$m[1]]]) : $res(404, ['message' => 'sla not found']);
     }

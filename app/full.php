@@ -597,6 +597,8 @@ function analisis_modelo(array $p): array
         $c['dias'] = $c['es_full'] && $c['ritmo_full'] > 0 ? $c['full'] / $c['ritmo_full'] : null;
         $c['minimo_sugerido'] = $c['es_full'] ? (int)ceil($c['ritmo_full'] * ($reabasto + 3)) : null;
         $c['enviar'] = $c['es_full'] && $c['ritmo_full'] > 0 ? max(0, (int)ceil($c['ritmo_full'] * $objetivo - $c['full'] - $c['transito'])) : 0;
+        // Fase E: lo que sugiere Mercado Libre mandar a Full (reposición), para compararlo con el cálculo propio.
+        $c['sugerencia_ml'] = $c['es_full'] && function_exists('sugerencia_full_ml') ? sugerencia_full_ml($cid, $pid) : null;
         $c['alerta'] = $c['es_full'] && (($c['dias'] !== null && $c['dias'] < $reabasto + 3)
             || ($c['minimo_full'] !== null && $c['full'] <= $c['minimo_full']) || ($c['full'] === 0 && $c['f30'] > 0));
     }

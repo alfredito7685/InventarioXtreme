@@ -30,6 +30,7 @@ const CRON_VIGILADOS = [
     'reconciliar_stock' => ['Reconciliar stock (de noche, varias vueltas)', 26 * 60],
     'purgar_logs' => ['Purgar logs (cada noche)', 26 * 60],
     'stock_full' => ['Stock en Full (cada hora)', 130],
+    'ml_cada_hora' => ['Reclamos, preguntas, métricas y visitas de ML (cada hora)', 130],
 ];
 
 const ESTADOS_WOO_VENTA = ['processing' => 'Procesando (pagado)', 'on-hold' => 'En espera (transferencia)', 'completed' => 'Completado'];
@@ -287,7 +288,7 @@ function datos_resumen_integraciones(): array
 
     // Las tareas de ML no hacen falta mientras no haya ninguna cuenta conectada.
     $hay_ml = (bool)array_filter($cuentas, fn($c) => in_array($c['estado_conexion'], ['conectada', 'pausada', 'reautorizar'], true));
-    $de_ml = ['renovar_tokens_ml', 'importar_publicaciones_ml', 'stock_full'];
+    $de_ml = ['renovar_tokens_ml', 'importar_publicaciones_ml', 'stock_full', 'ml_cada_hora'];
     $hay_woo = (bool)array_filter($tiendas, fn($t) => $t['activo']);
     if (!$hay_woo) array_push($de_ml, 'reconciliar_ordenes', 'reconciliar_stock');
     $cron = [];

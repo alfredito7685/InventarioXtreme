@@ -167,6 +167,9 @@ CREATE TABLE cuentas_ml (
   ml_store_id VARCHAR(40) NULL,               -- multiorigen: depósito de la bodega
   ml_network_node_id VARCHAR(60) NULL,
   ml_deposito VARCHAR(120) NULL,              -- nombre del depósito (para mostrarlo)
+  reputacion TEXT NULL,                       -- 010: seller_reputation de ML (JSON)
+  tiempo_respuesta TEXT NULL,                 -- 010: tiempo de respuesta a preguntas (JSON)
+  metricas_actualizadas DATETIME NULL,
   sincronizar_stock TINYINT(1) NOT NULL DEFAULT 0,
   modo_ventas ENUM('sombra','real') NOT NULL DEFAULT 'sombra', -- sombra: las órdenes no crean ventas, solo se comparan
   ultimo_error VARCHAR(500) NULL,
@@ -256,6 +259,12 @@ CREATE TABLE ventas (
   logistica VARCHAR(30) NULL,
   fecha_limite_despacho DATETIME NULL,
   estado_externo VARCHAR(40) NULL,
+  ml_envio_estado VARCHAR(30) NULL,            -- 010: status del envío en ML (ready_to_ship, shipped…)
+  ml_envio_subestado VARCHAR(40) NULL,         -- ready_to_print, printed…
+  guia_impresa DATETIME NULL,                  -- última vez que se imprimió su guía desde la app
+  ml_atraso VARCHAR(255) NULL,                 -- lo que ML dice del atraso (/shipments/{id}/delays)
+  comision_ml DECIMAL(10,2) NULL,              -- lo que cobró ML por vender (sale_fee)
+  costo_envio_ml DECIMAL(10,2) NULL,           -- lo que pagó el vendedor por el envío (/shipments/{id}/costs)
   telefono VARCHAR(20) NULL,
   cuenta_pago_id INT UNSIGNED NULL,
   vendedor_id INT UNSIGNED NULL,               -- trabajador que vendió (obligatorio en manuales)
@@ -495,6 +504,8 @@ INSERT INTO ajustes_app (clave, valor) VALUES
  ('sesion_inactividad_min', '720'),  -- minutos sin usar la pantalla
  ('sesion_max_horas', '0'),           -- horas desde que entró (0 = sin máximo)
  ('ml_llamadas_por_segundo', '5'),
+ ('ml_aviso_atraso_min', '60'),
+ ('ml_app_id', ''),
  ('stock_lote', '50');
 
 -- Reglas que vienen listas. Se pueden editar o desactivar desde la app.
@@ -609,6 +620,8 @@ CREATE TABLE publicaciones (
   stock_externo INT NULL,                      -- lo que la plataforma dice tener (reconciliación)
   revisado DATETIME NULL,
   diferencias_seguidas TINYINT UNSIGNED NOT NULL DEFAULT 0, -- noches seguidas con stock publicado distinto
+  visitas_30d INT NULL,                        -- 010: visitas de los últimos 30 días (ML)
+  visitas_actualizadas DATETIME NULL,
   error VARCHAR(500) NULL,
   ligado_por INT UNSIGNED NULL,
   ligado DATETIME NULL,
@@ -620,6 +633,76 @@ CREATE TABLE publicaciones (
   INDEX tienda_woo_id (tienda_woo_id),
   INDEX user_product (cuenta_ml_id, user_product_id),
   CONSTRAINT fk_publicaciones_producto FOREIGN KEY (producto_id) REFERENCES productos(id)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+-- ---------- Posventa, preguntas y reposición de Full de Mercado Libre (010) ----------
+CREATE TABLE reclamos_ml (
+  id BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+  cuenta_ml_id INT UNSIGNED NOT NULL,
+  claim_id BIGINT UNSIGNED NOT NULL,
+  venta_id BIGINT UNSIGNED NULL,
+  recurso VARCHAR(40) NULL,                    -- order, shipment… (resource del reclamo)
+  recurso_id VARCHAR(40) NULL,
+  tipo VARCHAR(30) NULL,                       -- mediations, returns, cancel_purchase…
+  etapa VARCHAR(30) NULL,                      -- claim, dispute, recontact…
+  estado VARCHAR(30) NULL,                     -- opened, closed
+  motivo VARCHAR(60) NULL,                     -- reason_id
+  accion_pendiente VARCHAR(120) NULL,          -- lo que ML espera del vendedor
+  creado_ml DATETIME NULL,
+  actualizado_ml DATETIME NULL,
+  leido DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  UNIQUE KEY cuenta_claim (cuenta_ml_id, claim_id),
+  INDEX estado (estado, actualizado_ml),
+  INDEX venta_id (venta_id)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+CREATE TABLE devoluciones_ml (
+  id BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+  cuenta_ml_id INT UNSIGNED NOT NULL,
+  return_id BIGINT UNSIGNED NOT NULL,
+  claim_id BIGINT UNSIGNED NULL,
+  venta_id BIGINT UNSIGNED NULL,
+  estado VARCHAR(40) NULL,                     -- status de la devolución en ML
+  estado_envio VARCHAR(40) NULL,               -- status del envío de regreso
+  guia VARCHAR(80) NULL,
+  costo DECIMAL(10,2) NULL,                    -- lo que costó el envío de regreso
+  revision ENUM('pendiente','ok','falla') NOT NULL DEFAULT 'pendiente',
+  decision ENUM('reingreso','merma') NULL,     -- reingreso: vuelve al stock; merma: dañado
+  motivo_falla VARCHAR(60) NULL,
+  nota VARCHAR(255) NULL,
+  fotos TEXT NULL,                             -- JSON con las rutas de las fotos de evidencia
+  revisado_por INT UNSIGNED NULL,
+  revisado DATETIME NULL,
+  error_ml VARCHAR(500) NULL,                  -- si ML rechazó la revisión
+  leido DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  UNIQUE KEY cuenta_return (cuenta_ml_id, return_id),
+  INDEX revision (revision),
+  INDEX venta_id (venta_id)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+CREATE TABLE preguntas_ml (
+  id BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+  cuenta_ml_id INT UNSIGNED NOT NULL,
+  question_id BIGINT UNSIGNED NOT NULL,
+  item_id VARCHAR(40) NULL,
+  texto TEXT NOT NULL,
+  estado VARCHAR(30) NOT NULL,                 -- UNANSWERED, ANSWERED, CLOSED_UNANSWERED, UNDER_REVIEW…
+  creada DATETIME NULL,
+  respuesta TEXT NULL,
+  respondida DATETIME NULL,
+  respondida_por INT UNSIGNED NULL,            -- NULL si se respondió desde ML
+  error VARCHAR(500) NULL,
+  UNIQUE KEY cuenta_pregunta (cuenta_ml_id, question_id),
+  INDEX estado (estado, creada)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+CREATE TABLE full_reposicion_ml (
+  cuenta_ml_id INT UNSIGNED NOT NULL,
+  user_product_id VARCHAR(40) NOT NULL,
+  cantidad INT NOT NULL DEFAULT 0,             -- lo que ML sugiere mandar a Full
+  urgencia VARCHAR(30) NULL,                   -- URGENT, THIS_WEEK…
+  actualizado DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  PRIMARY KEY (cuenta_ml_id, user_product_id)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 -- ---------- Bandeja de entrada: todo lo que llega de afuera ----------

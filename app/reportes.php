@@ -50,7 +50,14 @@ function cifras_reporte(string $ini, string $fin, array $f): array
                       COALESCE(SUM(CASE WHEN tipo = 'danado' THEN -cantidad END), 0) danados
                  FROM movimientos WHERE tipo IN ('entrada','devolucion','danado') AND creado >= ? AND creado < ?", [$ini, $fin]);
     $dinero_con_costo = (float)$v['dinero_con_costo'];
+    // Lo que se llevó Mercado Libre (010): comisión y envío que pagó el vendedor, por venta.
+    $ml = fila("SELECT COALESCE(SUM(v.comision_ml), 0) comision, COALESCE(SUM(v.costo_envio_ml), 0) envio,
+                       COUNT(CASE WHEN v.cuenta_ml_id IS NOT NULL AND v.comision_ml IS NULL THEN 1 END) sin_dato
+                  FROM ventas v WHERE v.estado <> 'cancelada' AND v.fecha_venta >= ? AND v.fecha_venta < ? $w", array_merge([$ini, $fin], $par));
+    $neta = (float)$v['utilidad'] - (float)$ml['comision'] - (float)$ml['envio'];
     return [
+        'comision_ml' => (float)$ml['comision'], 'envio_ml' => (float)$ml['envio'], 'utilidad_neta' => $neta,
+        'margen_neto' => $dinero_con_costo > 0 ? $neta * 100 / $dinero_con_costo : null, 'ml_sin_dato' => (int)$ml['sin_dato'],
         'ventas' => (int)$v['ventas'], 'piezas' => (int)$v['piezas'],
         'dinero' => (float)$v['dinero'], 'utilidad' => (float)$v['utilidad'],
         // Margen sobre lo que sí tiene costo (si no, las piezas sin costo lo inflarían).

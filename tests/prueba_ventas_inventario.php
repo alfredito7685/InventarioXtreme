@@ -108,6 +108,8 @@ prueba('08 · Un rol sin permiso recibe 403 en cada pantalla, probado directo po
         ['api_codigo_libre', 'GET', ['editar_producto']],
         ['reportes', 'GET', ['dashboard']], ['escanear', 'GET', ['entrada', 'salida', 'devolucion', 'ajuste', 'chequeo', 'danado', 'conteo']],
         ['notas', 'GET', ['ventas_registrar']], ['nota_nueva', 'GET', ['ventas_registrar']], ['clientes', 'GET', ['ventas_registrar']],
+        ['guias', 'GET', ['ventas_empacar_despachar']], ['posventa', 'GET', ['posventa']], ['evidencia', 'GET', ['posventa']],
+        ['preguntas', 'GET', ['preguntas']], ['cuentas_ml', 'GET', ['dashboard']], ['conversion', 'GET', ['dashboard']],
         ['integraciones', 'POST', ['integraciones'], ['accion=llave_crear', 'nombre=x', 'permisos[]=consultar']],
     ];
     $trabajos = [];

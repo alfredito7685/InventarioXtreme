@@ -91,6 +91,46 @@ function ml_fecha_limite(int $cuenta_id, $shipment_id, array $envio = []): ?stri
     return ml_fecha_local($envio['shipping_option']['estimated_handling_limit']['date'] ?? ($envio['lead_time']['estimated_handling_limit']['date'] ?? null));
 }
 
+/** Estado y subestado del envío (ready_to_ship / ready_to_print, printed, shipped…). */
+function ml_estado_envio_de(array $envio): array
+{
+    $st = $envio['status'] ?? null;
+    $sub = $envio['substatus'] ?? ($envio['sub_status'] ?? null);
+    return ['ml_envio_estado' => $st !== null ? mb_substr((string)$st, 0, 30) : null, 'ml_envio_subestado' => $sub !== null ? mb_substr((string)$sub, 0, 40) : null];
+}
+
+/**
+ * Lo que pagó el vendedor por el envío: GET /shipments/{id}/costs → senders[].cost.
+ * null si no se pudo leer. CONFIRMAR la forma con una venta real.
+ */
+function ml_costo_envio(int $cuenta_id, $shipment_id): ?float
+{
+    if (!$shipment_id) return null;
+    $r = ml_api($cuenta_id, 'GET', '/shipments/' . rawurlencode((string)$shipment_id) . '/costs');
+    if ($r['http'] !== 200 || !is_array($r['datos'])) return null;
+    $senders = (array)($r['datos']['senders'] ?? []);
+    if (!$senders) return null;
+    return round(array_sum(array_map(fn($x) => (float)($x['cost'] ?? 0), $senders)), 2);
+}
+
+/** Comisión (sale_fee de cada renglón × cantidad), costo del envío y estado del envío de una orden o carrito. */
+function ml_datos_dinero_envio(int $cuenta_id, $shipment_id, array $envio, array $pagadas): array
+{
+    $comision = null;
+    foreach ($pagadas as $o) foreach ((array)($o['order_items'] ?? []) as $oi) {
+        if (isset($oi['sale_fee'])) $comision = ($comision ?? 0.0) + (float)$oi['sale_fee'] * max(1, (int)($oi['quantity'] ?? 1));
+    }
+    return ml_estado_envio_de($envio) + ['comision_ml' => $comision !== null ? round($comision, 2) : null, 'costo_envio_ml' => ml_costo_envio($cuenta_id, $shipment_id)];
+}
+
+/** Guarda en la venta los datos de ML que no son de bodega (solo los que vienen con valor). */
+function ml_guardar_extra_venta(int $venta_id, array $extra): void
+{
+    $extra = array_filter(array_intersect_key($extra, array_flip(['ml_envio_estado', 'ml_envio_subestado', 'comision_ml', 'costo_envio_ml'])), fn($x) => $x !== null);
+    if (!$extra) return;
+    q('UPDATE ventas SET ' . implode(', ', array_map(fn($c) => "$c = ?", array_keys($extra))) . ' WHERE id = ?', array_merge(array_values($extra), [$venta_id]));
+}
+
 /* ---------- orders_v2 ---------- */
 
 function ml_procesar_orden(array $e): string
@@ -115,6 +155,7 @@ function ml_procesar_orden(array $e): string
     $numero = $pack ?? (string)$orden['id'];
 
     $envio = ml_envio($cuenta_id, $orden['shipping']['id'] ?? null);
+    $extra = ml_datos_dinero_envio($cuenta_id, $orden['shipping']['id'] ?? null, $envio, $pagadas);
     $renglones = [];
     foreach ($pagadas as $o) foreach ((array)($o['order_items'] ?? []) as $oi) $renglones[] = ml_ligar_renglon($cuenta_id, $oi);
     $es_full = ml_logistica_de($envio) === 'fulfillment' || ($renglones && !array_filter($renglones, fn($r) => !$r['full']));
@@ -128,7 +169,8 @@ function ml_procesar_orden(array $e): string
     ];
 
     if ($c['modo_ventas'] === 'sombra') {
-        ml_anotar_sombra($c, $d, $renglones, $ordenes, $pagadas, $canceladas);
+        $manual = ml_anotar_sombra($c, $d, $renglones, $ordenes, $pagadas, $canceladas);
+        if ($manual) ml_guardar_extra_venta($manual, $extra);
         return 'hecho';
     }
 
@@ -136,6 +178,7 @@ function ml_procesar_orden(array $e): string
     if (!$pagadas) {
         if ($canceladas && count($canceladas) === count($ordenes) && $existente) {
             cancelar_venta_externa((int)$existente['id'], 'Cancelada en Mercado Libre', 'Mercado Libre');
+            ml_guardar_extra_venta((int)$existente['id'], ['ml_envio_estado' => $extra['ml_envio_estado'], 'ml_envio_subestado' => $extra['ml_envio_subestado']]);
             return 'hecho';
         }
         if ($existente) q('UPDATE ventas SET estado_externo = ? WHERE id = ?', [mb_substr((string)($orden['status'] ?? ''), 0, 40), (int)$existente['id']]);
@@ -154,12 +197,13 @@ function ml_procesar_orden(array $e): string
                 "El carrito $numero de ML tiene órdenes que no están en la venta {$existente['folio']} (" . implode(', ', $nuevas) . '). Revisa qué falta armar.', true, (int)$existente['id'], $cuenta_id);
         }
     }
-    registrar_venta_externa($d, array_map(fn($r) => array_intersect_key($r, array_flip(['producto_id', 'publicacion_id', 'sku_externo', 'cantidad', 'precio_unitario'])), $renglones));
+    $res = registrar_venta_externa($d, array_map(fn($r) => array_intersect_key($r, array_flip(['producto_id', 'publicacion_id', 'sku_externo', 'cantidad', 'precio_unitario'])), $renglones));
+    ml_guardar_extra_venta((int)$res['id'], $extra);
     return 'hecho';
 }
 
-/** Modo sombra: anota la orden y la compara contra la venta capturada a mano (si existe). */
-function ml_anotar_sombra(array $c, array $d, array $renglones, array $ordenes, array $pagadas, array $canceladas): void
+/** Modo sombra: anota la orden y la compara contra la venta capturada a mano (si existe). Regresa el id de esa venta o null. */
+function ml_anotar_sombra(array $c, array $d, array $renglones, array $ordenes, array $pagadas, array $canceladas): ?int
 {
     $manual = venta_externa_existente(['ordenes_ml' => array_map('strval', array_keys($ordenes))] + $d);
     $resumen = implode(', ', array_map(fn($r) => $r['cantidad'] . ' × ' . ($r['producto_id'] ? (string)valor('SELECT COALESCE(sku, nombre) FROM productos WHERE id = ?', [$r['producto_id']]) : '¿sin ligar? ' . $r['sku_externo']), $renglones));
@@ -190,6 +234,7 @@ function ml_anotar_sombra(array $c, array $d, array $renglones, array $ordenes, 
         crear_aviso('sombra_cancelada', "venta:{$manual['id']}", "Mercado Libre canceló el número {$d['numero_venta']}, pero la venta {$manual['folio']} capturada a mano sigue activa. Cancélala si corresponde.",
             true, (int)$manual['id'], (int)$c['id']);
     }
+    return $manual ? (int)$manual['id'] : null;
 }
 
 /* ---------- shipments ---------- */
@@ -209,6 +254,7 @@ function ml_procesar_envio(array $e): string
     $limite = $v['es_full'] ? null : ml_fecha_limite($cuenta_id, $m[1], $envio);
     q('UPDATE ventas SET ml_shipment_id = ?, logistica = COALESCE(?, logistica), fecha_limite_despacho = COALESCE(?, fecha_limite_despacho) WHERE id = ?',
         [$m[1], $logistica, $limite, (int)$v['id']]);
+    ml_guardar_extra_venta((int)$v['id'], ml_estado_envio_de($envio) + ($v['costo_envio_ml'] === null ? ['costo_envio_ml' => ml_costo_envio($cuenta_id, $m[1])] : []));
     if (in_array((string)($envio['status'] ?? ''), ['shipped', 'delivered'], true) && !$v['es_full']) {
         marcar_enviada_externa((int)$v['id'], 'Mercado Libre', isset($envio['tracking_number']) ? (string)$envio['tracking_number'] : null);
     }

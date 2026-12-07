@@ -67,7 +67,9 @@ function pagina_salidas(string $metodo): void
 
     [$w, $par, $desde, $hasta] = filtros_ventas($estado);
     if (($_GET['csv'] ?? '') === '1') exportar_ventas($w, $par, $estado);
-    $pg = paginar("SELECT COUNT(*) FROM ventas v WHERE $w", SQL_VENTA . " WHERE $w ORDER BY " . ($estado === 'pendiente_surtir' ? 'v.fecha_limite_despacho IS NULL, v.fecha_limite_despacho, v.id' : 'v.id DESC'), $par, 15);
+    // Por surtir, por empacar y por entregar: primero lo que sale antes (hora máxima de despacho de ML).
+    $urgencia = in_array($estado, ['pendiente_surtir', 'surtida', 'empacada'], true);
+    $pg = paginar("SELECT COUNT(*) FROM ventas v WHERE $w", SQL_VENTA . " WHERE $w ORDER BY " . ($urgencia ? 'v.fecha_limite_despacho IS NULL, v.fecha_limite_despacho, v.id' : 'v.id DESC'), $par, 15);
     // Renglones "30 × Audífonos" de las ventas de la página, en una sola consulta.
     $partidas = [];
     if ($pg['filas']) {
@@ -87,6 +89,7 @@ function pagina_salidas(string $metodo): void
         'pg' => $pg,
         'partidas' => $partidas,
         'contadores' => $contadores,
+        'guias_listas' => puede('ventas_empacar_despachar') ? count(ventas_con_guia(['solo_nuevas' => true], 999)) : 0,
         'desde' => $desde,
         'hasta' => $hasta,
         'filtros' => [

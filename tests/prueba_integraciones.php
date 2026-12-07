@@ -9,10 +9,11 @@ function orden_ml(int $id, string $item, ?string $sku, int $cantidad, array $ext
         ml_falso_item($item, ['seller_sku' => $sku, 'shipping' => ['logistic_type' => $extra['logistica'] ?? 'cross_docking']]);
     }
     $envio = $extra['envio'] ?? (900000 + $id);
-    $GLOBALS['ml_falso']['envios'][(string)$envio] = ['id' => $envio, 'order_id' => $id, 'status' => 'ready_to_ship',
+    $GLOBALS['ml_falso']['envios'][(string)$envio] = ['id' => $envio, 'order_id' => $id, 'status' => 'ready_to_ship', 'substatus' => $extra['substatus'] ?? 'ready_to_print',
         'logistic_type' => $extra['logistica'] ?? 'cross_docking'];
     ml_falso_orden($id, ['status' => $extra['status'] ?? 'paid', 'pack_id' => $extra['pack'] ?? null, 'shipping' => ['id' => $envio],
-        'order_items' => [['item' => ['id' => $item, 'variation_id' => null, 'seller_sku' => $sku, 'title' => "Publicación $item"], 'quantity' => $cantidad, 'unit_price' => 150.0]]]);
+        'order_items' => [['item' => ['id' => $item, 'variation_id' => null, 'seller_sku' => $sku, 'title' => "Publicación $item"], 'quantity' => $cantidad, 'unit_price' => 150.0]
+                          + (isset($extra['sale_fee']) ? ['sale_fee' => $extra['sale_fee']] : [])]]);
 }
 
 /** Notificación de ML como la guarda ml_notificaciones.php. */
@@ -386,4 +387,173 @@ prueba('51 · Un kit virtual de ML se importa sin sincronizar y nunca recibe sto
     igual(0, count(llamadas_ml('PUT', '/items/MLKV')), 'No se le manda stock');
     igual(5, (int)$GLOBALS['ml_falso']['items']['MLN']['available_quantity'], 'La publicación normal sí lo recibe');
     igual(0, sin_ligar_activas('ml', 1), 'El kit no bloquea encender la sincronización');
+});
+
+/* ---------- Fases B a F: despacho, posventa, dinero, métricas y robustez (010) ---------- */
+
+prueba('52 · Imprimir guías: una sola llamada por cuenta de hasta 50, ZIP con varias cuentas y "solo sin imprimir"', function () {
+    simuladores_limpios();
+    cuenta_ml_prueba(1);
+    cuenta_ml_prueba(2);
+    producto_prueba('A1', 10);
+    orden_ml(9101, 'MLM1', 'A1', 1, ['envio' => 700001]);
+    orden_ml(9102, 'MLM1', 'A1', 1, ['envio' => 700002]);
+    notificar_ml(1, 'orders_v2', '/orders/9101');
+    notificar_ml(1, 'orders_v2', '/orders/9102');
+    correr_trabajadores();
+    $lista = ventas_con_guia(['cuenta' => 1, 'solo_nuevas' => true]);
+    igual(2, count($lista), 'Las dos ventas tienen guía lista');
+    $GLOBALS['ml_falso']['llamadas'] = [];
+    $r = ml_descargar_guias($lista, 'pdf');
+    igual(1, count(llamadas_ml('GET', '/shipment_labels')), 'Una sola llamada para las dos');
+    afirmar(str_starts_with((string)$r['contenido'], '%PDF'), 'Regresa el PDF');
+    afirmar(str_contains((string)$r['contenido'], '700001,700002'), 'Con los dos envíos');
+    marcar_guias_impresas($r['impresas'], usuario_integraciones());
+    igual(0, count(ventas_con_guia(['cuenta' => 1, 'solo_nuevas' => true])), 'Ya no salen en "solo sin imprimir"');
+    igual(2, count(ventas_con_guia(['cuenta' => 1, 'solo_nuevas' => false])), 'Pero sí para reimprimir');
+    if (class_exists('ZipArchive')) {
+        orden_ml(9201, 'MLM2', 'A1', 1, ['envio' => 700003]);
+        notificar_ml(2, 'orders_v2', '/orders/9201');
+        correr_trabajadores();
+        $z = ml_descargar_guias(ventas_con_guia([]), 'zpl2');
+        igual('application/zip', $z['tipo'], 'Dos cuentas: un ZIP');
+        igual(3, count($z['impresas']), 'Con las tres guías');
+    }
+});
+
+prueba('53 · Despacho: aviso antes de la hora, atraso leído de /delays y texto "Sale hoy"', function () {
+    simuladores_limpios();
+    cuenta_ml_prueba(1);
+    producto_prueba('A1', 10);
+    orden_ml(9301, 'MLM1', 'A1', 1, ['envio' => 710001]);
+    orden_ml(9302, 'MLM1', 'A1', 1, ['envio' => 710002]);
+    notificar_ml(1, 'orders_v2', '/orders/9301');
+    notificar_ml(1, 'orders_v2', '/orders/9302');
+    correr_trabajadores();
+    q("UPDATE ventas SET fecha_limite_despacho = NOW() + INTERVAL 30 MINUTE WHERE numero_venta = '9301'");
+    q("UPDATE ventas SET fecha_limite_despacho = NOW() - INTERVAL 2 HOUR WHERE numero_venta = '9302'");
+    $r = ml_revisar_atrasos(10);
+    igual(['por_vencer' => 1, 'atrasados' => 1], $r, 'Un aviso de cada tipo');
+    afirmar(str_contains((string)valor("SELECT ml_atraso FROM ventas WHERE numero_venta = '9302'"), 'handling delayed'), 'Anota lo que dice ML del atraso');
+    igual(['por_vencer' => 0, 'atrasados' => 0], ml_revisar_atrasos(10), 'No repite los avisos');
+    afirmar(str_starts_with((string)texto_despacho(date('Y-m-d H:i:s', strtotime('+1 hour'))), 'Sale hoy') || date('H') === '23', 'Sale hoy HH:MM');
+    afirmar(str_starts_with((string)texto_despacho(date('Y-m-d H:i:s', strtotime('-1 hour'))), 'Atrasado'), 'Atrasado');
+});
+
+prueba('54 · Comisión de ML y costo del envío por venta; utilidad neta en Reportes', function () {
+    simuladores_limpios();
+    cuenta_ml_prueba(1);
+    producto_prueba('A1', 10, ['costo' => 100.0]);
+    $GLOBALS['ml_falso']['costos']['720001'] = 80.0;
+    orden_ml(9401, 'MLM1', 'A1', 2, ['envio' => 720001, 'sale_fee' => 25.0]);
+    notificar_ml(1, 'orders_v2', '/orders/9401');
+    correr_trabajadores();
+    $v = fila("SELECT comision_ml, costo_envio_ml, ml_envio_estado, ml_envio_subestado FROM ventas WHERE numero_venta = '9401'");
+    igual([50.0, 80.0, 'ready_to_ship', 'ready_to_print'], [(float)$v['comision_ml'], (float)$v['costo_envio_ml'], $v['ml_envio_estado'], $v['ml_envio_subestado']], 'Comisión 25 × 2, envío 80 y estado del envío');
+    $c = cifras_reporte(date('Y-m-d'), date('Y-m-d', strtotime('+1 day')), ['canal' => 0, 'cuenta' => 0, 'vendedor' => 0]);
+    igual(100.0, $c['utilidad'], 'Utilidad: 2 × (150 − 100)');
+    igual(-30.0, $c['utilidad_neta'], 'Neta: 100 − 50 − 80');
+});
+
+prueba('55 · Reclamo y devolución: llegan solos; revisada OK vuelve al stock y con falla queda como merma', function () {
+    simuladores_limpios();
+    cuenta_ml_prueba(1);
+    $a = producto_prueba('A1', 10);
+    orden_ml(9501, 'MLM1', 'A1', 2, ['envio' => 730001]);
+    notificar_ml(1, 'orders_v2', '/orders/9501');
+    correr_trabajadores();
+    $vid = (int)valor("SELECT id FROM ventas WHERE numero_venta = '9501'");
+    $GLOBALS['ml_falso']['reclamos']['5001'] = ['id' => 5001, 'resource' => 'order', 'resource_id' => 9501, 'type' => 'mediations', 'stage' => 'claim',
+        'status' => 'opened', 'reason_id' => 'PDD9939', 'related_entities' => ['return'],
+        'players' => [['role' => 'respondent', 'type' => 'seller', 'available_actions' => [['action' => 'send_message_to_complainant']]]],
+        'date_created' => gmdate('c'), 'last_updated' => gmdate('c')];
+    $GLOBALS['ml_falso']['devoluciones']['5001'] = ['id' => 6001, 'status' => 'shipped', 'shipments' => [['status' => 'shipped', 'tracking_number' => 'RET123']]];
+    notificar_ml(1, 'claims', '/post-purchase/v1/claims/5001');
+    correr_trabajadores();
+    $r = fila('SELECT * FROM reclamos_ml WHERE claim_id = 5001');
+    igual([$vid, 'opened', 'send_message_to_complainant'], [(int)$r['venta_id'], $r['estado'], $r['accion_pendiente']], 'Reclamo ligado a su venta, con lo que espera ML');
+    igual(1, (int)valor("SELECT COUNT(*) FROM avisos_integracion WHERE tipo = 'reclamo_ml'"), 'Avisa del reclamo');
+    $d = fila('SELECT * FROM devoluciones_ml WHERE return_id = 6001');
+    igual([$vid, 'RET123', 99.5, 'pendiente'], [(int)$d['venta_id'], $d['guia'], (float)$d['costo'], $d['revision']], 'Devolución con guía, costo y por revisar');
+
+    q("UPDATE ventas SET estado = 'despachada' WHERE id = ?", [$vid]);
+    q('UPDATE productos SET stock = stock - 2, reservado = GREATEST(0, reservado - 2) WHERE id = ?', [$a]);   // como si se hubiera surtido
+    $antes = (int)stock_de($a)['stock'];
+    $err = revisar_devolucion_ml((int)$d['id'], true, [$a => 1], '', 'Caja bien', [], usuario_integraciones());
+    igual(null, $err, 'ML aceptó la revisión');
+    igual($antes + 1, (int)stock_de($a)['stock'], 'Llegó bien: 1 pieza vuelve al stock');
+    igual(['status' => 'ok'], $GLOBALS['ml_falso']['revisiones']['6001'][0], 'Avisó a ML: OK');
+    falla(fn() => revisar_devolucion_ml((int)$d['id'], true, [$a => 1], '', '', [], usuario_integraciones()), 'No se revisa dos veces', 'ya se revisó');
+
+    q("INSERT INTO devoluciones_ml (cuenta_ml_id, return_id, claim_id, venta_id) VALUES (1, 6002, 5001, ?)", [$vid]);
+    $d2 = (int)valor('SELECT id FROM devoluciones_ml WHERE return_id = 6002');
+    falla(fn() => revisar_devolucion_ml($d2, false, [$a => 1], '', '', [], usuario_integraciones()), 'Con falla pide el motivo', 'falla');
+    $antes = (int)stock_de($a)['stock'];
+    revisar_devolucion_ml($d2, false, [$a => 1], 'producto_danado', 'Golpeado', [], usuario_integraciones());
+    igual($antes, (int)stock_de($a)['stock'], 'Con falla: entra y sale como dañada (merma)');
+    igual('merma', (string)valor('SELECT decision FROM devoluciones_ml WHERE id = ?', [$d2]), 'Queda como merma');
+    igual('fail', $GLOBALS['ml_falso']['revisiones']['6002'][0]['status'], 'Avisó a ML: con falla');
+});
+
+prueba('56 · Preguntas: llegan solas, se responden desde la app y la reconciliación cierra las respondidas en ML', function () {
+    simuladores_limpios();
+    cuenta_ml_prueba(1);
+    $GLOBALS['ml_falso']['preguntas']['801'] = ['id' => 801, 'item_id' => 'MLM1', 'text' => '¿Tienes en negro?', 'status' => 'UNANSWERED', 'date_created' => gmdate('c')];
+    $GLOBALS['ml_falso']['preguntas']['802'] = ['id' => 802, 'item_id' => 'MLM1', 'text' => '¿Envío a Juárez?', 'status' => 'UNANSWERED', 'date_created' => gmdate('c')];
+    notificar_ml(1, 'questions', '/questions/801');
+    correr_trabajadores();
+    igual(1, (int)valor("SELECT COUNT(*) FROM preguntas_ml WHERE estado = 'UNANSWERED'"), 'Llegó por notificación');
+    ml_reconciliar_preguntas(10);
+    igual(2, (int)valor("SELECT COUNT(*) FROM preguntas_ml WHERE estado = 'UNANSWERED'"), 'La reconciliación trae la que no se notificó');
+    responder_pregunta_ml((int)valor('SELECT id FROM preguntas_ml WHERE question_id = 801'), 'Sí, en negro', usuario_integraciones());
+    igual('Sí, en negro', $GLOBALS['ml_falso']['respuestas']['801'], 'Se publicó en ML');
+    $GLOBALS['ml_falso']['preguntas']['802']['status'] = 'ANSWERED';   // la respondieron directo en ML
+    ml_reconciliar_preguntas(10);
+    igual(0, (int)valor("SELECT COUNT(*) FROM preguntas_ml WHERE estado = 'UNANSWERED'"), 'Ya no quedan sin responder');
+});
+
+prueba('57 · Tablero por cuenta, visitas y conversión, y la reposición de Full que sugiere ML', function () {
+    simuladores_limpios();
+    cuenta_ml_prueba(1);
+    $a = producto_prueba('A1', 10);
+    $GLOBALS['ml_falso']['reputacion'] = ['level_id' => '4_light_green', 'power_seller_status' => 'gold',
+        'metrics' => ['claims' => ['rate' => 0.012], 'delayed_handling_time' => ['rate' => 0.05], 'cancellations' => ['rate' => 0.0], 'sales' => ['completed' => 340]]];
+    ml_leer_metricas_cuentas(10, true);
+    $t = tablero_cuentas_ml()[0];
+    igual(['4_light_green', 1.2, 5.0, 340, 45], [$t['nivel'], $t['reclamos'], $t['atrasos'], $t['ventas_60d'], $t['respuesta_min']], 'Reputación, tasas, ventas y tiempo de respuesta');
+
+    $p = publicacion_ligada('ml', 1, 'MLM1', '', $a, ['up' => 'UPF1']);
+    $GLOBALS['ml_falso']['visitas']['MLM1'] = 200;
+    orden_ml(9701, 'MLM1', 'A1', 3);
+    notificar_ml(1, 'orders_v2', '/orders/9701');
+    correr_trabajadores();
+    ml_leer_visitas(10);
+    igual(200, (int)valor('SELECT visitas_30d FROM publicaciones WHERE id = ?', [$p]), 'Guarda las visitas de 30 días');
+    $c = conversion_publicaciones()[0];
+    igual([200, 3, 1.5], [$c['visitas'], $c['vendidas'], $c['conversion']], 'Conversión: 3 ÷ 200');
+
+    $GLOBALS['ml_falso']['reposicion'] = [['user_product_id' => 'UPF1', 'quantity' => 12, 'urgency' => 'URGENT']];
+    ml_leer_reposicion_full(10);
+    igual(['cantidad' => 12, 'urgencia' => 'URGENT'], array_intersect_key((array)sugerencia_full_ml(1, $a), ['cantidad' => 1, 'urgencia' => 1]), 'Sugerencia de ML por modelo y cuenta');
+});
+
+prueba('58 · Notificaciones perdidas entran a la bandeja una sola vez; stock-locations reencola el producto', function () {
+    simuladores_limpios();
+    cuenta_ml_prueba(1);
+    $a = producto_prueba('A1', 5);
+    publicacion_ligada('ml', 1, 'MLM1', '', $a, ['up' => 'UPS1']);
+    q('DELETE FROM cola_stock');
+    q("UPDATE ajustes_app SET valor = 'APP123' WHERE clave = 'ml_app_id'");
+    olvidar_caches();
+    $GLOBALS['ml_falso']['perdidas'] = [
+        ['_id' => 'a1', 'user_id' => 111, 'topic' => 'orders_v2', 'resource' => '/orders/9801', 'sent' => '2026-12-07T10:00:00.000Z'],
+        ['_id' => 'a2', 'user_id' => 111, 'topic' => 'stock-locations', 'resource' => '/user-products/UPS1/stock', 'sent' => '2026-12-07T10:01:00.000Z'],
+        ['_id' => 'a3', 'user_id' => 999, 'topic' => 'orders_v2', 'resource' => '/orders/1', 'sent' => '2026-12-07T10:02:00.000Z'],
+    ];
+    $r = ml_leer_notificaciones_perdidas(10);
+    igual(2, $r['nuevas'], 'Dos de cuentas conocidas (la de otro usuario se ignora)');
+    igual(0, ml_leer_notificaciones_perdidas(10)['nuevas'], 'Leerlas otra vez no duplica');
+    afirmar((bool)array_filter($GLOBALS['ml_falso']['llamadas'], fn($l) => $l['ruta'] === '/missed_feeds' && ($l['query']['app_id'] ?? '') === 'APP123'), 'Usa el app_id');
+    procesar_eventos(50, 10);
+    igual(1, (int)valor('SELECT COUNT(*) FROM cola_stock WHERE producto_id = ?', [$a]), 'stock-locations encoló el producto para revisarlo');
 });

@@ -13,6 +13,9 @@ $vacios = [
   <h1>Pedidos</h1>
   <div class="acciones">
     <a class="btn" href="<?= e(url_pagina(['csv' => '1', 'pag' => null])) ?>">Exportar CSV</a>
+    <?php if (puede('ventas_empacar_despachar') && $guias_listas): ?>
+      <a class="btn" href="?p=guias">Imprimir guías <b class="globo"><?= (int)$guias_listas ?></b></a>
+    <?php endif; ?>
     <?php if (puede('ventas_registrar')): ?>
       <a class="btn" href="?p=nota_nueva">+ Nota de venta</a>
       <a class="btn btn-primario" href="?p=venta_nueva">+ Registrar venta</a>
@@ -79,7 +82,8 @@ $paso_n = 0;
         </div>
         <div class="sutil"><?= e(texto_canal_venta($v)) ?><?= $v['ml_pack_id'] && (string)$v['ml_pack_id'] !== (string)$v['numero_venta'] ? ' · carrito ' . e((string)$v['ml_pack_id']) : '' ?></div>
         <?php if ($v['fecha_limite_despacho'] && in_array($v['estado'], ['pendiente_surtir', 'surtida', 'empacada'], true)): $vence = strtotime($v['fecha_limite_despacho']); ?>
-          <div class="<?= $vence < time() ? 'rojo fuerte' : ($vence < time() + 4 * 3600 ? 'fuerte' : 'sutil') ?>">Entregar antes de: <?= e(fecha_corta($v['fecha_limite_despacho'])) ?><?= $vence < time() ? ' (vencida)' : '' ?></div>
+          <div class="<?= $vence < time() ? 'rojo fuerte' : ($vence < time() + 4 * 3600 ? 'fuerte' : 'sutil') ?>"><?= e(texto_despacho($v['fecha_limite_despacho'])) ?></div>
+          <?php if (!empty($v['ml_atraso'])): ?><div class="mov-sub rojo"><?= e($v['ml_atraso']) ?></div><?php endif; ?>
         <?php endif; ?>
         <ul class="tv-renglones">
           <?php foreach (array_slice($renglones, 0, 4) as $r): ?>

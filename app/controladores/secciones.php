@@ -59,6 +59,7 @@ function pagina_reportes(string $metodo): void
             'dinero' => comparar_reporte($act['dinero'], $ant['dinero'], $corto),
             'utilidad' => comparar_reporte($act['utilidad'], $ant['utilidad'], $corto),
             'margen' => comparar_reporte($act['margen'], $ant['margen'], $corto, 'pts'),
+            'utilidad_neta' => comparar_reporte($act['utilidad_neta'], $ant['utilidad_neta'], $corto),
             'devoluciones' => comparar_reporte($act['devoluciones'], $ant['devoluciones'], $corto, 'pct', true),
             'danados' => comparar_reporte($act['danados'], $ant['danados'], $corto, 'pct', true),
         ],

@@ -10,10 +10,13 @@ const SECCIONES = [
     'escanear' => ['texto' => 'Escanear', 'paginas' => ['escanear', 'entradas', 'devoluciones', 'danados', 'conteo'],
         'pestanas' => []], // Escanear usa su propia barra de botones grandes (_modos_escanear.php)
     'pedidos' => ['texto' => 'Pedidos',
-        'paginas' => ['salidas', 'venta', 'venta_nueva', 'venta_editar', 'venta_validar', 'nota_venta', 'notas', 'nota_nueva', 'nota_editar', 'clientes'],
+        'paginas' => ['salidas', 'venta', 'venta_nueva', 'venta_editar', 'venta_validar', 'nota_venta', 'notas', 'nota_nueva', 'nota_editar', 'clientes',
+                      'guias', 'posventa', 'evidencia', 'preguntas', 'factura_ml'],
         'pestanas' => [
             ['salidas', 'Pedidos', ['ventas_registrar', 'ventas_validar', 'ventas_empacar_despachar', 'ventas_cancelar']],
             ['notas', 'Notas de venta', ['ventas_registrar']],
+            ['posventa', 'Reclamos y devoluciones', ['posventa']],
+            ['preguntas', 'Preguntas', ['preguntas']],
         ]],
     // Mercado Libre Full: otra área de la empresa, con su propia persona (rol "Full").
     'full' => ['texto' => 'Full', 'paginas' => ['full_sku', 'full'],
@@ -28,9 +31,11 @@ const SECCIONES = [
             ['resurtir', 'Por resurtir', ['resurtir']],
             ['compras', 'Órdenes de compra', ['compras']],
         ]],
-    'reportes' => ['texto' => 'Reportes', 'paginas' => ['reportes', 'historial'],
+    'reportes' => ['texto' => 'Reportes', 'paginas' => ['reportes', 'historial', 'cuentas_ml', 'conversion'],
         'pestanas' => [
             ['reportes', 'Reportes', ['dashboard']],
+            ['cuentas_ml', 'Cuentas ML', ['dashboard']],
+            ['conversion', 'Conversión', ['dashboard']],
             ['historial', 'Historial', ['historial']],
         ]],
     'ajustes' => ['texto' => 'Ajustes',

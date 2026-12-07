@@ -63,7 +63,11 @@ $csrf = campo_csrf();
             <?php if ($planear): ?><form method="post" class="en-linea"><?= $csrf ?><input type="hidden" name="accion" value="minimos"><input type="hidden" name="cuenta" value="<?= (int)$c['id'] ?>"><button class="btn btn-chico">Aplicar</button></form><?php endif; ?>
           <?php endif; ?>
         </td>
-        <td data-etiqueta="Enviar" class="num fuerte"><?= $c['enviar'] ? $n($c['enviar']) : '<span class="sutil">—</span>' ?></td>
+        <td data-etiqueta="Enviar" class="num fuerte"><?= $c['enviar'] ? $n($c['enviar']) : '<span class="sutil">—</span>' ?>
+          <?php if (!empty($c['sugerencia_ml'])): $sm = $c['sugerencia_ml']; ?>
+            <div class="mov-sub">ML sugiere <?= $n($sm['cantidad']) ?><?= $sm['urgencia'] ? ' · <span class="' . ($sm['urgencia'] === 'URGENT' ? 'rojo fuerte' : '') . '">' . e(URGENCIAS_FULL[$sm['urgencia']] ?? $sm['urgencia']) . '</span>' : '' ?></div>
+          <?php endif; ?>
+        </td>
       </tr>
     <?php endforeach; ?>
     </tbody>

@@ -70,6 +70,18 @@ $cifra = function (string $titulo, string $valor, ?array $comp, string $nota = '
   $cifra('Dañados', $n($act['danados']) . ' pz', $comp['danados']);
   ?>
 </section>
+<?php if ($dinero && ($act['comision_ml'] > 0 || $act['envio_ml'] > 0)): ?>
+<h2 class="titulo-seccion">Descontando lo que cobra Mercado Libre</h2>
+<section class="kpis">
+  <?php
+  $cifra('Comisión de ML', $pesos($act['comision_ml']), null, 'lo que cobró por vender');
+  $cifra('Envíos pagados', $pesos($act['envio_ml']), null, 'lo que pagamos por envío');
+  $cifra('Utilidad neta', $pesos($act['utilidad_neta']), $comp['utilidad_neta']);
+  $cifra('Margen neto', $act['margen_neto'] === null ? '—' : number_format($act['margen_neto'], 1) . '%', null);
+  ?>
+</section>
+<?php if ($act['ml_sin_dato']): ?><p class="sutil nota-kpi"><?= $n($act['ml_sin_dato']) ?> ventas de Mercado Libre no tienen todavía comisión registrada (entraron antes de esta función o se capturaron a mano).</p><?php endif; ?>
+<?php endif; ?>
 <?php if ($dinero && ($act['sin_precio'] || $act['sin_costo'])): ?>
   <p class="sutil nota-kpi">No cuentan <?= e(implode(' ni ', array_filter([
       $act['sin_precio'] ? $n($act['sin_precio']) . ' piezas vendidas sin precio' : '',

@@ -14,6 +14,8 @@ printf("WooCommerce: pedidos revisados: %d · encolados: %d · errores: %d\n", $
 if (tiempo_cron() > 8) {
     $a = ml_revisar_atrasos(min(10.0, tiempo_cron() - 6));
     printf("Despacho: %d por vencer · %d atrasados\n", $a['por_vencer'], $a['atrasados']);
+    // 012: paquetes divididos por ML que siguen sin sus envíos nuevos después de 24 horas.
+    printf("Divisiones sin envíos nuevos: %d avisos\n", ml_revisar_divisiones());
 }
 if (tiempo_cron() > 6) {
     $mf = ml_leer_notificaciones_perdidas(min(10.0, tiempo_cron() - 4));

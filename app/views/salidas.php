@@ -76,6 +76,8 @@ $paso_n = 0;
           <?php if ($v['rebasa_disponible'] && $v['estado'] === 'pendiente_surtir'): ?><span class="chip chip-mini chip-aviso">Pedía más de lo disponible</span><?php endif; ?>
           <?php if ($v['surtida_incompleta']): ?><span class="chip chip-mini chip-aviso">Surtida incompleta</span><?php endif; ?>
           <?php if ($v['es_full']): ?><span class="chip chip-mini">Full</span><?php endif; ?>
+          <?php if (!empty($v['ml_split_desde'])): ?><span class="chip chip-mini chip-aviso" title="Mercado Libre dividió el paquete; faltan sus envíos nuevos">En división</span>
+          <?php elseif (($envios_ml[$vid] ?? 0) >= 2): ?><span class="chip chip-mini" title="Mercado Libre dividió el paquete: una venta, varias guías"><?= (int)$envios_ml[$vid] ?> envíos</span><?php endif; ?>
           <?php if (!empty($v['es_apartado']) && $v['estado'] === 'pendiente_surtir'): ?><span class="chip chip-mini chip-apartado">Apartado</span><?php endif; ?>
           <?php if ($v['origen'] !== 'manual'): ?><span class="chip chip-mini">Entró sola</span><?php endif; ?>
           <?php $ne = $evidencia[$vid] ?? 0; if (!$v['es_full'] && ($ne || (telegram_activo() && in_array($v['estado'], ['empacada', 'despachada'], true)))): ?>

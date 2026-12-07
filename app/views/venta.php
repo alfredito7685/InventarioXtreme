@@ -134,7 +134,19 @@ $llego = !$sin_turno;
       <dt>Entregó a paquetería</dt><dd><?= $quien_cuando($v['despachada_nombre'], $v['despachada']) ?></dd>
       <?php if ($v['paqueteria'] || $v['guia']): ?><dt>Paquetería</dt><dd><?= e(trim(($v['paqueteria'] ?? '') . ' ' . ($v['guia'] ? '· guía ' . $v['guia'] : ''))) ?></dd><?php endif; ?>
       <?php if ($v['cuenta_ml_id'] && !$v['es_full'] && $v['fecha_limite_despacho']): ?><dt>Hora de despacho</dt><dd class="<?= strtotime($v['fecha_limite_despacho']) < time() && $v['estado'] !== 'despachada' ? 'rojo fuerte' : '' ?>"><?= e($v['estado'] === 'despachada' ? fecha_corta($v['fecha_limite_despacho']) : (string)texto_despacho($v['fecha_limite_despacho'])) ?><?= $v['ml_atraso'] ? ' · ' . e($v['ml_atraso']) : '' ?></dd><?php endif; ?>
-      <?php if ($v['ml_envio_estado']): ?><dt>Envío en ML</dt><dd><?= e(str_replace('_', ' ', $v['ml_envio_estado'] . ($v['ml_envio_subestado'] ? ' · ' . $v['ml_envio_subestado'] : ''))) ?><?= $v['guia_impresa'] ? ' · guía impresa ' . e(hace_tiempo($v['guia_impresa'])) : '' ?></dd><?php endif; ?>
+      <?php if (!empty($v['ml_split_desde'])): ?><dt>Paquete dividido</dt><dd class="fuerte">En división: Mercado Libre dividió el paquete <?= e(hace_tiempo($v['ml_split_desde'])) ?> y faltan sus envíos nuevos. La venta sigue activa.</dd><?php endif; ?>
+      <?php if (!empty($envios_ml)): ?>
+        <dt>Envíos en ML</dt>
+        <dd><ul class="lista-simple">
+          <?php foreach ($envios_ml as $en): $corte = $en['estado'] === 'cancelled'; ?>
+            <li class="<?= $corte ? 'sutil' : '' ?>"><span class="mono"><?= e((string)$en['ml_shipment_id']) ?></span>
+              · <?= e($corte && $en['subestado'] === 'pack_splitted' ? 'original, dividido' : str_replace('_', ' ', trim(($en['estado'] ?? '') . ($en['subestado'] ? ' · ' . $en['subestado'] : '')))) ?>
+              <?= $en['guia'] ? ' · guía <span class="mono">' . e($en['guia']) . '</span>' : '' ?>
+              <?= !$corte && $en['fecha_limite_despacho'] && !in_array($en['estado'], ML_ENVIO_SALIDO, true) ? ' · ' . e((string)texto_despacho($en['fecha_limite_despacho'])) : '' ?>
+              <?= $en['guia_impresa'] ? ' · impresa ' . e(hace_tiempo($en['guia_impresa'])) : '' ?></li>
+          <?php endforeach; ?>
+        </ul></dd>
+      <?php elseif ($v['ml_envio_estado']): ?><dt>Envío en ML</dt><dd><?= e(str_replace('_', ' ', $v['ml_envio_estado'] . ($v['ml_envio_subestado'] ? ' · ' . $v['ml_envio_subestado'] : ''))) ?><?= $v['guia_impresa'] ? ' · guía impresa ' . e(hace_tiempo($v['guia_impresa'])) : '' ?></dd><?php endif; ?>
       <?php if (puede('costos') && ($v['comision_ml'] !== null || $v['costo_envio_ml'] !== null)): ?><dt>Mercado Libre cobró</dt><dd>Comisión <?= e(texto_dinero((float)$v['comision_ml'])) ?> · envío <?= e(texto_dinero((float)$v['costo_envio_ml'])) ?></dd><?php endif; ?>
       <?php if ($v['cuenta_ml_id'] && $v['numero_venta'] && !$v['es_nota']): ?>
         <dt>Factura de ML</dt><dd><a href="?p=factura_ml&amp;venta=<?= (int)$v['id'] ?>&amp;formato=pdf">PDF</a> · <a href="?p=factura_ml&amp;venta=<?= (int)$v['id'] ?>&amp;formato=xml">XML</a></dd>

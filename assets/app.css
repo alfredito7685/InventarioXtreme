@@ -875,3 +875,7 @@ fieldset.sin-borde[disabled] { opacity: .55; }
 .pregunta p { margin: .4rem 0; }
 .pregunta textarea { width: 100%; min-height: 3.2rem; }
 .opciones-tarjeta { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: .6rem; margin: .8rem 0; }
+
+/* 012: envíos de una venta dividida */
+.lista-simple { margin: 0; padding-left: 1.1em; }
+.lista-simple li { margin: .1em 0; }

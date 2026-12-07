@@ -271,6 +271,7 @@ CREATE TABLE ventas (
   ml_atraso VARCHAR(255) NULL,                 -- lo que ML dice del atraso (/shipments/{id}/delays)
   comision_ml DECIMAL(10,2) NULL,              -- lo que cobró ML por vender (sale_fee)
   costo_envio_ml DECIMAL(10,2) NULL,           -- lo que pagó el vendedor por el envío (/shipments/{id}/costs)
+  ml_split_desde DATETIME NULL,                -- 012: ML dividió el paquete; sigue "en división" hasta tener sus envíos nuevos
   telefono VARCHAR(20) NULL,
   cuenta_pago_id INT UNSIGNED NULL,
   vendedor_id INT UNSIGNED NULL,               -- trabajador que vendió (obligatorio en manuales)
@@ -785,6 +786,24 @@ CREATE TABLE venta_ordenes_ml (
   PRIMARY KEY (venta_id, ml_order_id),
   UNIQUE KEY cuenta_orden (cuenta_ml_id, ml_order_id),
   CONSTRAINT fk_ordenes_ml_venta FOREIGN KEY (venta_id) REFERENCES ventas(id)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+-- 012: envíos de una venta de ML con más de uno (split): una venta, varias guías.
+CREATE TABLE ventas_envios_ml (
+  venta_id BIGINT UNSIGNED NOT NULL,
+  cuenta_ml_id INT UNSIGNED NOT NULL,
+  ml_shipment_id BIGINT UNSIGNED NOT NULL,
+  ml_pack_id BIGINT UNSIGNED NULL,
+  sibling_id BIGINT UNSIGNED NULL,             -- el envío del que salió (el original dividido)
+  estado VARCHAR(30) NULL,                     -- status del envío en ML (ready_to_ship, shipped, cancelled…)
+  subestado VARCHAR(40) NULL,                  -- ready_to_print, printed, pack_splitted…
+  guia VARCHAR(80) NULL,                       -- número de rastreo
+  fecha_limite_despacho DATETIME NULL,
+  guia_impresa DATETIME NULL,
+  creado DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  PRIMARY KEY (venta_id, ml_shipment_id),
+  UNIQUE KEY cuenta_envio (cuenta_ml_id, ml_shipment_id),
+  CONSTRAINT fk_envios_ml_venta FOREIGN KEY (venta_id) REFERENCES ventas(id)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 -- ---------- Etapa 11 (migración 004) ----------

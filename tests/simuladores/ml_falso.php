@@ -10,7 +10,7 @@
 //   $GLOBALS['ml_falso']['llamadas']        // lo que la app pidió, para revisar
 // Responde a: POST /oauth/token, GET /users/me, GET /users/{id}/items/search, GET /items?ids=,
 //   GET|PUT /items/{id}, PUT /items/{id}/variations/{v}, GET /orders/{id}, GET /orders/search,
-//   GET /packs/{id}, GET /shipments/{id}, GET /shipments/{id}/sla, GET /users/{id}/stores/search,
+//   GET /packs/{id} (con lo que haya en ['packs'][id], p. ej. status_detail del split), GET /shipments/{id}, GET /shipments/{id}/sla, GET /users/{id}/stores/search,
 //   GET /user-products/{id}/stock y PUT …/stock/type/seller_warehouse (con x-version: 409 si es vieja).
 //   Posventa: claims, returns (v2), reasons?flow=seller_return_failed, …/returns/attachments (form-data), return-review y reviews.
 //   Como ML México: PUT …/type/selling_address responde 400 y /shipments sin x-format-new: true, 400.
@@ -192,7 +192,7 @@ function ml_falso_transporte(string $metodo, string $url, array $enc, ?string $c
     }
     if ($metodo === 'GET' && preg_match('#^/packs/(\d+)$#', $ruta, $m)) {
         $ords = array_values(array_filter($s['ordenes'], fn($o) => (string)$o['pack_id'] === $m[1]));
-        return $ords ? $res(200, ['id' => (int)$m[1], 'orders' => array_map(fn($o) => ['id' => $o['id']], $ords), 'shipment' => ['id' => $ords[0]['shipping']['id'] ?? null]])
+        return $ords ? $res(200, ($s['packs'][$m[1]] ?? []) + ['id' => (int)$m[1], 'status' => 'released', 'orders' => array_map(fn($o) => ['id' => $o['id']], $ords), 'shipment' => ['id' => $ords[0]['shipping']['id'] ?? null]])
                      : $res(404, ['message' => 'pack not found']);
     }
     if (str_starts_with($ruta, '/shipments') && $encabezado('x-format-new') !== 'true') return $res(400, ['message' => 'x-format-new header is required']);

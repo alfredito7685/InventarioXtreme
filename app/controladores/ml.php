@@ -41,7 +41,7 @@ function pagina_guias(string $metodo): void
             redirigir('?p=guias');
         }
         if (!$r['contenido']) { flash(implode(' ', $r['errores']), 'error'); redirigir('?p=guias'); }
-        marcar_guias_impresas($r['impresas'], usuario());
+        marcar_guias_impresas($r['impresas'], usuario(), $r['envios'] ?? []);
         if ($r['errores']) error_log('Guías ML: ' . implode(' | ', $r['errores']));
         descargar_archivo($r['nombre'], $r['tipo'], $r['contenido']);
     }

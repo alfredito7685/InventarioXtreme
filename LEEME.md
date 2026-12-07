@@ -203,6 +203,17 @@ Pedidos → **Reclamos y devoluciones** → pestaña Devoluciones → **Revisar*
 
 Si ML rechaza la revisión, la ficha muestra el error y el botón **Reintentar envío a ML**: no vuelve a mover el inventario, no vuelve a subir las fotos y, en carritos con revisión por orden, no repite las órdenes que ML ya aceptó.
 
+### Paquetes divididos por Mercado Libre (split)
+
+Cuando Mercado Libre divide un envío en dos cajas, cancela el carrito y el envío originales con el motivo *pack_splitted* y crea envíos nuevos. La app **no** lo toma como cancelación:
+
+1. La venta queda **En división** (distintivo en Pedidos y en la ficha), sin liberar lo apartado. La bitácora dice "Mercado Libre dividió el paquete en dos envíos".
+2. Al llegar los envíos nuevos se ligan a la **misma venta** (mismo folio, renglones, guía impresa, evidencias y notas). Pedidos muestra **2 envíos** y la ficha cada guía con su estado.
+3. **Imprimir guías** imprime las dos. La hora de despacho es la del envío que sale primero. La venta queda despachada cuando **salieron todos** sus envíos.
+4. Si pasan 24 horas en división sin los envíos nuevos, llega un aviso urgente para revisarla a mano (nunca se cancela sola).
+
+En modo sombra solo se anota (estado *pack_splitted* en la comparación), sin tocar ventas.
+
 ### Marcas y submarcas
 
 Una **marca** (UMAREX) puede tener **submarcas** (WALTHER, COLT…). La submarca es opcional: un producto puede ser solo de la marca o de una de sus submarcas. El tipo de producto (pistola, rifle…) sigue siendo el campo **Tipo**. Las marcas y productos que ya existían no cambian: quedan sin submarca.
@@ -263,6 +274,7 @@ Cada cambio de estructura viene en `sql/migraciones/`, numerado. Se corren **en 
 | `009_ml_actualizacion.sql` | **Mercado Libre al día con su documentación vigente.** Tres modos de stock por cuenta: por publicación, **User Products** (las publicaciones del mismo producto comparten stock: se manda una vez, con el menor valor) y **multiorigen** (al depósito de la bodega con `seller_warehouse`; `selling_address` solo vale en Argentina y Chile). Las cuentas que ya estaban como "User Products" pasan a multiorigen. Guarda las etiquetas de ML de cada cuenta y el depósito elegido, y marca los **kits virtuales de ML** (su stock lo calcula ML: nunca se les manda). Se puede correr dos veces |
 | `010_ml_funciones.sql` | **Funciones nuevas de Mercado Libre.** Despacho: estado del envío de ML, guía impresa y atraso en cada venta (botón **Imprimir guías** en Pedidos, "Sale hoy 14:00" y avisos antes y después de la hora de despacho). Posventa: **reclamos y devoluciones** (revisión OK o con falla, reingreso o merma, fotos de evidencia). Dinero: **comisión de ML y costo del envío** por venta (utilidad neta en Reportes). Métricas: **reputación por cuenta**, **preguntas** con respuesta desde la app, **visitas y conversión** por publicación y la **reposición de Full que sugiere ML**. Correr después de la 009; se puede correr dos veces |
 | `011_devoluciones_telegram_lineas.sql` | **Devoluciones de ML como pide su documentación vigente:** la revisión ante ML (OK, o con falla con el **motivo que da ML** y las fotos que se le suben) queda **separada** de lo que hace la bodega (vuelve al stock o merma). Guarda el subtipo, el estado del dinero, las órdenes y lo que dijo la revisión de ML de cada devolución. **Evidencias por Telegram:** fotos de cada paquete (solo la referencia de Telegram), sesiones del bot, códigos de un solo uso y chats desconocidos; la bandeja de eventos acepta las actualizaciones del bot. **Submarcas:** el catálogo acepta el grupo `submarca` con `padre_id` (su marca), llave única por grupo + padre + valor, y los productos ganan `submarca_id` (opcional). Las marcas y productos actuales no cambian. Correr después de la 010; se puede correr dos veces |
+| `012_split_y_kits_ml.sql` | **Paquetes divididos por ML (split):** la venta ya no se cancela cuando ML divide el envío en dos cajas; queda *en división* (`ml_split_desde`) y luego con sus envíos (`ventas_envios_ml`): una venta, varias guías. Correr después de la 011; se puede correr dos veces |
 
 ## 8. Entorno para programar y probar
 

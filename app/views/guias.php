@@ -49,7 +49,7 @@
     <?php foreach ($ventas as $v): ?>
       <tr>
         <td class="col-check"><input type="checkbox" name="ids[]" value="<?= (int)$v['id'] ?>" checked aria-label="Incluir <?= e($v['folio']) ?>"></td>
-        <td class="celda-principal"><a href="?p=venta&amp;id=<?= (int)$v['id'] ?>"><strong class="mono"><?= e($v['folio']) ?></strong></a><div class="mov-sub mono">ML <?= e((string)$v['numero_venta']) ?></div></td>
+        <td class="celda-principal"><a href="?p=venta&amp;id=<?= (int)$v['id'] ?>"><strong class="mono"><?= e($v['folio']) ?></strong></a><div class="mov-sub mono">ML <?= e((string)$v['numero_venta']) ?><?= isset($v['envio_n']) ? ' · envío ' . e($v['envio_n']) : '' ?></div></td>
         <td data-etiqueta="Cuenta"><?= e($v['cuenta']) ?></td>
         <td data-etiqueta="Envío"><?= e(LOGISTICAS_GUIA[(string)$v['logistica']] ?? (string)$v['logistica']) ?></td>
         <td data-etiqueta="Sale" class="<?= $v['fecha_limite_despacho'] && strtotime($v['fecha_limite_despacho']) < time() ? 'rojo fuerte' : '' ?>"><?= e(texto_despacho($v['fecha_limite_despacho']) ?? '—') ?></td>

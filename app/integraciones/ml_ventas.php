@@ -143,8 +143,9 @@ function ml_procesar_orden(array $e): string
     // Todas las órdenes del carrito (pack). Sin pack: una orden = una venta.
     $ordenes = [(string)$orden['id'] => $orden];
     $pack = !empty($orden['pack_id']) ? (string)$orden['pack_id'] : null;
+    $pack_datos = [];
     if ($pack) {
-        $p = ml_api_ok($cuenta_id, 'GET', '/packs/' . rawurlencode($pack));
+        $p = $pack_datos = ml_api_ok($cuenta_id, 'GET', '/packs/' . rawurlencode($pack));
         foreach ((array)($p['orders'] ?? []) as $po) {
             $oid = (string)($po['id'] ?? '');
             if ($oid !== '' && !isset($ordenes[$oid])) $ordenes[$oid] = ml_api_ok($cuenta_id, 'GET', '/orders/' . $oid);
@@ -155,6 +156,9 @@ function ml_procesar_orden(array $e): string
     $numero = $pack ?? (string)$orden['id'];
 
     $envio = ml_envio($cuenta_id, $orden['shipping']['id'] ?? null);
+    // Split (012): ML dividió el paquete en dos envíos. Las órdenes canceladas por eso NO son una cancelación.
+    $split = $canceladas && ml_es_split($canceladas, $pack_datos, $envio);
+    $canceladas_de_verdad = array_filter($canceladas, fn($o) => ml_codigo_cancelacion($o) !== 'pack_splitted');
     $extra = ml_datos_dinero_envio($cuenta_id, $orden['shipping']['id'] ?? null, $envio, $pagadas);
     $renglones = [];
     foreach ($pagadas as $o) foreach ((array)($o['order_items'] ?? []) as $oi) $renglones[] = ml_ligar_renglon($cuenta_id, $oi);
@@ -169,12 +173,25 @@ function ml_procesar_orden(array $e): string
     ];
 
     if ($c['modo_ventas'] === 'sombra') {
-        $manual = ml_anotar_sombra($c, $d, $renglones, $ordenes, $pagadas, $canceladas);
+        // En sombra el split solo se anota (sin avisar de una cancelación que no existió).
+        if ($split && !$pagadas) $d['estado_externo'] = 'pack_splitted';
+        $manual = ml_anotar_sombra($c, $d, $renglones, $ordenes, $pagadas, $split ? $canceladas_de_verdad : $canceladas);
         if ($manual) ml_guardar_extra_venta($manual, $extra);
         return 'hecho';
     }
 
     $existente = venta_externa_existente(['ordenes_ml' => array_map('strval', array_keys($ordenes))] + $d);
+    if (!$pagadas && $split) {
+        if ($existente) ml_marcar_division($existente, $numero);
+        return $existente ? 'hecho' : 'ignorado';
+    }
+    // Un envío nuevo de un split: se liga a la venta original (mismas piezas, otra guía); no es otra venta.
+    $sid = isset($orden['shipping']['id']) && $orden['shipping']['id'] ? (string)$orden['shipping']['id'] : null;
+    if ($pagadas && $sid && ($v_split = ml_venta_de_split($cuenta_id, $existente, $sid, $envio))) {
+        ml_ligar_envio_split($v_split, $cuenta_id, $sid, $pack, $envio, array_map('strval', array_keys($pagadas)));
+        return 'hecho';
+    }
+    $canceladas = $canceladas_de_verdad;
     if (!$pagadas) {
         if ($canceladas && count($canceladas) === count($ordenes) && $existente) {
             cancelar_venta_externa((int)$existente['id'], 'Cancelada en Mercado Libre', 'Mercado Libre');
@@ -243,13 +260,31 @@ function ml_procesar_envio(array $e): string
 {
     $cuenta_id = (int)$e['cuenta_ml_id'];
     if (!preg_match('#(\d+)$#', (string)$e['recurso'], $m)) return 'ignorado';
-    ml_cuenta_para_procesar($cuenta_id);
+    $c = ml_cuenta_para_procesar($cuenta_id);
     $envio = ml_api_ok($cuenta_id, 'GET', '/shipments/' . $m[1]);
-    $v = fila('SELECT * FROM ventas WHERE cuenta_ml_id = ? AND ml_shipment_id = ?', [$cuenta_id, $m[1]]);
+    $v = venta_de_envio_ml($cuenta_id, $m[1], $envio);
     if (!$v && !empty($envio['order_id'])) {
         $v = fila('SELECT v.* FROM venta_ordenes_ml o JOIN ventas v ON v.id = o.venta_id WHERE o.cuenta_ml_id = ? AND o.ml_order_id = ?', [$cuenta_id, (string)$envio['order_id']]);
     }
     if (!$v) return 'ignorado';   // la orden todavía no es venta (o no se pagó); al llegar la orden se lee su envío
+
+    // Split (012). En sombra solo se anota lo que pasaría: no se toca la venta capturada a mano.
+    if (ml_es_split([], [], $envio)) {
+        if ($c['modo_ventas'] !== 'sombra' && (string)$v['ml_shipment_id'] === $m[1]) ml_marcar_division($v, (string)$v['numero_venta']);
+        return 'hecho';
+    }
+    $de_split = valor('SELECT 1 FROM ventas_envios_ml WHERE venta_id = ? LIMIT 1', [(int)$v['id']])
+        || ((string)$v['ml_shipment_id'] !== $m[1] && ml_sibling_de($envio) !== null);
+    if ($de_split) {
+        if ($c['modo_ventas'] === 'sombra') return 'hecho';
+        ml_ligar_envio_split($v, $cuenta_id, $m[1], null, $envio);
+        // Una venta con varios envíos sale cuando salieron todos.
+        if (!$v['es_full'] && ml_todos_los_envios_salieron((int)$v['id'])) {
+            marcar_enviada_externa((int)$v['id'], 'Mercado Libre', implode(', ', array_filter(array_column(array_filter(envios_ml_de_venta((int)$v['id']), fn($x) => $x['estado'] !== 'cancelled'), 'guia'))) ?: null);
+        }
+        return 'hecho';
+    }
+
     $logistica = ml_logistica_de($envio);
     $limite = $v['es_full'] ? null : ml_fecha_limite($cuenta_id, $m[1], $envio);
     q('UPDATE ventas SET ml_shipment_id = ?, logistica = COALESCE(?, logistica), fecha_limite_despacho = COALESCE(?, fecha_limite_despacho) WHERE id = ?',
@@ -324,9 +359,12 @@ function ml_orden_pendiente_de_procesar(array $c, array $o): bool
     if ($c['modo_ventas'] === 'sombra') {
         $numero = !empty($o['pack_id']) ? (string)$o['pack_id'] : $oid;
         $s = fila('SELECT estado_externo FROM ml_sombra WHERE cuenta_ml_id = ? AND numero_venta = ?', [(int)$c['id'], $numero]);
-        return !$s || ($estado === 'cancelled' && $s['estado_externo'] !== 'cancelled');
+        return !$s || ($estado === 'cancelled' && !in_array($s['estado_externo'], ['cancelled', 'pack_splitted'], true));
     }
-    $v = fila('SELECT v.estado FROM venta_ordenes_ml o JOIN ventas v ON v.id = o.venta_id WHERE o.cuenta_ml_id = ? AND o.ml_order_id = ?', [(int)$c['id'], $oid]);
+    $v = fila('SELECT v.estado, v.ml_split_desde, EXISTS(SELECT 1 FROM ventas_envios_ml e WHERE e.venta_id = v.id) dividida
+                 FROM venta_ordenes_ml o JOIN ventas v ON v.id = o.venta_id WHERE o.cuenta_ml_id = ? AND o.ml_order_id = ?', [(int)$c['id'], $oid]);
     if ($estado === 'paid') return !$v;
+    // Cancelada por un split que ya se atendió (venta en división o con sus envíos): nada que hacer.
+    if ($v && ml_codigo_cancelacion($o) === 'pack_splitted' && ($v['ml_split_desde'] || $v['dividida'])) return false;
     return $v && $v['estado'] !== 'cancelada' && $v['estado'] !== 'despachada';
 }

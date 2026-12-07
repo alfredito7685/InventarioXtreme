@@ -2,8 +2,8 @@
 /** Validación en puerta: escanear cada pieza de la venta. Lo maneja assets/venta_validar.js. */
 $vid = (int)$v['id'];
 ?>
-<p><a href="?p=venta&amp;id=<?= $vid ?>">← Volver a la venta</a></p>
-<h1>Validar <span class="mono"><?= e($v['folio']) ?></span></h1>
+<p><a href="?p=venta&amp;id=<?= $vid ?>">← Volver al pedido</a></p>
+<h1>Surtir <span class="mono"><?= e($v['folio']) ?></span></h1>
 <p class="sutil"><?= e(texto_canal_venta($v)) ?><?= $v['surtidor'] ? ' · Saca: ' . e($v['surtidor']) : '' ?></p>
 
 <section class="tarjeta captura" id="validar" data-venta="<?= $vid ?>">
@@ -35,7 +35,7 @@ $vid = (int)$v['id'];
 
 <form method="post" action="?p=venta&amp;id=<?= $vid ?>" id="val-confirmar" class="botones" hidden>
   <?= campo_csrf() ?><input type="hidden" name="accion" value="confirmar">
-  <button class="btn btn-primario btn-grande">Confirmar salida</button>
+  <button class="btn btn-primario btn-grande">Confirmar surtido</button>
 </form>
 <form method="post" action="?p=venta&amp;id=<?= $vid ?>" class="botones" onsubmit="return confirm('¿Volver a cero el escaneo de esta venta?')">
   <?= campo_csrf() ?><input type="hidden" name="accion" value="reiniciar">

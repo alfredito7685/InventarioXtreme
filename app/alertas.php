@@ -21,7 +21,7 @@ const ALERTAS_DE_ESTADO = ['stock_minimo', 'agotado', 'stock_menor_a', 'baja_ace
                            'full_cobertura_baja', 'full_minimo', 'full_agotado', 'full_sin_stock_bodega'];
 
 // Por dónde avisa cada regla (reglas_alerta.canales).
-const CANALES_ALERTA = ['correo' => 'correo', 'whatsapp' => 'WhatsApp'];
+const CANALES_ALERTA = ['correo' => 'correo', 'whatsapp' => 'WhatsApp', 'telegram' => 'Telegram (administradores)'];
 
 function reglas_activas(): array
 {
@@ -258,6 +258,13 @@ function notificar_alertas_pendientes(): int
     foreach ($por_whatsapp as $tel => $lista) {
         enviar_whatsapp($tel, 'Inventario: ' . count($lista) . " alerta(s) nueva(s)\n" . texto_lista_alertas($lista) . "Ver todas: $url/?p=alertas");
     }
+    // Telegram: a cada administrador que ligó su Telegram, las alertas de las reglas con ese canal.
+    $por_telegram = array_values(array_filter($pend, fn($a) => in_array('telegram', array_map('trim', explode(',', (string)$a['canales'])), true)));
+    if ($por_telegram) {
+        foreach (chats_telegram_admins() as $chat) {
+            enviar_telegram($chat, '🔔 Inventario: ' . count($por_telegram) . " alerta(s) nueva(s)\n\n" . texto_lista_alertas($por_telegram) . "\nVer todas: $url/?p=alertas");
+        }
+    }
     $ids = array_column($pend, 'id');
     q('UPDATE alertas SET notificada = 1 WHERE id IN (' . implode(',', array_map('intval', $ids)) . ')');
     return count($pend);
@@ -329,4 +336,5 @@ function avisar_admins(string $asunto, string $texto): void
     foreach (filas("SELECT email FROM usuarios WHERE activo = 1 AND rol = 'admin' AND email IS NOT NULL AND email <> ''") as $u) {
         if (!@mail($u['email'], $asunto_mime, $texto . "\n\nIntegraciones: $url/?p=integraciones\n", $cab)) error_log('No se pudo mandar el aviso de integraciones a un admin');
     }
+    foreach (chats_telegram_admins() as $chat) enviar_telegram($chat, "⚠️ Inventario: $asunto\n\n$texto\n\nIntegraciones: $url/?p=integraciones");
 }

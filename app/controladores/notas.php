@@ -147,7 +147,7 @@ function pagina_nota_editar(string $metodo): void
     $v = venta(entero($_GET['id'] ?? 0));
     if (!$v || !$v['es_nota']) { http_response_code(404); vista('error', ['titulo' => 'No encontrada', 'mensaje' => 'Esa nota de venta no existe.']); return; }
     if ($v['estado'] !== 'pendiente_surtir') {
-        flash('Solo se edita una nota pendiente de surtir.', 'error');
+        flash('Solo se edita una nota que está por surtir.', 'error');
         redirigir('?p=venta&id=' . $v['id']);
     }
     pantalla_nota($v, $metodo);

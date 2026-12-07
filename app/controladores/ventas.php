@@ -1,16 +1,16 @@
 <?php
 declare(strict_types=1);
 
-/* ---------- Salidas y ventas · ?p=salidas (5.4) ----------
+/* ---------- Pedidos (antes "Salidas") · ?p=salidas (5.4) ----------
    "Revisa en la puerta que salga únicamente lo que está en la venta."
    La lógica vive en app/ventas.php; aquí solo pantallas, permisos y formularios. */
 
 const PESTANAS_VENTAS = [
-    'pendiente_surtir' => 'Pendientes de surtir',
-    'surtida' => 'Surtidas',
-    'empacada' => 'Empacadas',
-    'despachada' => 'Despachadas',
-    'cancelada' => 'Canceladas',
+    'pendiente_surtir' => 'Por surtir',
+    'surtida' => 'Por empacar',
+    'empacada' => 'Por entregar',
+    'despachada' => 'Entregados',
+    'cancelada' => 'Cancelados',
 ];
 
 function exigir_ver_ventas(): void
@@ -82,7 +82,7 @@ function pagina_salidas(string $metodo): void
         $contadores[$r['estado']] = (int)$r['n'];
     }
     vista('salidas', [
-        'titulo' => 'Salidas',
+        'titulo' => 'Pedidos',
         'estado' => $estado,
         'pg' => $pg,
         'partidas' => $partidas,
@@ -172,7 +172,7 @@ function pagina_venta_editar(string $metodo): void
     if (!$v) { http_response_code(404); vista('error', ['titulo' => 'No encontrada', 'mensaje' => 'Esa venta no existe.']); return; }
     if ($v['es_nota']) redirigir('?p=nota_editar&id=' . $v['id']);   // la nota se edita con sus precios
     if ($v['estado'] !== 'pendiente_surtir') {
-        flash('Solo se edita una venta pendiente de surtir.', 'error');
+        flash('Solo se edita un pedido que está por surtir.', 'error');
         redirigir('?p=venta&id=' . $v['id']);
     }
     $form = $v;
@@ -222,7 +222,7 @@ function pagina_venta(string $metodo): void
                     exigir('ventas_validar');
                     $forzar = isset($_POST['motivo_forzar']) ? (string)$_POST['motivo_forzar'] : null;
                     confirmar_salida_venta($id, $u, $forzar);
-                    flash($forzar !== null ? 'Salida confirmada con faltantes: se descontó solo lo escaneado.' : 'Salida confirmada: se descontaron las piezas.');
+                    flash($forzar !== null ? 'Surtido con faltantes: se descontó solo lo escaneado.' : 'Pedido surtido: se descontaron las piezas. Ahora va a Por empacar.');
                     break;
                 case 'reiniciar':
                     exigir('ventas_validar');
@@ -232,12 +232,12 @@ function pagina_venta(string $metodo): void
                 case 'empacar':
                     exigir('ventas_empacar_despachar');
                     marcar_empacada($id, $u);
-                    flash('Venta empacada.');
+                    flash('Pedido empacado: falta entregarlo a paquetería.');
                     break;
                 case 'despachar':
                     exigir('ventas_empacar_despachar');
                     marcar_despachada($id, $u, $_POST['paqueteria_id'] ?? null, (string)($_POST['guia'] ?? ''));
-                    flash('Venta despachada.');
+                    flash('Pedido entregado a paquetería.');
                     break;
                 case 'pago':
                     exigir('ventas_registrar');
@@ -353,7 +353,7 @@ function exportar_ventas(string $w, array $par, string $estado): void
 {
     $out = csv_descarga('ventas-' . $estado . '-' . date('Y-m-d') . '.csv',
         ['Folio', 'Estado', 'Dia de venta', 'Canal', 'Cuenta ML', 'Numero de venta', 'Telefono', 'Cuenta de pago', 'Vendedor', 'Saca',
-         'Producto', 'SKU', 'Cantidad', 'Registrada', 'Validada', 'Empacada', 'Despachada', 'Paqueteria', 'Guia', 'Nota']);
+         'Producto', 'SKU', 'Cantidad', 'Registrada', 'Surtido', 'Empacado', 'Entregado', 'Paqueteria', 'Guia', 'Nota']);
     $st = q("SELECT v.*, c.nombre canal, cm.alias cuenta_ml, cp.nombre cuenta_pago, tv.nombre vendedor, ts.nombre surtidor, pq.nombre paqueteria,
                     vp.cantidad, vp.sku_externo, p.nombre producto, p.sku
                FROM ventas v

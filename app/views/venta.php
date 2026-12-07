@@ -16,7 +16,7 @@ $es_apartado = $es_nota && !empty($v['es_apartado']);
 $falta_liquidar = $es_apartado && $estado === 'pendiente_surtir' && $tn['saldo'] > 0.004;
 $llego = !$sin_turno;
 ?>
-<p><?php if ($es_nota && puede('ventas_registrar')): ?><a href="?p=notas">← Volver a notas de venta</a><?php else: ?><a href="?p=salidas&amp;estado=<?= e($estado) ?>">← Volver a salidas</a><?php endif; ?></p>
+<p><?php if ($es_nota && puede('ventas_registrar')): ?><a href="?p=notas">← Volver a notas de venta</a><?php else: ?><a href="?p=salidas&amp;estado=<?= e($estado) ?>">← Volver a pedidos</a><?php endif; ?></p>
 <div class="titulo-fila">
   <h1><?= $es_nota ? 'Nota de venta' : 'Venta' ?> <span class="mono"><?= e($v['folio']) ?></span>
     <?php if ($es_apartado): ?><span class="chip chip-apartado">Apartado</span><?php endif; ?>
@@ -56,19 +56,19 @@ $llego = !$sin_turno;
 <?php if ($estado === 'pendiente_surtir' && puede('ventas_validar')): ?>
   <section class="tarjeta accion-venta">
     <div>
-      <strong>Puerta: <?= $escaneadas ?> de <?= $requeridas ?> piezas escaneadas</strong>
+      <strong>Por surtir: <?= $escaneadas ?> de <?= $requeridas ?> piezas escaneadas</strong>
       <div class="barra-avance"><span style="width: <?= $requeridas ? round($escaneadas * 100 / $requeridas) : 0 ?>%"></span></div>
     </div>
     <div class="botones">
-      <a class="btn btn-primario" href="?p=venta_validar&amp;id=<?= $vid ?>">Validar (escanear)</a>
+      <a class="btn btn-primario" href="?p=venta_validar&amp;id=<?= $vid ?>">Surtir (escanear)</a>
       <?php if ($completa && !$falta_liquidar): ?>
         <form method="post" action="<?= $url ?>" class="en-linea"><?= campo_csrf() ?><input type="hidden" name="accion" value="confirmar">
-          <button class="btn btn-primario">Confirmar salida</button></form>
+          <button class="btn btn-primario">Confirmar surtido</button></form>
       <?php endif; ?>
     </div>
     <?php if (!$completa && $es_admin && $escaneadas > 0): ?>
       <details class="detalle-accion">
-        <summary class="link">Confirmar con faltantes (solo administrador)</summary>
+        <summary class="link">Surtir con faltantes (solo administrador)</summary>
         <form method="post" action="<?= $url ?>" class="fila-form">
           <?= campo_csrf() ?><input type="hidden" name="accion" value="confirmar">
           <label class="campo-crece">Motivo <span class="rojo">*</span><input name="motivo_forzar" required maxlength="255" placeholder="Ej. el cliente aceptó recibir menos piezas"></label>
@@ -80,13 +80,13 @@ $llego = !$sin_turno;
   </section>
 <?php elseif ($estado === 'surtida' && puede('ventas_empacar_despachar')): ?>
   <section class="tarjeta accion-venta">
-    <strong>Ya salió de bodega. Falta empacarla.</strong>
+    <strong>Por empacar: ya se surtió (piezas escaneadas). Falta empacarlo.</strong>
     <form method="post" action="<?= $url ?>"><?= campo_csrf() ?><input type="hidden" name="accion" value="empacar">
-      <button class="btn btn-primario">Marcar empacada</button></form>
+      <button class="btn btn-primario">Marcar empacado</button></form>
   </section>
 <?php elseif ($estado === 'empacada' && puede('ventas_empacar_despachar')): ?>
   <section class="tarjeta accion-venta">
-    <strong>Empacada. Falta entregarla a paquetería.</strong>
+    <strong>Por entregar: ya está empacado. Falta entregarlo a paquetería.</strong>
     <form method="post" action="<?= $url ?>" class="fila-form">
       <?= campo_csrf() ?><input type="hidden" name="accion" value="despachar">
       <label>Paquetería <span class="rojo">*</span>
@@ -96,7 +96,7 @@ $llego = !$sin_turno;
         </select>
       </label>
       <label class="campo-crece">Número de guía <span class="sutil">(opcional)</span><input name="guia" maxlength="80"></label>
-      <button class="btn btn-primario">Marcar despachada</button>
+      <button class="btn btn-primario">Marcar entregado</button>
     </form>
     <?php if (!$paqueterias): ?><p class="sutil">No hay paqueterías en Listas.</p><?php endif; ?>
   </section>
@@ -129,9 +129,9 @@ $llego = !$sin_turno;
     <h2>Seguimiento</h2>
     <dl class="datos">
       <dt>Registró</dt><dd><?= $quien_cuando($v['registro_nombre'], $v['creado']) ?></dd>
-      <dt>Validó (salida)</dt><dd><?= $quien_cuando($v['validada_nombre'], $v['validada']) ?></dd>
+      <dt>Surtió (escaneó)</dt><dd><?= $quien_cuando($v['validada_nombre'], $v['validada']) ?></dd>
       <dt>Empacó</dt><dd><?= $quien_cuando($v['empacada_nombre'], $v['empacada']) ?></dd>
-      <dt>Despachó</dt><dd><?= $quien_cuando($v['despachada_nombre'], $v['despachada']) ?></dd>
+      <dt>Entregó a paquetería</dt><dd><?= $quien_cuando($v['despachada_nombre'], $v['despachada']) ?></dd>
       <?php if ($v['paqueteria'] || $v['guia']): ?><dt>Paquetería</dt><dd><?= e(trim(($v['paqueteria'] ?? '') . ' ' . ($v['guia'] ? '· guía ' . $v['guia'] : ''))) ?></dd><?php endif; ?>
     </dl>
   </section>

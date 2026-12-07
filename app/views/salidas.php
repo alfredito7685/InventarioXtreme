@@ -1,27 +1,33 @@
 <?php
-/** Salidas: ventas por estado, con buscador, filtros y tarjetas. */
+/** Pedidos (antes Salidas): ventas por etapa, con buscador, filtros y tarjetas. */
 $puede_empacar = puede('ventas_empacar_despachar') && $estado === 'surtida';
 $vacios = [
-    'pendiente_surtir' => ['Sin ventas pendientes de surtir.', 'Cuando se registre una venta aparecerá aquí para validarla por escaneo.'],
-    'surtida' => ['Sin ventas surtidas.', 'Aquí aparecen las ventas que ya pasaron la puerta y falta empacar.'],
-    'empacada' => ['Sin ventas empacadas.', 'Aquí aparecen las ventas empacadas que falta entregar a paquetería.'],
-    'despachada' => ['Sin ventas despachadas.', 'Aquí aparecen las ventas que ya se entregaron a paquetería.'],
-    'cancelada' => ['Sin ventas canceladas.', 'Las ventas canceladas se quedan aquí como registro; nada se borra.'],
+    'pendiente_surtir' => ['Nada por surtir.', 'Cuando se registre una venta aparecerá aquí para surtirla escaneando sus piezas.'],
+    'surtida' => ['Nada por empacar.', 'Aquí aparecen los pedidos ya surtidos (escaneados) que falta empacar.'],
+    'empacada' => ['Nada por entregar.', 'Aquí aparecen los pedidos empacados que falta entregar a paquetería.'],
+    'despachada' => ['Sin pedidos entregados.', 'Aquí aparecen los pedidos que ya se entregaron a paquetería.'],
+    'cancelada' => ['Sin pedidos cancelados.', 'Los pedidos cancelados se quedan aquí como registro; nada se borra.'],
 ];
 ?>
 <div class="titulo-fila">
-  <h1>Salidas</h1>
+  <h1>Pedidos</h1>
   <div class="acciones">
     <a class="btn" href="<?= e(url_pagina(['csv' => '1', 'pag' => null])) ?>">Exportar CSV</a>
     <?php if (puede('ventas_registrar')): ?><a class="btn btn-primario" href="?p=venta_nueva">+ Registrar venta</a><?php endif; ?>
   </div>
 </div>
-<p class="sutil">Revisa en la puerta que salga únicamente lo que está en la venta.</p>
+<p class="sutil">Cada pedido pasa por: <strong>Por surtir</strong> (escanear sus piezas) → <strong>Por empacar</strong> → <strong>Por entregar</strong> (a paquetería) → <strong>Entregado</strong>.</p>
 
+<?php if (!puede('dashboard') && guia_visible()): ?>
+  <div class="aviso aviso-ok guia-aviso">
+    <strong>¿Primera vez?</strong> La <a href="?p=guia">guía de inicio</a> explica en 4 pasos cómo surtir, empacar y entregar pedidos, y el conteo físico.
+    <form method="post" action="?p=guia" class="en-linea"><?= campo_csrf() ?><input type="hidden" name="accion" value="ocultar"><button class="link">No volver a mostrar</button></form>
+  </div>
+<?php endif; ?>
 <nav class="pestanas" aria-label="Estado de las ventas">
   <?php foreach (PESTANAS_VENTAS as $k => $t): ?>
     <a href="<?= e(url_pagina(['estado' => $k, 'pag' => null])) ?>" class="pestana <?= $estado === $k ? 'activa' : '' ?>">
-      <?= e($t) ?><?php if (isset($contadores[$k])): ?> <span class="chip chip-mini"><?= $contadores[$k] ?></span><?php endif; ?>
+      <?= e($t) ?><?php if (!empty($contadores[$k])): ?> <span class="chip-rojo"><?= (int)$contadores[$k] ?></span><?php endif; ?>
     </a>
   <?php endforeach; ?>
 </nav>
@@ -37,7 +43,7 @@ $vacios = [
   <?php if ($puede_empacar && $pg['filas']): ?>
     <div class="barra-masiva">
       <label class="check"><input type="checkbox" data-todos="ids[]"> Seleccionar todas</label>
-      <button class="btn">Marcar empacadas</button>
+      <button class="btn">Marcar empacados</button>
     </div>
   <?php endif; ?>
 
@@ -65,7 +71,7 @@ $vacios = [
         </div>
         <div class="sutil"><?= e(texto_canal_venta($v)) ?><?= $v['ml_pack_id'] && (string)$v['ml_pack_id'] !== (string)$v['numero_venta'] ? ' · carrito ' . e((string)$v['ml_pack_id']) : '' ?></div>
         <?php if ($v['fecha_limite_despacho'] && in_array($v['estado'], ['pendiente_surtir', 'surtida', 'empacada'], true)): $vence = strtotime($v['fecha_limite_despacho']); ?>
-          <div class="<?= $vence < time() ? 'rojo fuerte' : ($vence < time() + 4 * 3600 ? 'fuerte' : 'sutil') ?>">Despachar antes de: <?= e(fecha_corta($v['fecha_limite_despacho'])) ?><?= $vence < time() ? ' (vencida)' : '' ?></div>
+          <div class="<?= $vence < time() ? 'rojo fuerte' : ($vence < time() + 4 * 3600 ? 'fuerte' : 'sutil') ?>">Entregar antes de: <?= e(fecha_corta($v['fecha_limite_despacho'])) ?><?= $vence < time() ? ' (vencida)' : '' ?></div>
         <?php endif; ?>
         <ul class="tv-renglones">
           <?php foreach (array_slice($renglones, 0, 4) as $r): ?>

@@ -16,6 +16,11 @@ return [
     // Correo desde el que salen las alertas (créalo en Hostinger > Correos).
     'correo_remitente' => 'alertas@xtremechiwas.com',
 
+    // Bot de Telegram para mandar alertas a los administradores (opcional). Créalo en Telegram con
+    // @BotFather → /newbot y pega aquí el token que te da (algo como 123456789:AA...).
+    // Es secreto: solo va en config.php. Cada administrador liga su Telegram en "Mi cuenta".
+    'telegram_bot_token' => '',
+
     // Llave para que el cron de alertas pueda correr por URL si no hay SSH.
     // Pon una cadena larga y aleatoria.
     'cron_llave' => 'CAMBIAR-POR-UNA-CADENA-LARGA-ALEATORIA',

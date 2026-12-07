@@ -37,12 +37,22 @@ function guardar_cuenta(array $post, array $quien): int
     }
 
     $yo = (int)$quien['id'];
+    $soy_principal = es_admin_principal($yo);
+    $principal = admin_principal_id();
     db()->beginTransaction();
     try {
         if ($id) {
             $antes = fila('SELECT * FROM usuarios WHERE id = ? FOR UPDATE', [$id]);
             if (!$antes) throw new RuntimeException('Esa cuenta no existe.');
             if ($id === $yo && !$activo) throw new RuntimeException('No puedes desactivar tu propia cuenta.');
+            // Solo el principal crea o cambia cuentas de administrador (cada admin sí edita sus propios datos).
+            $propia_sin_rol = $id === $yo && $antes['rol'] === $rol;
+            if (!$soy_principal && !$propia_sin_rol && ($rol === 'admin' || $antes['rol'] === 'admin')) {
+                throw new RuntimeException('Solo el administrador principal puede crear o cambiar cuentas de administrador.');
+            }
+            if ($id === $principal && ($rol !== 'admin' || !$activo)) {
+                throw new RuntimeException('Esta cuenta es la del administrador principal: primero pasa ese cargo a otro administrador.');
+            }
             // Bloquea a los admins activos para que dos cambios al mismo tiempo no dejen el sistema sin admin.
             filas("SELECT id FROM usuarios WHERE rol = 'admin' AND activo = 1 FOR UPDATE");
             if ($antes['rol'] === 'admin' && (int)$antes['activo'] === 1 && ($rol !== 'admin' || !$activo) && admins_activos($id) === 0) {
@@ -68,6 +78,7 @@ function guardar_cuenta(array $post, array $quien): int
             if ($cerradas) $cambios[] = "se cerraron $cerradas " . ($cerradas === 1 ? 'sesión abierta' : 'sesiones abiertas');
             if ($cambios) bitacora('usuario_cambio', $quien['nombre'] . " cambió la cuenta de {$antes['nombre']}: " . implode('; ', $cambios), 'usuario', $id);
         } else {
+            if (!$soy_principal && $rol === 'admin') throw new RuntimeException('Solo el administrador principal puede crear o cambiar cuentas de administrador.');
             q('INSERT INTO usuarios (nombre, usuario, email, telefono, pass_hash, rol, activo) VALUES (?,?,?,?,?,?,?)',
                 [$nombre, $usr, $email ?: null, $telefono, password_hash($pass, PASSWORD_DEFAULT), $rol, $activo]);
             $id = (int)db()->lastInsertId();
@@ -88,10 +99,30 @@ function guardar_cuenta(array $post, array $quien): int
     return $id;
 }
 
+/** El principal pasa su cargo a otro administrador activo. */
+function pasar_admin_principal(int $id, array $quien): void
+{
+    if (!es_admin_principal((int)$quien['id'])) throw new RuntimeException('Solo el administrador principal puede pasar su cargo.');
+    $u = fila("SELECT id, nombre FROM usuarios WHERE id = ? AND rol = 'admin' AND activo = 1 AND usuario <> ?", [$id, USUARIO_INTEGRACIONES]);
+    if (!$u) throw new RuntimeException('Elige una cuenta de administrador activa.');
+    if ((int)$u['id'] === (int)$quien['id']) return;
+    guardar_ajuste('admin_principal', (string)$u['id']);
+    bitacora('usuario_cambio', $quien['nombre'] . " pasó el cargo de administrador principal a {$u['nombre']}", 'usuario', (int)$u['id']);
+}
+
 function pagina_usuarios(string $metodo): void
 {
     exigir('cuentas');
     $quien = usuario();
+    if ($metodo === 'POST' && ($_POST['accion'] ?? '') === 'principal') {
+        try {
+            pasar_admin_principal(entero($_POST['id'] ?? 0), $quien);
+            flash('Listo: el administrador principal cambió.');
+        } catch (Throwable $ex) {
+            flash(mensaje_error($ex), 'error');
+        }
+        redirigir('?p=usuarios');
+    }
     if ($metodo === 'POST') {
         try {
             $id = guardar_cuenta($_POST, $quien);
@@ -140,6 +171,21 @@ function usuario_sigue_siendo_admin(int $id): bool
 function pagina_cuenta(string $metodo): void
 {
     $u = usuario();
+    // Telegram (solo administradores): ligar, probar o quitar.
+    $tg = (string)($_POST['telegram'] ?? '');
+    if ($metodo === 'POST' && $tg !== '' && $u['rol'] === 'admin') {
+        try {
+            if ($tg === 'ligar') { telegram_ligar($u, telegram_codigo_ligar()); flash('Telegram ligado: te mandamos un mensaje de prueba.'); }
+            elseif ($tg === 'probar') {
+                $chat = telegram_chat_de((int)$u['id']);
+                if (!$chat || !enviar_telegram($chat, 'Prueba: los avisos del inventario sí te llegan.')) throw new RuntimeException('No se pudo mandar el mensaje. Revisa que no hayas bloqueado al bot.');
+                flash('Mensaje de prueba enviado.');
+            } elseif ($tg === 'quitar') { telegram_desligar($u); flash('Ya no te llegarán avisos por Telegram.'); }
+        } catch (Throwable $ex) {
+            flash(mensaje_error($ex), 'error');
+        }
+        redirigir('?p=cuenta#telegram');
+    }
     if ($metodo === 'POST') {
         $h = valor('SELECT pass_hash FROM usuarios WHERE id = ?', [$u['id']]);
         $nueva = (string)($_POST['nueva'] ?? '');
@@ -175,7 +221,7 @@ const ACTIVIDAD_COLUMNAS = [
     'Cambios a ventas' => ['venta_cambio'],
     'Pagos' => ['nota_pago'],
     'Surtidas' => ['venta_surtida', 'venta_forzada'],
-    'Empacadas / despachadas' => ['venta_estado'],
+    'Empacados / entregados' => ['venta_estado'],
     'Canceladas' => ['venta_cancelada'],
     'Inventario' => ['correccion', 'conteo', 'producto_alta', 'producto_cambio', 'compra', 'full'],
 ];

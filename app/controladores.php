@@ -13,6 +13,7 @@ require __DIR__ . '/controladores/compras.php';
 require __DIR__ . '/controladores/conteo.php';
 require __DIR__ . '/controladores/integraciones.php';
 require __DIR__ . '/controladores/full.php';
+require __DIR__ . '/controladores/guia.php';
 
 /* ---------- Acceso ---------- */
 
@@ -97,8 +98,11 @@ function pagina_inicio(string $metodo): void
 
     if ($completo && ($_GET['csv'] ?? '') === '1') exportar_panel($r);
 
+    $tab = ($_GET['tab'] ?? '') === 'reportes' && $completo ? 'reportes' : 'hoy';
     $datos = [
-        'titulo' => 'Panel de la bodega',
+        'titulo' => $tab === 'reportes' ? 'Reportes' : 'Panel',
+        'tab' => $tab,
+        'guia_visible' => guia_visible(),
         'saludo' => saludo() . ', ' . explode(' ', trim($u['nombre']))[0],
         'r' => $r,
         'completo' => $completo,
@@ -109,6 +113,7 @@ function pagina_inicio(string $metodo): void
         'por_vencer' => ventas_por_vencer(),
         'full' => puede_alguno('full_planear', 'full_preparar') ? resumen_full() : null,
     ];
+    if ($tab === 'hoy') { vista('inicio', $datos); return; }
     if ($completo) {
         $act = metricas_periodo($r['inicio'], $r['fin']);
         $ant = metricas_periodo($r['ant_inicio'], $r['ant_fin']);

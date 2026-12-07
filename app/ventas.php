@@ -8,11 +8,12 @@ declare(strict_types=1);
    Siempre: reservado de un producto = SUM(venta_avance.requeridas) de sus ventas pendientes_surtir. */
 
 const ESTADOS_VENTA = [
-    'pendiente_surtir' => 'Pendiente de surtir',
-    'surtida' => 'Surtida',
-    'empacada' => 'Empacada',
-    'despachada' => 'Despachada',
-    'cancelada' => 'Cancelada',
+    // Un solo juego de nombres en toda la app: Por surtir → Por empacar → Por entregar → Entregado.
+    'pendiente_surtir' => 'Por surtir',      // falta escanear las piezas y sacarlas del inventario
+    'surtida' => 'Por empacar',              // ya se surtió (escaneó); falta empacar
+    'empacada' => 'Por entregar',            // empacado; falta entregarlo a paquetería
+    'despachada' => 'Entregado',             // ya se entregó a paquetería
+    'cancelada' => 'Cancelado',
 ];
 
 // Única tabla de transiciones permitidas: el ciclo avanza en un solo sentido.
@@ -304,7 +305,7 @@ function editar_venta(int $venta_id, array $d, array $partidas, int $usuario_id,
     try {
         $v = fila('SELECT * FROM ventas WHERE id = ? FOR UPDATE', [$venta_id]);
         if (!$v) throw new RuntimeException('Venta no encontrada.');
-        if ($v['estado'] !== 'pendiente_surtir') throw new RuntimeException('Solo se edita una venta pendiente de surtir.');
+        if ($v['estado'] !== 'pendiente_surtir') throw new RuntimeException('Solo se edita un pedido que está por surtir.');
         if ($v['origen'] !== 'manual') throw new RuntimeException('Esta venta entró sola desde ' . ($v['origen'] === 'api_ml' ? 'Mercado Libre' : 'la página') . ': no se edita aquí. Si un renglón no tiene producto, resuélvelo en Integraciones → Ventas por revisar.');
         validar_venta_no_repetida($d, $venta_id);
 
@@ -427,7 +428,7 @@ function escanear_en_venta(int $venta_id, string $codigo, ?int $producto_id, int
     try {
         $v = fila('SELECT id, folio, estado FROM ventas WHERE id = ? FOR UPDATE', [$venta_id]);
         if (!$v) throw new RuntimeException('Venta no encontrada.');
-        if ($v['estado'] !== 'pendiente_surtir') throw new RuntimeException('Esta venta ya no está pendiente de surtir.');
+        if ($v['estado'] !== 'pendiente_surtir') throw new RuntimeException('Este pedido ya no está por surtir.');
         $res = buscar_por_codigo($codigo);
         if ($producto_id) $res = array_values(array_filter($res, fn($r) => (int)$r['id'] === $producto_id));
         $avance = [];
@@ -480,7 +481,7 @@ function reiniciar_escaneo_venta(int $venta_id, int $usuario_id): void
     $pdo->beginTransaction();
     try {
         $v = fila('SELECT folio, estado FROM ventas WHERE id = ? FOR UPDATE', [$venta_id]);
-        if (!$v || $v['estado'] !== 'pendiente_surtir') throw new RuntimeException('Solo se reinicia el escaneo de una venta pendiente de surtir.');
+        if (!$v || $v['estado'] !== 'pendiente_surtir') throw new RuntimeException('Solo se reinicia el escaneo de un pedido que está por surtir.');
         q('UPDATE venta_avance SET escaneadas = 0 WHERE venta_id = ?', [$venta_id]);
         q('UPDATE venta_partidas SET escaneadas = 0 WHERE venta_id = ?', [$venta_id]);
         bitacora('venta_cambio', usuario_nombre($usuario_id) . " reinició el escaneo de la venta {$v['folio']}", 'venta', $venta_id, $usuario_id);
@@ -561,7 +562,7 @@ function confirmar_salida_venta(int $venta_id, array $usuario, ?string $motivo_f
     try {
         $v = fila('SELECT * FROM ventas WHERE id = ? FOR UPDATE', [$venta_id]);
         if (!$v) throw new RuntimeException('Venta no encontrada.');
-        if ($v['estado'] !== 'pendiente_surtir') throw new RuntimeException('Esta venta ya no está pendiente de surtir.');
+        if ($v['estado'] !== 'pendiente_surtir') throw new RuntimeException('Este pedido ya no está por surtir.');
         exigir_apartado_liquidado($v);   // un apartado no sale de bodega con saldo
         if ($v['requiere_revision']) throw new RuntimeException('Esta venta tiene renglones sin producto: primero di qué producto es en Integraciones → Ventas por revisar.');
         $avance = filas('SELECT * FROM venta_avance WHERE venta_id = ? ORDER BY producto_id', [$venta_id]);
@@ -641,7 +642,7 @@ function marcar_despachada(int $venta_id, array $usuario, $paqueteria_id, string
         $v = fila('SELECT * FROM ventas WHERE id = ? FOR UPDATE', [$venta_id]);
         if (!$v) throw new RuntimeException('Venta no encontrada.');
         cambiar_estado_venta($v, 'despachada', (int)$usuario['id'], ['paqueteria_id' => $paq, 'guia' => $guia !== '' ? $guia : null]);
-        bitacora('venta_estado', $usuario['nombre'] . " marcó despachada la venta {$v['folio']}" . ($guia !== '' ? " (guía $guia)" : ''), 'venta', $venta_id, (int)$usuario['id']);
+        bitacora('venta_estado', $usuario['nombre'] .  entregó a paquetería el pedido {$v['folio']}" . ($guia !== '' ? " (guía $guia)" : ''), 'venta', $venta_id, (int)$usuario['id']);
         $pdo->commit();
     } catch (Throwable $ex) {
         $pdo->rollBack();

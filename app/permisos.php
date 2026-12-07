@@ -2,7 +2,9 @@
 declare(strict_types=1);
 
 // Qué puede hacer cada rol. Para cambiar permisos, edita solo esta lista.
-// Por ahora hay dos vistas (los perfiles definitivos están por decidirse):
+// Por ahora hay tres vistas (los perfiles definitivos están por decidirse):
+//   - Administrador principal (el dueño): todo, y es el único que crea o cambia cuentas de administrador.
+//     Es un administrador marcado en ajustes_app 'admin_principal' (si no hay, el admin activo más antiguo).
 //   - Administrador: todo, incluido dinero, utilidad, seguridad y corrección de existencias.
 //   - Operativa (bodega y paquetería): solo escanear pedidos (validar, empacar, despachar) y conteo físico.
 //   Compras se queda como estaba mientras se decide su perfil.
@@ -22,6 +24,27 @@ const PERMISOS = [
     'bodega' => VISTA_OPERATIVA,
     'paqueteria' => VISTA_OPERATIVA,
 ];
+
+/** Id del administrador principal: el marcado en ajustes, o el admin activo más antiguo. */
+function admin_principal_id(): int
+{
+    $id = (int)ajuste_app('admin_principal', 0);
+    if ($id && valor("SELECT id FROM usuarios WHERE id = ? AND rol = 'admin' AND activo = 1", [$id])) return $id;
+    return (int)valor("SELECT MIN(id) FROM usuarios WHERE rol = 'admin' AND activo = 1 AND usuario <> ?", [USUARIO_INTEGRACIONES]);
+}
+
+function es_admin_principal(?int $usuario_id = null): bool
+{
+    $usuario_id ??= (int)(usuario()['id'] ?? 0);
+    return $usuario_id > 0 && $usuario_id === admin_principal_id();
+}
+
+/** Nombre del rol para mostrar: "Administrador principal" o el del rol. */
+function nombre_rol(array $u): string
+{
+    if (($u['rol'] ?? '') === 'admin' && es_admin_principal((int)$u['id'])) return 'Administrador principal';
+    return NOMBRES_ROL[$u['rol'] ?? ''] ?? (string)($u['rol'] ?? '');
+}
 
 /** ¿Tiene al menos uno de estos permisos? */
 function puede_alguno(string ...$permisos): bool

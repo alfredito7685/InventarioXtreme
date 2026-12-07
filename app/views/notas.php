@@ -14,7 +14,7 @@ $q = is_scalar($_GET['q'] ?? null) ? (string)$_GET['q'] : '';
   <a href="?p=notas&amp;tab=apartados" class="pestana">Apartados</a>
   <a href="?p=notas&amp;tab=resumen" class="pestana">Resumen</a>
 </nav>
-<p class="sutil">Una nota de venta es una venta con cliente y precios: aparta las piezas y se valida, surte y despacha como cualquier venta. Se imprime con el botón "Imprimir nota".</p>
+<p class="sutil">Una nota de venta es una venta con cliente y precios: aparta las piezas y pasa por surtir, empacar y entregar como cualquier pedido. Se imprime con el botón "Imprimir nota".</p>
 
 <div class="barra-herramientas">
   <form method="get" class="buscador-escaneo" role="search">

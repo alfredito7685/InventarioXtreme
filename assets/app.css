@@ -623,3 +623,7 @@ textarea[name="nota_leyenda"]::placeholder,
 /* Campanita de alertas (arriba, junto al usuario) y pestañas de secciones agrupadas */
 .campana { position: relative; text-decoration: none; font-size: 1.1rem; margin-right: .5rem; }
 .campana .chip-rojo { position: absolute; top: -.45rem; right: -.7rem; font-size: .68rem; padding: 0 .35rem; }
+.guia { padding-left: 1.1rem; display: grid; gap: .7rem; }
+.guia-paso span { color: var(--texto, inherit); }
+.guia-aviso form { margin-left: .5rem; }
+.chip-rojo:empty { display: none; }

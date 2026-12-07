@@ -14,7 +14,7 @@ App web para llevar el inventario de la bodega con lectores de código de barras
 - **Kits:** al vender un kit se descuenta cada pieza.
 - **Complementos sin UPC:** la app genera un código interno (XC0000123) y lo imprime en etiqueta.
 - **Usuarios con roles:** administrador, compras, bodega y paquetería.
-- **Ventas con apartado y validación en puerta:** cada venta aparta sus piezas, se escanea pieza por pieza al armarla y pasa por surtida, empacada y despachada. Folio V-00001 sin huecos (las notas de venta llevan su propio folio N-00001).
+- **Ventas con apartado y validación en puerta:** cada venta aparta sus piezas, se escanea pieza por pieza al armarla y pasa por Por surtir, Por empacar, Por entregar y Entregado. Folio V-00001 sin huecos (las notas de venta llevan su propio folio N-00001).
 - **11 cuentas de Mercado Libre y de 1 a 3 tiendas WooCommerce:** las ventas entran solas (con modo sombra para empezar), y el disponible se publica en cada cuenta y tienda en segundos. Colchones por producto y por publicación contra la sobreventa.
 - **Mercado Libre Full:** envíos con escaneo, piezas en tránsito, stock en los centros de ML, alertas de cobertura y "Armar sugerido".
 - **Notas de venta:** sección propia con catálogo de clientes. La nota es una venta (aparta y se valida en puerta) con precio por producto, condiciones, envío, descuento, IVA, anticipo y pagos en varias fechas (**apartados**: se surten al liquidar), y se imprime con formato de factura (códigos de barras, vendido a / enviar a, totales).
@@ -107,10 +107,20 @@ Pónganla en un **subdominio propio**, por ejemplo `inventario.xtremechiwas.com`
 
 ## 5. Roles
 
-Por ahora hay **dos vistas** (los perfiles definitivos se deciden después):
+Por ahora hay **tres vistas** (los perfiles definitivos se deciden después):
 
-- **Administrador:** todo, incluido el dinero (costos, precios, utilidad), seguridad y bitácora, y corregir existencias.
-- **Operativa (Bodega y Paquetería):** en el menú solo ven **Pedidos** (escanear y validar, empacar y despachar) y **Conteo físico**. Al entrar van directo a Pedidos.
+- **Administrador principal (el dueño):** todo, y es el **único** que crea o cambia cuentas de administrador. Puede pasar su cargo a otro administrador (Cuentas → "Hacer principal"). Si nadie está marcado, el principal es el administrador más antiguo.
+- **Administrador:** ve todo igual que el principal, incluido el dinero (costos, precios, utilidad), seguridad y bitácora, y corregir existencias. Crea y cambia cuentas que no sean de administrador.
+- **Operativa (Bodega y Paquetería):** en el menú solo ven **Pedidos** (surtir escaneando, empacar y entregar a paquetería) y **Conteo físico**. Al entrar van directo a Pedidos.
+
+**Panel** (administradores y Compras) en dos pestañas:
+
+- **Hoy · qué hay que hacer:** Por surtir, Por empacar, Por entregar y Por resurtir (y Por vencer y Full cuando aplica).
+- **Reportes · qué analizar:** el periodo, las cifras (piezas, devoluciones, dañados, ventas en dinero y utilidad), la gráfica y los rankings.
+
+**Etapas de un pedido** (un solo juego de nombres en toda la app): **Por surtir** (falta escanear sus piezas) → **Por empacar** → **Por entregar** (a paquetería) → **Entregado**. "Salidas" ahora se llama **Pedidos**. Los números rojos del menú solo aparecen cuando hay algo pendiente.
+
+**Guía de inicio:** cada usuario ve un aviso "¿Primera vez?" con pasos breves según su rol (en el Panel, o en Pedidos para la vista operativa) hasta que toca "No volver a mostrar". Siempre está en **Guía**, arriba junto al nombre.
 
 Cómo está organizado el menú:
 
@@ -122,7 +132,7 @@ Cómo está organizado el menú:
 |---|---|
 | Administrador | Todo: correcciones, aprobar conteos, cancelar ventas, usuarios, seguridad, configuración, integraciones y llaves de la API, importar, deshacer cualquier movimiento |
 | Compras | Ver, entradas, chequeo, crear y editar productos, costos, alertas y reglas, mínimos sugeridos, por resurtir, compras, registrar ventas y notas de venta (y sus clientes), ligar publicaciones, planear envíos a Full, panel |
-| Bodega y Paquetería (vista operativa) | Pedidos: validar (escanear), empacar y despachar; conteo físico (las diferencias las aprueba un administrador) |
+| Bodega y Paquetería (vista operativa) | Pedidos: surtir (escanear), empacar y entregar a paquetería; conteo físico (las diferencias las aprueba un administrador) |
 
 Para cambiar permisos, editen solo la lista `PERMISOS` en `app/permisos.php`.
 
@@ -134,16 +144,25 @@ Para cambiar permisos, editen solo la lista `PERMISOS` en `app/permisos.php`.
    - **Listas → Cuentas de pago:** cada tarjeta donde reciben pagos, con su **terminación** (últimos 4 dígitos).
    - **Listas → Trabajadores:** los vendedores.
 2. **Notas de venta → + Nueva nota** (para las ventas de WhatsApp): elijan el cliente (o "+ Cliente nuevo"). El canal WhatsApp ya viene elegido y, si dejan vacío el teléfono del cliente, se usa el de su ficha. En **Venta y pago** elijan quién vendió, **en qué teléfono se vendió** y **la tarjeta donde se recibió el pago** (obligatoria si hay anticipo). Después escaneen o busquen los productos y ajusten el precio de cada uno (propone el precio de venta del producto). Abajo van condiciones, envío vía, costo de envío, descuento, IVA y anticipo; los totales se calculan solos.
-3. Al registrarla, la nota recibe su **folio de nota (N-00001, N-00002…)**, **aparta las piezas** y sigue el camino de cualquier venta: validar en la puerta, surtir, empacar y despachar. Se edita mientras está pendiente de surtir. El anticipo queda como el primer **pago**; los siguientes (abonos y liquidación) se registran en la ficha de la nota, sección **Pagos**, cada uno con su día y su tarjeta. Un pago capturado por error se **anula** con motivo (no se borra).
+3. Al registrarla, la nota recibe su **folio de nota (N-00001, N-00002…)**, **aparta las piezas** y sigue el camino de cualquier pedido: por surtir, por empacar, por entregar. Se edita mientras está por surtir. El anticipo queda como el primer **pago**; los siguientes (abonos y liquidación) se registran en la ficha de la nota, sección **Pagos**, cada uno con su día y su tarjeta. Un pago capturado por error se **anula** con motivo (no se borra).
 4. **Notas de venta → Resumen:** por periodo, cuántas notas, piezas, vendido, pagado y por cobrar **por vendedor** y **por teléfono de venta**, y los **pagos por tarjeta** por día del pago (para cuadrar con el banco). "Exportar CSV" baja cada nota con su vendedor, teléfono y tarjeta.
 5. **Imprimir nota** abre la nota con formato de factura (tamaño carta, con códigos de barras). Las ventas que no son nota también se imprimen así, pero sin precios.
 6. **Apartados** (producto sobre pedido o venta pagada en varias fechas): al crear la nota marquen **"Es apartado"** y escriban el anticipo. Las piezas se le guardan al cliente aunque todavía no haya existencia (cuando llega la mercancía ya queda reservada para él). **No se puede surtir hasta que se liquide.** En **Notas de venta → Apartados** se ve cada apartado con lo que falta pagar y si **ya llegó el producto**, para avisarle al cliente. Cuando paga, se registra la liquidación en la nota y ya se surte y se envía. La nota impresa dice **NOTA DE APARTADO** mientras tenga saldo y lista los pagos.
 
 **Turno:** si llega menos mercancía de la que se espera, las piezas son de la venta que **entró primero** al sistema (apartado o no). Bodega no puede surtir una venta posterior con esas piezas: el sistema dice qué folios van antes. En Apartados se ve "Esperando" y quién va antes.
 
-Ejemplo: Rodrigo aparta unos AUDÍFONOS 1 de $2,500 con $1,000 → nota N-00012 "Apartado", saldo $1,500, "Esperando". Llegan los audífonos → sale "Ya llegó". Rodrigo paga $1,500 → "Registrar pago" en la nota → queda liquidada, bodega la surte y se despacha.
+Ejemplo: Rodrigo aparta unos AUDÍFONOS 1 de $2,500 con $1,000 → nota N-00012 "Apartado", saldo $1,500, "Esperando". Llegan los audífonos → sale "Ya llegó". Rodrigo paga $1,500 → "Registrar pago" en la nota → queda liquidada, bodega la surte, la empaca y la entrega a paquetería.
 
 Cuentas: subtotal = cantidad × precio; IVA = (subtotal − descuento) × 16 %; total = subtotal − descuento + IVA + envío; saldo = total − pagado (anticipo + abonos). Con IVA, los precios se capturan **sin** IVA. Los datos del cliente se corrigen en **Clientes** (o con "Editar datos del cliente" desde la nota) y la nota sale con los datos corregidos. La nota es el comprobante de la venta; la factura se hace fuera del sistema.
+
+### Avisos por Telegram (administradores)
+
+Las alertas y los avisos urgentes de integraciones pueden llegar por Telegram a **cada administrador** que lo ligue.
+
+1. **Una sola vez, crear el bot:** en Telegram busquen **@BotFather**, manden `/newbot`, pónganle nombre (por ejemplo "Inventario Xtremechiwas") y copien el **token** que les da.
+2. Pongan ese token en `config.php` en `'telegram_bot_token' => '…'` (es secreto: solo ahí, nunca en GitHub ni en el chat).
+3. **Cada administrador:** Mi cuenta → Avisos por Telegram → "Abrir el bot en Telegram" → Iniciar → "Ya lo mandé". Le llega un mensaje de prueba.
+4. En **Alertas → Reglas**, marquen el canal **Telegram** en las reglas que quieran recibir así.
 
 ### Qué hace cada usuario (solo administradores)
 

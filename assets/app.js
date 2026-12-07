@@ -34,7 +34,8 @@
       document.querySelectorAll('[data-contador]').forEach(function (b) {
         var n = j[b.dataset.contador];
         if (n == null) return;
-        b.textContent = n;
+        // Solo se muestra si hay algo pendiente (nunca un 0).
+        b.textContent = n > 0 ? n : '';
         b.hidden = !(n > 0);
       });
     }).catch(function () {});

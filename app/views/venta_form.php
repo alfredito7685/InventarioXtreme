@@ -15,17 +15,17 @@ if ($es_nota) {
 } else {
     $accion = $editando ? '?p=venta_editar&amp;id=' . (int)$venta['id'] : '?p=venta_nueva';
     $volver = $editando ? '?p=venta&amp;id=' . (int)$venta['id'] : '?p=salidas';
-    $volver_txt = $editando ? 'la venta' : 'salidas';
+    $volver_txt = $editando ? 'la venta' : 'pedidos';
 }
 $cliente_sel = $v_form('cliente_id');
 ?>
 <p><a href="<?= $volver ?>">← Volver a <?= $volver_txt ?></a></p>
 <?php if ($es_nota): ?>
 <h1><?= $editando ? 'Editar nota ' . e($venta['folio']) : 'Nueva nota de venta' ?></h1>
-<p class="sutil">Para las ventas de WhatsApp. Al registrarla recibe su folio de nota (N-00001…), sus piezas quedan apartadas y se revisan en la puerta antes de salir. Todo se guarda en mayúsculas.</p>
+<p class="sutil">Para las ventas de WhatsApp. Al registrarla recibe su folio de nota (N-00001…), sus piezas quedan apartadas y pasa a Pedidos → Por surtir. Todo se guarda en mayúsculas.</p>
 <?php else: ?>
 <h1><?= $editando ? 'Editar venta ' . e($venta['folio']) : 'Registrar venta' ?></h1>
-<p class="sutil">La venta queda registrada y se revisa en la puerta antes de salir. Mientras tanto, sus piezas quedan apartadas.</p>
+<p class="sutil">La venta pasa a Pedidos → Por surtir, donde se escanean sus piezas. Mientras tanto quedan apartadas.</p>
 <?php endif; ?>
 
 <?php if ($error): ?><div class="aviso aviso-error"><?= e($error) ?></div><?php endif; ?>

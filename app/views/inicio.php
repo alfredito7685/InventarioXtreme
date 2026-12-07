@@ -1,5 +1,8 @@
 <?php
-/** Panel de la bodega. $completo: admin y compras. Bodega ve estado y sus propios números. */
+/**
+ * Panel en dos pestañas: "Hoy" (lo que hay que hacer: pedidos por etapa, por resurtir, Full) y
+ * "Reportes" (lo que hay que analizar: periodo, cifras, gráfica y rankings). $tab: 'hoy' o 'reportes'.
+ */
 $n = fn($x) => number_format((int)$x);
 $url_periodo = fn(array $c) => e(url_pagina($c + ['csv' => null]));
 $en_proceso = $etapas['pendiente_surtir'] + $etapas['surtida'] + $etapas['empacada'];
@@ -7,25 +10,30 @@ $barra = function (int $valor, int $max) { return $max > 0 ? max(2, (int)round($
 ?>
 <div class="titulo-fila">
   <h1><?= e($saludo) ?></h1>
-  <?php if ($completo): ?><div class="acciones"><a class="btn" href="<?= $url_periodo(['csv' => '1']) ?>">Exportar CSV</a></div><?php endif; ?>
+  <?php if ($completo && $tab === 'reportes'): ?><div class="acciones"><a class="btn" href="<?= $url_periodo(['csv' => '1']) ?>">Exportar CSV</a></div><?php endif; ?>
 </div>
-
-<div class="chips chips-resumen">
-  <a class="chip" href="?p=inventario"><strong><?= $n($productos) ?></strong> productos activos</a>
-  <a class="chip" href="?p=inventario"><strong><?= $n($piezas) ?></strong> piezas en bodega</a>
-  <a class="chip" href="?p=salidas"><strong><?= $n($en_proceso) ?></strong> pedidos en proceso</a>
-</div>
-
-<?php if ($resurtir > 0): ?>
-  <a class="aviso aviso-aviso aviso-liga" href="?p=resurtir"><strong><?= $n($resurtir) ?></strong> <?= $resurtir === 1 ? 'producto por resurtir' : 'productos por resurtir' ?> →</a>
+<?php if ($guia_visible): ?>
+  <div class="aviso aviso-ok guia-aviso">
+    <strong>¿Primera vez?</strong> La <a href="?p=guia">guía de inicio</a> explica en pocos pasos cómo usar cada parte según tu rol.
+    <form method="post" action="?p=guia" class="en-linea"><?= campo_csrf() ?><input type="hidden" name="accion" value="ocultar"><button class="link">No volver a mostrar</button></form>
+  </div>
+<?php endif; ?>
+<?php if ($completo): ?>
+<nav class="pestanas" aria-label="Panel">
+  <a href="?p=inicio" class="pestana <?= $tab === 'hoy' ? 'activa' : '' ?>">Hoy · qué hay que hacer</a>
+  <a href="?p=inicio&amp;tab=reportes" class="pestana <?= $tab === 'reportes' ? 'activa' : '' ?>">Reportes · qué analizar</a>
+</nav>
 <?php endif; ?>
 
+<?php if ($tab === 'hoy'): ?>
+
+
 <section class="cifras cifras-estado">
-  <a class="cifra" href="?p=salidas&amp;estado=pendiente_surtir"><span class="num"><?= $n($etapas['pendiente_surtir']) ?></span><span><strong>Por validar</strong><br><small>pedidos que falta escanear</small></span></a>
-  <a class="cifra" href="?p=salidas&amp;estado=surtida"><span class="num"><?= $n($etapas['surtida']) ?></span><span><strong>Por empacar</strong><br><small>ya salieron de bodega</small></span></a>
-  <a class="cifra" href="?p=salidas&amp;estado=empacada"><span class="num"><?= $n($etapas['empacada']) ?></span><span><strong>Por despachar</strong><br><small>empacados, falta entregarlos</small></span></a>
+  <a class="cifra" href="?p=salidas&amp;estado=pendiente_surtir"><span class="num"><?= $n($etapas['pendiente_surtir']) ?></span><span><strong>Por surtir</strong><br><small>falta escanear sus piezas</small></span></a>
+  <a class="cifra" href="?p=salidas&amp;estado=surtida"><span class="num"><?= $n($etapas['surtida']) ?></span><span><strong>Por empacar</strong><br><small>ya surtidos, falta empacarlos</small></span></a>
+  <a class="cifra" href="?p=salidas&amp;estado=empacada"><span class="num"><?= $n($etapas['empacada']) ?></span><span><strong>Por entregar</strong><br><small>empacados, falta entregarlos a paquetería</small></span></a>
   <?php if (!empty($por_vencer)): ?>
-    <a class="cifra cifra-rojo" href="?p=salidas&amp;estado=pendiente_surtir"><span class="num"><?= $n($por_vencer) ?></span><span><strong>Por vencer</strong><br><small>deben despacharse en menos de 4 h</small></span></a>
+    <a class="cifra cifra-rojo" href="?p=salidas&amp;estado=pendiente_surtir"><span class="num"><?= $n($por_vencer) ?></span><span><strong>Por vencer</strong><br><small>deben entregarse en menos de 4 h</small></span></a>
   <?php endif; ?>
   <a class="cifra <?= $resurtir ? 'cifra-aviso' : '' ?>" href="?p=resurtir"><span class="num"><?= $n($resurtir) ?></span><span><strong>Por resurtir</strong><br><small>productos en su mínimo</small></span></a>
 </section>
@@ -37,7 +45,14 @@ $barra = function (int $valor, int $max) { return $max > 0 ? max(2, (int)round($
   <a class="cifra <?= $full['por_agotarse'] ? 'cifra-aviso' : '' ?>" href="?p=full&amp;tab=cobertura"><span class="num"><?= $n($full['por_agotarse']) ?></span><span><strong>Full por agotarse</strong><br><small>publicaciones a punto de quedarse sin piezas</small></span></a>
 </section>
 <?php endif; ?>
+<?php endif; /* fin de Hoy */ ?>
 
+<?php if ($tab === 'reportes'): ?>
+<div class="chips chips-resumen">
+  <a class="chip" href="?p=inventario"><strong><?= $n($productos) ?></strong> productos activos</a>
+  <a class="chip" href="?p=inventario"><strong><?= $n($piezas) ?></strong> piezas en bodega</a>
+  <a class="chip" href="?p=salidas"><strong><?= $n($en_proceso) ?></strong> pedidos en proceso</a>
+</div>
 <!-- Selector de periodo -->
 <nav class="periodo" aria-label="Periodo">
   <div class="periodo-tipos">
@@ -101,8 +116,8 @@ $barra = function (int $valor, int $max) { return $max > 0 ? max(2, (int)round($
       $dinero['sin_costo'] ? 'la utilidad de ' . $n($dinero['sin_costo']) . ' piezas sin costo' : '',
   ]))) ?>. Captura el costo y el precio en la ficha de cada producto.</p>
 <?php endif; ?>
-<p class="sutil">Salieron de bodega <strong><?= $n($act['salieron']) ?></strong> piezas por venta.
-  <?php if ($act['salieron'] < $act['vendidas']): ?><span class="rojo">Hay <?= $n($act['vendidas'] - $act['salieron']) ?> piezas vendidas que todavía no salen: ventas atrasadas por surtir.</span><?php endif; ?></p>
+<p class="sutil">Se surtieron <strong><?= $n($act['salieron']) ?></strong> piezas de pedidos.
+  <?php if ($act['salieron'] < $act['vendidas']): ?><span class="rojo">Hay <?= $n($act['vendidas'] - $act['salieron']) ?> piezas vendidas que todavía no se surten: pedidos atrasados.</span><?php endif; ?></p>
 
 <section class="tarjeta">
   <h2>Movimiento del periodo</h2>
@@ -131,7 +146,7 @@ $barra = function (int $valor, int $max) { return $max > 0 ? max(2, (int)round($
     <h2>Pedidos por etapa</h2>
     <?php $max = max(1, $etapas['pendiente_surtir'], $etapas['surtida'], $etapas['empacada']); ?>
     <ul class="barras">
-      <?php foreach (['pendiente_surtir' => 'Pendientes de surtir', 'surtida' => 'Surtidos y validados', 'empacada' => 'Empacados'] as $k => $t): ?>
+      <?php foreach (['pendiente_surtir' => 'Por surtir', 'surtida' => 'Por empacar', 'empacada' => 'Por entregar'] as $k => $t): ?>
         <li><span class="barras-nombre"><?= e($t) ?></span><span class="barras-pista"><span style="width: <?= $barra($etapas[$k], $max) ?>%"></span></span><span class="barras-n"><?= $n($etapas[$k]) ?></span></li>
       <?php endforeach; ?>
     </ul>
@@ -220,3 +235,4 @@ $barra = function (int $valor, int $max) { return $max > 0 ? max(2, (int)round($
 </section>
 <script src="assets/panel.js?v=1" defer></script>
 <?php endif; ?>
+<?php endif; /* fin de Reportes */ ?>

@@ -11,21 +11,30 @@ $paso = function (string $titulo, string $texto, ?string $liga = null, ?string $
     <form method="post" class="en-linea"><?= campo_csrf() ?><input type="hidden" name="accion" value="ocultar"><button class="btn">Ya la leí: quitar el aviso</button></form>
   <?php endif; ?></div>
 </div>
-<p class="sutil">Lo básico para arrancar. La puedes volver a abrir cuando quieras con "Guía" (arriba, junto a tu nombre).</p>
+<p class="sutil">Lo básico para arrancar. La puedes volver a abrir cuando quieras desde <strong>Ajustes → Guía de inicio</strong>.</p>
+<p>Arriba hay 5 botones: <strong>Inicio</strong> (lo de hoy), <strong>Escanear</strong>, <strong>Pedidos</strong>, <strong>Productos</strong> y <strong>Reportes</strong>. Cada quien ve solo los suyos. En el teléfono están abajo, para el pulgar.</p>
 
 <section class="tarjeta">
   <h2>Cómo se mueve un pedido</h2>
-  <p><strong>Por surtir</strong> (escanear sus piezas) → <strong>Por empacar</strong> → <strong>Por entregar</strong> (a paquetería) → <strong>Entregado</strong>. Los números rojos del menú dicen cuántos hay pendientes; si no hay, no aparece número.</p>
+  <p><strong>Por surtir</strong> (escanear sus piezas) → <strong>Por empacar</strong> → <strong>Por entregar</strong> (a paquetería) → <strong>Entregado</strong>. El número junto a Pedidos dice cuántos te tocan; si no hay, no aparece número.</p>
 </section>
 
 <?php if ($vista_guia === 'operativa'): ?>
 <section class="tarjeta">
-  <h2>Tu día en bodega</h2>
+  <h2>Tu día</h2>
   <ol class="guia">
-    <?php $paso('1. Pedidos → Por surtir.', 'Abre el pedido y toca <strong>Surtir (escanear)</strong>. Escanea cada pieza con el lector o la cámara; si escaneas algo que no va, la pantalla te avisa. Al terminar toca <strong>Confirmar surtido</strong>.', '?p=salidas&estado=pendiente_surtir', 'Por surtir'); ?>
-    <?php $paso('2. Por empacar.', 'Empaca los pedidos surtidos y márcalos con <strong>Marcar empacados</strong> (puedes elegir varios a la vez).', '?p=salidas&estado=surtida', 'Por empacar'); ?>
-    <?php $paso('3. Por entregar.', 'Al dar el paquete a la paquetería, abre el pedido, elige la paquetería, escribe la guía si la hay y toca <strong>Marcar entregado</strong>.', '?p=salidas&estado=empacada', 'Por entregar'); ?>
-    <?php $paso('4. Conteo físico.', 'Cuando te toque contar una sección: elige la ubicación, escanea lo que hay y envíalo. Un administrador revisa las diferencias y las aprueba.', '?p=conteo', 'Conteo físico'); ?>
+    <?php if (puede('ventas_validar')): ?>
+    <?php $paso('Pedidos por surtir.', 'Abre el pedido y toca <strong>Surtir (escanear)</strong>. Escanea cada pieza con el lector o la cámara; si escaneas algo que no va, la pantalla te avisa. Al terminar toca <strong>Confirmar surtido</strong>.', '?p=salidas&estado=pendiente_surtir', 'Por surtir'); ?>
+    <?php $paso('Escanear.', 'Mercancía que llega (Entrada), lo que regresa un cliente (Devolución) y piezas dañadas (Dañado). Chequeo solo verifica que el producto sea el correcto.', '?p=escanear', 'Escanear'); ?>
+    <?php endif; ?>
+    <?php if (puede('ventas_empacar_despachar')): ?>
+    <?php $paso('Por empacar.', 'Empaca los pedidos surtidos y márcalos con <strong>Marcar empacados</strong> (puedes elegir varios a la vez).', '?p=salidas&estado=surtida', 'Por empacar'); ?>
+    <?php $paso('Por entregar.', 'Al dar el paquete a la paquetería, abre el pedido, elige la paquetería, escribe la guía si la hay y toca <strong>Marcar entregado</strong>.', '?p=salidas&estado=empacada', 'Por entregar'); ?>
+    <?php if (puede('full_preparar')): ?><?php $paso('Envíos a Full.', 'Prepara los envíos a los centros de Mercado Libre: escanea lo que va en cada caja.', '?p=full', 'Envíos a Full'); ?><?php endif; ?>
+    <?php endif; ?>
+    <?php if (puede('conteo')): ?>
+    <?php $paso('Contar anaquel.', 'Cuando te toque contar un anaquel: elígelo, escanea lo que hay y envíalo. Un administrador revisa las diferencias y las aprueba.', '?p=conteo', 'Contar anaquel'); ?>
+    <?php endif; ?>
   </ol>
   <p class="sutil">Si un pedido dice "Esperando su turno" es porque esas piezas le tocan primero a un pedido que entró antes. Si algo no cuadra, avisa a un administrador: no se corrige a mano.</p>
 </section>
@@ -49,13 +58,15 @@ $paso = function (string $titulo, string $texto, ?string $liga = null, ?string $
 <section class="tarjeta">
   <h2><?= $vista_guia === 'admin' ? '2. El día a día' : 'El día a día' ?></h2>
   <ol class="guia">
-    <?php $paso('Panel → Hoy.', 'Lo que hay que hacer: pedidos por surtir, por empacar y por entregar, y productos por resurtir. <strong>Reportes</strong> tiene las cifras, la gráfica y los rankings del periodo.', '?p=inicio', 'Panel'); ?>
-    <?php $paso('Escanear.', 'Recibe mercancía (Entradas), devoluciones de clientes y piezas dañadas. Escaneas, eliges la cantidad y listo.', '?p=escanear', 'Escanear'); ?>
+    <?php $paso('Inicio.', 'Pendientes de hoy: pedidos por surtir, por empacar y por entregar, y productos por resurtir. Un número en gris es que no hay nada.', '?p=inicio', 'Inicio'); ?>
+    <?php $paso('Reportes.', '¿Cómo nos fue? Ventas, utilidad, margen, la gráfica y los rankings por canal, cuenta de Mercado Libre y producto, con filtros.', '?p=reportes', 'Reportes'); ?>
+    <?php $paso('Escanear.', 'Un botón por movimiento: Entrada, Salida, Devolución, Dañado, Ajuste (solo administrador), Chequeo y Contar anaquel.', '?p=escanear', 'Escanear'); ?>
     <?php $paso('Notas de venta.', 'Las ventas de WhatsApp: cliente, productos con precio, quién vendió, en qué teléfono y la tarjeta del pago. Marca "Es apartado" si paga en varias fechas.', '?p=nota_nueva', 'Nueva nota'); ?>
-    <?php $paso('Por resurtir.', 'Lo que llegó a su mínimo. Desde ahí armas la orden de compra; la pestaña Mínimos sugeridos propone mínimos con la venta real.', '?p=resurtir', 'Por resurtir'); ?>
-    <?php $paso('Campanita 🔔.', 'Las alertas abiertas. Márcalas como atendidas cuando las resuelvas.', '?p=alertas', 'Alertas'); ?>
+    <?php $paso('Por resurtir.', 'Lo que llegó a su mínimo, con el mínimo sugerido al lado (toca Aplicar para usarlo). Palomea lo que vas a comprar y toca Armar orden de compra.', '?p=resurtir', 'Por resurtir'); ?>
+    <?php $paso('Campanita.', 'Las últimas alertas; cada una lleva a donde se resuelve. "Ver todas y configurar" abre la lista completa y sus reglas.', '?p=alertas', 'Alertas'); ?>
+    <?php $paso('Ajustes (engrane).', 'Integraciones, Listas, Importar, Cuentas, Seguridad y Configuración.', '?p=ajustes', 'Ajustes'); ?>
     <?php if ($vista_guia === 'admin'): ?>
-      <?php $paso('Seguridad.', 'Quién está conectado, qué hizo cada usuario (Por usuario) y la bitácora completa.', '?p=seguridad&pestana=usuarios', 'Seguridad'); ?>
+      <?php $paso('Seguridad.', 'Quién está conectado, qué hizo cada usuario (Por usuario) y la bitácora completa.' . ($principal ? ' La viñeta de arriba (junto a la campanita) cuenta lo que hizo el equipo desde tu última revisión.' : ''), '?p=seguridad&pestana=usuarios', 'Seguridad'); ?>
     <?php endif; ?>
   </ol>
 </section>

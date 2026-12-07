@@ -7,17 +7,17 @@ declare(strict_types=1);
 
 const PANTALLAS_MOVIMIENTO = [
     'entradas' => [
-        'tipo' => 'entrada', 'permiso' => 'entrada', 'titulo' => 'Entradas',
+        'tipo' => 'entrada', 'permiso' => 'entrada', 'titulo' => 'Entrada',
         'proposito' => 'Registra la mercancía que llega a la bodega; la existencia aumenta sola.',
         'boton' => 'Registrar entrada', 'tabla' => 'Entradas recientes',
     ],
     'devoluciones' => [
-        'tipo' => 'devolucion', 'permiso' => 'devolucion', 'titulo' => 'Devoluciones',
+        'tipo' => 'devolucion', 'permiso' => 'devolucion', 'titulo' => 'Devolución',
         'proposito' => 'Producto que regresa un cliente: vuelve al inventario y queda en el historial como devolución.',
         'boton' => 'Registrar devolución', 'tabla' => 'Devoluciones recientes',
     ],
     'danados' => [
-        'tipo' => 'danado', 'permiso' => 'danado', 'titulo' => 'Dañados',
+        'tipo' => 'danado', 'permiso' => 'danado', 'titulo' => 'Dañado',
         'proposito' => 'Las piezas dañadas se descuentan de lo disponible y quedan listadas aquí.',
         'boton' => 'Registrar dañado', 'tabla' => 'Dañados',
     ],

@@ -8,7 +8,7 @@ declare(strict_types=1);
    Ligar: Mi cuenta → Telegram → abrir el bot con el código → "Ya lo mandé". La app busca ese
    código en los mensajes recientes del bot (getUpdates) y guarda el chat de esa persona.
    Mientras no exista la columna en usuarios (va en la migración 008), el chat se guarda en
-   ajustes_app con la clave telegram_chat_<id de usuario>. */
+   usuarios.telegram_chat_id (008; antes ajustes_app 'telegram_chat_<id>', que se lee si la 008 aún no corre). */
 
 function telegram_token(): string
 {
@@ -51,7 +51,11 @@ function telegram_bot_usuario(): string
 
 function telegram_chat_de(int $usuario_id): ?string
 {
-    $c = (string)ajuste_app('telegram_chat_' . $usuario_id, '');
+    try {
+        $c = (string)(valor('SELECT telegram_chat_id FROM usuarios WHERE id = ?', [$usuario_id]) ?? '');
+    } catch (Throwable $ex) {
+        $c = (string)ajuste_app('telegram_chat_' . $usuario_id, ''); // antes de correr la 008
+    }
     return $c !== '' ? $c : null;
 }
 
@@ -71,7 +75,7 @@ function telegram_ligar(array $usuario, string $codigo): void
         if (is_array($m) && str_contains(strtoupper((string)($m['text'] ?? '')), $codigo)) { $chat = (string)$m['chat']['id']; break; }
     }
     if ($chat === null) throw new RuntimeException('Todavía no llega tu mensaje al bot. Ábrelo con el botón, toca "Iniciar" (o manda el código) y vuelve a intentar.');
-    guardar_ajuste('telegram_chat_' . (int)$usuario['id'], $chat);
+    q('UPDATE usuarios SET telegram_chat_id = ? WHERE id = ?', [$chat, (int)$usuario['id']]);
     unset($_SESSION['telegram_codigo']);
     bitacora('usuario_cambio', $usuario['nombre'] . ' ligó su Telegram para recibir avisos', 'usuario', (int)$usuario['id']);
     enviar_telegram($chat, 'Listo: aquí te llegarán los avisos del inventario de ' . empresa_nombre() . '.');
@@ -79,8 +83,7 @@ function telegram_ligar(array $usuario, string $codigo): void
 
 function telegram_desligar(array $usuario): void
 {
-    q('DELETE FROM ajustes_app WHERE clave = ?', ['telegram_chat_' . (int)$usuario['id']]);
-    unset($GLOBALS['__cache_ajustes']['telegram_chat_' . (int)$usuario['id']]);
+    q('UPDATE usuarios SET telegram_chat_id = NULL WHERE id = ?', [(int)$usuario['id']]);
     bitacora('usuario_cambio', $usuario['nombre'] . ' quitó su Telegram de los avisos', 'usuario', (int)$usuario['id']);
 }
 

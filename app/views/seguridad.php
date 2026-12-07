@@ -49,6 +49,7 @@ $q = is_scalar($_GET['q'] ?? null) ? (string)$_GET['q'] : '';
     <label>Hasta <input type="date" name="hasta" value="<?= e($hasta) ?>" max="<?= date('Y-m-d') ?>"></label>
     <button class="btn">Ver</button>
   </form>
+  <?php if (!empty($nuevas)): ?><p class="aviso aviso-ok">Desde tu última revisión: <?= array_sum($nuevas) ?> acciones nuevas de <?= count($nuevas) ?> <?= count($nuevas) === 1 ? 'persona' : 'personas' ?> (marcadas con la viñeta). Ya quedan como vistas.</p><?php endif; ?>
   <p class="sutil">Cuántas acciones hizo cada usuario en el periodo. Toca un usuario o un número para ver el detalle en la bitácora.</p>
   <div class="tabla-scroll">
   <table class="tabla tabla-responsiva">
@@ -58,7 +59,7 @@ $q = is_scalar($_GET['q'] ?? null) ? (string)$_GET['q'] : '';
     <?php foreach ($actividad as $a):
         $url_u = '?p=seguridad&amp;pestana=bitacora&amp;usuario=' . $a['id'] . '&amp;desde=' . e($desde) . '&amp;hasta=' . e($hasta); ?>
       <tr class="<?= $a['activo'] ? '' : 'fila-inactiva' ?>">
-        <td class="celda-principal"><a href="<?= $url_u ?>" class="fuerte"><?= e($a['nombre']) ?></a><div class="mov-sub"><?= e(NOMBRES_ROL[$a['rol']] ?? $a['rol']) ?><?= $a['activo'] ? '' : ' · inactivo' ?></div></td>
+        <td class="celda-principal"><a href="<?= $url_u ?>" class="fuerte"><?= e($a['nombre']) ?></a><?php if (!empty($nuevas[$a['id']])): ?> <b class="globo globo-punto" title="Acciones nuevas desde tu última revisión"><?= (int)$nuevas[$a['id']] ?> nuevas</b><?php endif; ?><div class="mov-sub"><?= e(NOMBRES_ROL[$a['rol']] ?? $a['rol']) ?><?= $a['activo'] ? '' : ' · inactivo' ?></div></td>
         <?php foreach (ACTIVIDAD_COLUMNAS as $col => $tipos): $n = $a['col'][$col]; ?>
           <td data-etiqueta="<?= e($col) ?>" class="num"><?php if ($n && count($tipos) === 1): ?><a href="<?= $url_u ?>&amp;tipo=<?= e($tipos[0]) ?>"><?= $n ?></a><?php else: ?><?= $n ?: '<span class="sutil">0</span>' ?><?php endif; ?></td>
         <?php endforeach; ?>

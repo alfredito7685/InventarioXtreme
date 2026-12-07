@@ -642,7 +642,7 @@ function marcar_despachada(int $venta_id, array $usuario, $paqueteria_id, string
         $v = fila('SELECT * FROM ventas WHERE id = ? FOR UPDATE', [$venta_id]);
         if (!$v) throw new RuntimeException('Venta no encontrada.');
         cambiar_estado_venta($v, 'despachada', (int)$usuario['id'], ['paqueteria_id' => $paq, 'guia' => $guia !== '' ? $guia : null]);
-        bitacora('venta_estado', $usuario['nombre'] .  entregó a paquetería el pedido {$v['folio']}" . ($guia !== '' ? " (guía $guia)" : ''), 'venta', $venta_id, (int)$usuario['id']);
+        bitacora('venta_estado', $usuario['nombre'] . " entregó a paquetería el pedido {$v['folio']}" . ($guia !== '' ? " (guía $guia)" : ''), 'venta', $venta_id, (int)$usuario['id']);
         $pdo->commit();
     } catch (Throwable $ex) {
         $pdo->rollBack();

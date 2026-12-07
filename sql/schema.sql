@@ -12,10 +12,12 @@ CREATE TABLE usuarios (
   usuario VARCHAR(50) NOT NULL UNIQUE,
   email VARCHAR(150) NULL,
   telefono VARCHAR(20) NULL,           -- para alertas por WhatsApp
+  telegram_chat_id VARCHAR(32) NULL,   -- chat de Telegram para avisos (solo administradores; 008)
   pass_hash VARCHAR(255) NOT NULL,
   rol ENUM('admin','compras','bodega','paqueteria') NOT NULL,
   activo TINYINT(1) NOT NULL DEFAULT 1,
   ultimo_acceso DATETIME NULL,
+  actividad_vista_id BIGINT UNSIGNED NOT NULL DEFAULT 0, -- viñeta del admin principal: bitácora revisada hasta aquí (008)
   creado DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 

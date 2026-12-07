@@ -3,7 +3,8 @@
 $abierto_en = [];
 foreach ($abiertos as $a) $abierto_en[(int)$a['ubicacion_id']] = (int)$a['id'];
 ?>
-<h1>Conteo físico</h1>
+<?php parcial('modos_escanear'); ?>
+<h1>Contar anaquel <span class="sutil">conteo físico</span></h1>
 <p class="sutil">Elige el anaquel y escanea todo lo que hay en él. Al terminar se compara contra el sistema y el conteo queda pendiente
   hasta que un administrador lo aprueba; entonces se corrigen las existencias.</p>
 

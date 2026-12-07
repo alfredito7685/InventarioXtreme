@@ -35,11 +35,20 @@
         var n = j[b.dataset.contador];
         if (n == null) return;
         // Solo se muestra si hay algo pendiente (nunca un 0).
-        b.textContent = n > 0 ? n : '';
+        b.textContent = n > 99 ? '99+' : (n > 0 ? n : '');
         b.hidden = !(n > 0);
       });
     }).catch(function () {});
   }
+  // Menús desplegables de arriba (campanita, actividad): se cierran al tocar fuera o al abrir otro.
+  document.addEventListener('click', function (ev) {
+    document.querySelectorAll('details.desplegable[open]').forEach(function (d) {
+      if (!d.contains(ev.target)) d.removeAttribute('open');
+    });
+  });
+  document.addEventListener('keydown', function (ev) {
+    if (ev.key === 'Escape') document.querySelectorAll('details.desplegable[open]').forEach(function (d) { d.removeAttribute('open'); });
+  });
   if (document.body.hasAttribute('data-con-sesion')) {
     setInterval(revisarSesion, 20000);
     document.addEventListener('visibilitychange', function () { if (!document.hidden) revisarSesion(); });

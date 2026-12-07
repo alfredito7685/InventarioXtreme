@@ -14,6 +14,7 @@ require __DIR__ . '/controladores/conteo.php';
 require __DIR__ . '/controladores/integraciones.php';
 require __DIR__ . '/controladores/full.php';
 require __DIR__ . '/controladores/guia.php';
+require __DIR__ . '/controladores/secciones.php';
 
 /* ---------- Acceso ---------- */
 
@@ -89,92 +90,58 @@ function pagina_salir(string $metodo): void
 function pagina_inicio(string $metodo): void
 {
     $u = usuario();
-    // Paquetería no tiene panel: entra directo a lo suyo.
-    if (!puede('dashboard')) redirigir(puede('ventas_validar') ? '?p=salidas' : '?p=escanear');
-    // Admin y compras ven el panel completo; bodega solo el estado y sus propios números.
-    $completo = in_array($u['rol'], ['admin', 'compras'], true);
-    $r = rango_periodo(is_string($_GET['periodo'] ?? null) ? $_GET['periodo'] : 'mes', fecha_get('ref', date('Y-m-d')));
-    $mi_trabajador = trabajador_de_usuario((int)$u['id']);
-
-    if ($completo && ($_GET['csv'] ?? '') === '1') exportar_panel($r);
-
-    $tab = ($_GET['tab'] ?? '') === 'reportes' && $completo ? 'reportes' : 'hoy';
-    $datos = [
-        'titulo' => $tab === 'reportes' ? 'Reportes' : 'Panel',
-        'tab' => $tab,
-        'guia_visible' => guia_visible(),
+    // Los reportes ya no viven aquí (idea 8): la liga vieja manda a su pantalla.
+    if (($_GET['tab'] ?? '') === 'reportes') redirigir('?' . http_build_query(['p' => 'reportes'] + array_diff_key($_GET, ['p' => 1, 'tab' => 1])));
+    $etapas = pedidos_por_etapa(date('Y-m-d'), date('Y-m-d', strtotime('+1 day')));
+    vista('inicio', [
+        'titulo' => 'Inicio',
         'saludo' => saludo() . ', ' . explode(' ', trim($u['nombre']))[0],
-        'r' => $r,
-        'completo' => $completo,
-        'productos' => (int)valor('SELECT COUNT(*) FROM productos WHERE activo = 1'),
-        'piezas' => (int)valor('SELECT COALESCE(SUM(stock), 0) FROM productos WHERE activo = 1 AND es_kit = 0'),
-        'resurtir' => contar_resurtir(),
-        'etapas' => pedidos_por_etapa($r['inicio'], $r['fin']),
-        'por_vencer' => ventas_por_vencer(),
+        'guia_visible' => guia_visible(),
+        'arranque' => puede('usuarios') ? pasos_arranque() : null,
+        'etapas' => $etapas,
+        'resurtir' => puede('resurtir') ? contar_resurtir() : null,
+        'por_vencer' => puede_alguno('ventas_validar', 'ventas_empacar_despachar') ? ventas_por_vencer() : 0,
+        'conteos' => puede('conteo_aprobar') ? contar_conteos_por_aprobar() : 0,
         'full' => puede_alguno('full_planear', 'full_preparar') ? resumen_full() : null,
-    ];
-    if ($tab === 'hoy') { vista('inicio', $datos); return; }
-    if ($completo) {
-        $act = metricas_periodo($r['inicio'], $r['fin']);
-        $ant = metricas_periodo($r['ant_inicio'], $r['ant_fin']);
-        $datos += [
-            'act' => $act,
-            'comp' => array_map(fn($k) => comparacion_periodo($act[$k], $ant[$k], $r['nombre_anterior']),
-                array_combine(array_keys($act), array_keys($act))),
-            'serie' => serie_periodo($r),
-            'productividad' => productividad_periodo($r['inicio'], $r['fin']),
-            'canales' => ventas_por_canal($r['inicio'], $r['fin']),
-            'por_cuenta_ml' => ventas_por_cuenta_ml($r['inicio'], $r['fin']),
-            'min_surtido' => minutos_promedio_surtido($r['inicio'], $r['fin']),
-            'vendedores' => vendedores_periodo($r['inicio'], $r['fin']),
-            'top' => top_productos_periodo($r['inicio'], $r['fin']),
-        ];
-        // Ventas en dinero y utilidad: solo admin y compras (permiso costos).
-        if (puede('costos')) {
-            $din = dinero_periodo($r['inicio'], $r['fin']);
-            $din_ant = dinero_periodo($r['ant_inicio'], $r['ant_fin']);
-            $datos['dinero'] = $din + [
-                'comp_ventas' => comparacion_dinero($din['ventas'], $din_ant['ventas'], $r['nombre_anterior']),
-                'comp_utilidad' => comparacion_dinero($din['utilidad'], $din_ant['utilidad'], $r['nombre_anterior']),
-            ];
-        }
-    } else {
-        $datos['propios'] = $mi_trabajador ? (productividad_periodo($r['inicio'], $r['fin'], $mi_trabajador)[0] ?? null) : null;
-    }
-    vista('inicio', $datos);
+        'botones_rol' => puede('dashboard') ? [] : botones_rol($etapas),
+    ]);
 }
 
-/** CSV del panel: las tablas del periodo en un solo archivo, por secciones. */
-function exportar_panel(array $r): void
+/**
+ * "Para empezar a usar el sistema" (idea 6): 4 pasos que se marcan solos; la tarjeta desaparece al terminar.
+ * [[hecho, título, texto, liga, botón], …]
+ */
+function pasos_arranque(): array
 {
-    $out = csv_descarga('panel-' . $r['periodo'] . '-' . $r['inicio'] . '.csv', ['Panel de la bodega', $r['etiqueta']]);
-    $act = metricas_periodo($r['inicio'], $r['fin']);
-    fputcsv($out, []);
-    fputcsv($out, ['Resumen', 'Valor']);
-    foreach (['ventas' => 'Ventas', 'vendidas' => 'Piezas vendidas', 'salieron' => 'Piezas que salieron de bodega',
-              'entraron' => 'Piezas que entraron', 'devoluciones' => 'Devoluciones', 'danados' => 'Piezas dañadas'] as $k => $t) {
-        fputcsv($out, [$t, $act[$k]]);
+    $cuentas = (int)valor('SELECT COUNT(*) FROM usuarios WHERE activo = 1 AND usuario <> ?', [USUARIO_INTEGRACIONES]);
+    $productos = (int)valor('SELECT COUNT(*) FROM productos WHERE activo = 1');
+    $ubicaciones = (int)valor('SELECT COUNT(*) FROM ubicaciones');
+    $ml = (int)valor("SELECT COUNT(*) FROM cuentas_ml WHERE estado_conexion = 'conectada'");
+    $ml_total = (int)valor('SELECT COUNT(*) FROM cuentas_ml WHERE activo = 1');
+    return [
+        [$cuentas > 1, 'Crear cuentas del equipo', $cuentas > 1 ? "$cuentas cuentas activas" : 'Una para cada persona: así queda quién hizo qué.', '?p=usuarios&nueva=1', 'Crear cuenta'],
+        [$productos > 0, 'Importar productos', $productos ? number_format($productos) . ' productos' : 'Subir CSV o Google Sheets.', '?p=importar', 'Importar'],
+        [$ubicaciones > 0, 'Dar de alta anaqueles', $ubicaciones ? "$ubicaciones ubicaciones" : 'Pisos y secciones donde se guarda la mercancía.', '?p=listas&tab=ubicacion', 'Agregar ubicaciones'],
+        [$ml > 0, 'Conectar Mercado Libre', $ml ? "$ml de " . max($ml, $ml_total) . ' cuentas conectadas' : 'Agregar las ' . ($ml_total ?: 11) . ' cuentas.', '?p=integraciones', 'Conectar'],
+    ];
+}
+
+/** Botones grandes de la pantalla de inicio de bodega y paquetería (idea 4): [texto, sub, url, número]. */
+function botones_rol(array $etapas): array
+{
+    $b = [];
+    $modos = modos_escanear();
+    $de_escaneo = array_filter($modos, fn($m) => $m['clave'] !== 'conteo');
+    if ($de_escaneo) $b[] = ['Escanear', 'entradas, devoluciones, dañados', '?p=' . array_values($de_escaneo)[0]['url'], null];
+    if (puede('ventas_validar')) $b[] = ['Pedidos por surtir', 'buscar y escanear', '?p=salidas&estado=pendiente_surtir', $etapas['pendiente_surtir']];
+    if (puede('ventas_empacar_despachar')) {
+        $b[] = ['Por empacar', 'empacar y poner guía', '?p=salidas&estado=surtida', $etapas['surtida']];
+        $b[] = ['Por entregar', 'dar a paquetería o Full', '?p=salidas&estado=empacada', $etapas['empacada']];
     }
-    if (puede('costos')) {
-        $din = dinero_periodo($r['inicio'], $r['fin']);
-        fputcsv($out, ['Ventas en dinero', number_format($din['ventas'], 2, '.', '')]);
-        fputcsv($out, ['Utilidad', number_format($din['utilidad'], 2, '.', '')]);
-        if ($din['sin_precio']) fputcsv($out, ['Piezas vendidas sin precio', $din['sin_precio']]);
-        if ($din['sin_costo']) fputcsv($out, ['Piezas vendidas sin costo', $din['sin_costo']]);
-    }
-    fputcsv($out, []);
-    fputcsv($out, ['Vendedores', 'Ventas', 'Piezas']);
-    foreach (vendedores_periodo($r['inicio'], $r['fin']) as $x) fputcsv($out, array_map('celda_csv', [$x['nombre'], $x['ventas'], $x['piezas']]));
-    fputcsv($out, []);
-    fputcsv($out, ['Canal', 'Ventas', 'Piezas']);
-    foreach (ventas_por_canal($r['inicio'], $r['fin']) as $x) fputcsv($out, array_map('celda_csv', [$x['nombre'], $x['ventas'], $x['piezas']]));
-    fputcsv($out, []);
-    fputcsv($out, ['Productos más vendidos', 'Piezas']);
-    foreach (top_productos_periodo($r['inicio'], $r['fin'], 50) as $x) fputcsv($out, array_map('celda_csv', [$x['nombre'], $x['piezas']]));
-    fputcsv($out, []);
-    fputcsv($out, ['Trabajador', 'Vendió', 'Surtió']);
-    foreach (productividad_periodo($r['inicio'], $r['fin']) as $x) fputcsv($out, array_map('celda_csv', [$x['nombre'], $x['vendio'], $x['surtio']]));
-    exit;
+    if (puede('conteo')) $b[] = ['Contar anaquel', 'conteo físico', '?p=conteo', null];
+    if (puede('full_preparar') && !puede('full_planear')) $b[] = ['Envíos a Full', 'preparar y enviar', '?p=full', null];
+    if (puede('ver')) $b[] = ['Buscar producto', 'existencia y ubicación', '?p=inventario', null];
+    return $b;
 }
 
 /* ---------- Escanear ---------- */
@@ -182,9 +149,15 @@ function exportar_panel(array $r): void
 function pagina_escanear(string $metodo): void
 {
     exigir('ver');
-    $modos = array_values(array_filter(['entrada', 'salida', 'devolucion', 'ajuste', 'chequeo'], 'puede'));
-    if (!$modos) { vista('error', ['titulo' => 'Sin permiso', 'mensaje' => 'Tu rol no puede escanear.']); return; }
-    vista('escanear', ['titulo' => 'Escanear', 'modos' => $modos]);
+    // El escáner rápido hace Salida, Ajuste y Chequeo (y Entrada o Devolución si llega ?modo=); la barra de arriba elige.
+    $pedido = is_string($_GET['modo'] ?? null) ? $_GET['modo'] : '';
+    $rapidos = array_values(array_filter(['salida', 'ajuste', 'chequeo'], 'puede'));
+    if (in_array($pedido, ['entrada', 'salida', 'devolucion', 'ajuste', 'chequeo'], true) && puede($pedido)) $modo = $pedido;
+    elseif ($rapidos) $modo = $rapidos[0];
+    elseif (modos_escanear()) redirigir('?p=' . modos_escanear()[0]['url']);
+    else { http_response_code(403); vista('error', ['titulo' => 'Sin permiso', 'mensaje' => 'Tu rol no puede escanear.']); return; }
+    $_GET['modo'] = $modo; // para resaltar su botón en la barra
+    vista('escanear', ['titulo' => 'Escanear · ' . (TIPOS_MOVIMIENTO[$modo] ?? 'Chequeo'), 'modo' => $modo]);
 }
 
 function api_producto(array $p): array
@@ -295,7 +268,10 @@ function contadores_menu(): array
     $c = [];
     if (puede('alertas')) $c['alertas'] = contar_alertas_abiertas();
     if (puede('resurtir')) $c['resurtir'] = contar_resurtir();
+    // Pedidos: lo que le toca a cada quien (bodega surte; paquetería empaca y entrega).
     if (puede('ventas_validar')) $c['salidas'] = (int)valor("SELECT COUNT(*) FROM ventas WHERE estado = 'pendiente_surtir'");
+    elseif (puede('ventas_empacar_despachar')) $c['salidas'] = (int)valor("SELECT COUNT(*) FROM ventas WHERE estado IN ('surtida','empacada')");
+    if (es_admin_principal()) $c['actividad'] = actividad_nueva(1)['total'];
     if (puede('conteo_aprobar')) $c['conteo'] = contar_conteos_por_aprobar();
     if (puede('integraciones')) $c['integraciones'] = (int)valor("SELECT COUNT(*) FROM eventos_entrantes WHERE estado = 'error'") + contar_avisos_pendientes();
     return $c;
@@ -443,7 +419,7 @@ const FILTRO_MOVIMIENTO_HISTORIAL = [
     'danado' => ['Dañado', "m.tipo = 'danado'"],
     'salida_venta' => ['Salida por venta', "m.tipo = 'salida' AND m.venta_id IS NOT NULL"],
     'salida' => ['Salida (sin venta)', "m.tipo = 'salida' AND m.venta_id IS NULL"],
-    'ajuste' => ['Corrección', "m.tipo = 'ajuste'"],
+    'ajuste' => ['Ajuste', "m.tipo = 'ajuste'"],
     'envio_full' => ['Envío a Full', "m.tipo = 'envio_full'"],
     'retorno_full' => ['Retorno de Full', "m.tipo = 'retorno_full'"],
 ];

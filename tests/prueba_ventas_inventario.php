@@ -106,6 +106,7 @@ prueba('08 · Un rol sin permiso recibe 403 en cada pantalla, probado directo po
         ['entradas', 'GET', ['entrada']], ['devoluciones', 'GET', ['devolucion']], ['danados', 'GET', ['danado']],
         ['api_venta_avance', 'GET', ['ventas_validar']], ['api_venta_referencia', 'GET', ['devolucion']], ['api_orden_compra', 'GET', ['entrada']],
         ['api_codigo_libre', 'GET', ['editar_producto']],
+        ['reportes', 'GET', ['dashboard']], ['escanear', 'GET', ['entrada', 'salida', 'devolucion', 'ajuste', 'chequeo', 'danado', 'conteo']],
         ['notas', 'GET', ['ventas_registrar']], ['nota_nueva', 'GET', ['ventas_registrar']], ['clientes', 'GET', ['ventas_registrar']],
         ['integraciones', 'POST', ['integraciones'], ['accion=llave_crear', 'nombre=x', 'permisos[]=consultar']],
     ];

@@ -9,22 +9,25 @@ $es_devolucion = $clave === 'devoluciones';
 $es_danado = $clave === 'danados';
 $campos_motivo = function (string $nombre_grupo) { ?>
   <div class="campos-motivo" data-motivo-grupo="<?= e($nombre_grupo) ?>">
-    <label>Motivo <span class="rojo">*</span>
-      <select name="motivo" data-cap="motivo">
+    <div class="campo-motivo"><span class="campo-titulo">Motivo <span class="rojo">*</span></span>
+      <select name="motivo" data-cap="motivo" class="solo-lector" tabindex="-1">
         <option value="">Elige el motivo…</option>
         <?php foreach (MOTIVOS_DANADO as $mt): ?><option value="<?= e($mt) ?>"><?= e($mt) ?></option><?php endforeach; ?>
       </select>
-    </label>
+      <span class="motivo-botones" role="group" aria-label="Motivo">
+        <?php foreach (MOTIVOS_DANADO as $mt): ?><button type="button" class="opcion-btn" data-valor="<?= e($mt) ?>"><?= e(mb_strtoupper(mb_substr($mt, 0, 1)) . mb_strtolower(mb_substr($mt, 1))) ?></button><?php endforeach; ?>
+      </span>
+    </div>
     <label>Detalle <span class="sutil" data-cap="detalle-ayuda">(opcional)</span>
       <input name="detalle" data-cap="detalle" maxlength="200" autocomplete="off" placeholder="Qué le pasó a la pieza">
     </label>
   </div>
 <?php };
 ?>
-<?php parcial('pestanas_grupo', ['grupo' => 'escanear', 'actual' => $clave]); ?>
-<div class="titulo-fila">
-  <h1><?= e($cfg['titulo']) ?></h1>
-</div>
+<?php parcial('modos_escanear'); ?>
+<div class="escanear-rejilla">
+<div class="escanear-captura">
+<h1 class="titulo-modo"><?= e($cfg['titulo']) ?></h1>
 <p class="sutil"><?= e($cfg['proposito']) ?></p>
 
 <section class="tarjeta captura" id="captura"
@@ -72,14 +75,14 @@ $campos_motivo = function (string $nombre_grupo) { ?>
           </label>
         <?php endif; ?>
       <?php elseif ($es_devolucion): ?>
-        <label>Folio o número de venta de origen <span class="sutil">(recomendado)</span>
+        <label>Número de venta <span class="sutil">(recomendado)</span>
           <input id="cap-referencia" maxlength="120" placeholder="Folio V-00012 o número de venta">
         </label>
         <div id="cap-venta-info" class="cap-venta-info" hidden aria-live="polite"></div>
         <fieldset class="cap-estado">
-          <legend>¿En qué estado llegó?</legend>
-          <label class="check"><input type="radio" name="estado" value="bueno" checked> Bueno: vuelve al inventario</label>
-          <label class="check"><input type="radio" name="estado" value="danado"> Dañado: entra y se aparta como dañado</label>
+          <legend>¿Cómo llegó?</legend>
+          <label class="opcion-tarjeta opcion-bueno"><input type="radio" name="estado" value="bueno" checked><strong>Bueno</strong><span>vuelve al stock</span></label>
+          <label class="opcion-tarjeta opcion-danado"><input type="radio" name="estado" value="danado"><strong>Dañado</strong><span>se aparta</span></label>
         </fieldset>
         <div id="cap-motivo-devolucion" hidden><?php $campos_motivo('devolucion'); ?></div>
       <?php else: ?>
@@ -87,7 +90,7 @@ $campos_motivo = function (string $nombre_grupo) { ?>
       <?php endif; ?>
     </div>
     <div class="botones">
-      <button class="btn btn-primario" id="cap-registrar"><?= e($cfg['boton']) ?></button>
+      <button class="btn btn-primario btn-grande" id="cap-registrar"><?= e($cfg['boton']) ?></button>
       <button type="button" class="btn" id="cap-cancelar">Cambiar producto</button>
     </div>
   </form>
@@ -95,6 +98,8 @@ $campos_motivo = function (string $nombre_grupo) { ?>
   <div id="cap-pieza" class="cap-pieza" hidden></div>
   <div id="cap-estado" class="resultado" hidden aria-live="polite"></div>
 </section>
+
+</div>
 
 <div id="elegir" class="modal" hidden>
   <div class="modal-caja">
@@ -104,7 +109,7 @@ $campos_motivo = function (string $nombre_grupo) { ?>
   </div>
 </div>
 
-<section class="seccion-tabla">
+<section class="seccion-tabla escanear-sesion">
   <div class="titulo-fila">
     <h2><?= e($cfg['tabla']) ?></h2>
   </div>
@@ -121,6 +126,8 @@ $campos_motivo = function (string $nombre_grupo) { ?>
     <?php parcial('tabla_movimientos', $tabla); ?>
     <?php parcial('paginacion', ['pg' => $pg]); ?>
   </div>
+  <p class="sutil nota-pie">Todo lo que se registra queda en <a href="?p=historial">Historial</a>.</p>
 </section>
+</div>
 
-<script src="assets/movimientos.js?v=4" defer></script>
+<script src="assets/movimientos.js?v=5" defer></script>

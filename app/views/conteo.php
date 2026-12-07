@@ -6,7 +6,8 @@ $abierto = $estado === 'abierto';
 $url = '?p=conteo&amp;id=' . $id;
 $ubicacion = texto_ubicacion($c['piso'], $c['seccion']);
 ?>
-<p><a href="?p=conteo">← Conteo físico</a></p>
+<?php parcial('modos_escanear'); ?>
+<p><a href="?p=conteo">← Contar anaquel</a></p>
 <div class="titulo-fila">
   <h1>Conteo #<?= $id ?> · <?= e($ubicacion) ?> <span class="chip chip-conteo-<?= e($estado) ?>"><?= e(ESTADOS_CONTEO[$estado]) ?></span></h1>
 </div>
@@ -54,7 +55,7 @@ $ubicacion = texto_ubicacion($c['piso'], $c['seccion']);
 <?php elseif ($aprobar): ?>
   <section class="tarjeta accion-venta">
     <div><strong>Aprobar el conteo</strong>
-      <div class="sutil">Cada renglón con diferencia crea una corrección con el motivo "Conteo físico #<?= $id ?>". Marca "No aplicar" en los que quieras volver a contar.</div></div>
+      <div class="sutil">Cada renglón con diferencia crea un ajuste con el motivo "Conteo físico #<?= $id ?>". Marca "No aplicar" en los que quieras volver a contar.</div></div>
     <button class="btn btn-primario" form="form-aprobar" onclick="return confirm('¿Aprobar y corregir las existencias?')">Aprobar y corregir</button>
   </section>
   <details class="zona-peligro">

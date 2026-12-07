@@ -309,11 +309,15 @@ function pagina_seguridad(string $metodo): void
         $desde = fecha_get('desde', date('Y-m-01'));
         $hasta = fecha_get('hasta', date('Y-m-d'));
         if ($desde > $hasta) [$desde, $hasta] = [$hasta, $desde];
+        // Viñeta del principal: lo nuevo de cada quien desde su última revisión; al verlo queda como visto.
+        $nuevas = nuevas_por_usuario();
+        marcar_actividad_vista();
         vista('seguridad', ['titulo' => 'Seguridad', 'pestana' => $pestana, 'desde' => $desde, 'hasta' => $hasta,
-                            'actividad' => actividad_por_usuario($desde, $hasta)]);
+                            'actividad' => actividad_por_usuario($desde, $hasta), 'nuevas' => $nuevas]);
         return;
     }
 
+    marcar_actividad_vista();
     [$w, $par, $desde, $hasta] = filtros_bitacora();
     $base = "FROM bitacora b LEFT JOIN usuarios u ON u.id = b.usuario_id WHERE $w";
     if (($_GET['csv'] ?? '') === '1') {

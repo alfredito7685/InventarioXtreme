@@ -35,7 +35,7 @@ function pagina_conteo(string $metodo): void
         $par, 25
     );
     vista('conteos', [
-        'titulo' => 'Conteo físico',
+        'titulo' => 'Contar anaquel',
         'pg' => $pg,
         'ubicaciones' => lista_ubicaciones(),
         'abiertos' => filas("SELECT c.id, c.ubicacion_id FROM conteos c WHERE c.estado = 'abierto'"),

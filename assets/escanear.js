@@ -220,7 +220,7 @@
   }
 
   /* ---------- Lista de recientes con Deshacer ---------- */
-  var nombresTipo = { entrada: 'Entrada', salida: 'Salida', devolucion: 'Devolución', ajuste: 'Corrección', chequeo: 'Chequeo' };
+  var nombresTipo = { entrada: 'Entrada', salida: 'Salida', devolucion: 'Devolución', ajuste: 'Ajuste', chequeo: 'Chequeo' };
   function agregarReciente(m, p, chequeoRes) {
     var tb = document.querySelector('#recientes tbody');
     var tr = document.createElement('tr');

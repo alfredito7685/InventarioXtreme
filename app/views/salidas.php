@@ -16,21 +16,26 @@ $vacios = [
     <?php if (puede('ventas_registrar')): ?><a class="btn btn-primario" href="?p=venta_nueva">+ Registrar venta</a><?php endif; ?>
   </div>
 </div>
-<p class="sutil">Cada pedido pasa por: <strong>Por surtir</strong> (escanear sus piezas) → <strong>Por empacar</strong> → <strong>Por entregar</strong> (a paquetería) → <strong>Entregado</strong>.</p>
-
-<?php if (!puede('dashboard') && guia_visible()): ?>
-  <div class="aviso aviso-ok guia-aviso">
-    <strong>¿Primera vez?</strong> La <a href="?p=guia">guía de inicio</a> explica en 4 pasos cómo surtir, empacar y entregar pedidos, y el conteo físico.
-    <form method="post" action="?p=guia" class="en-linea"><?= campo_csrf() ?><input type="hidden" name="accion" value="ocultar"><button class="link">No volver a mostrar</button></form>
-  </div>
-<?php endif; ?>
-<nav class="pestanas" aria-label="Estado de las ventas">
-  <?php foreach (PESTANAS_VENTAS as $k => $t): ?>
-    <a href="<?= e(url_pagina(['estado' => $k, 'pag' => null])) ?>" class="pestana <?= $estado === $k ? 'activa' : '' ?>">
-      <?= e($t) ?><?php if (!empty($contadores[$k])): ?> <span class="chip-rojo"><?= (int)$contadores[$k] ?></span><?php endif; ?>
+<?php
+// Un solo nombre por etapa (idea 5): qué falta y a quién le toca.
+$etapas_info = [
+    'pendiente_surtir' => ['Entró la venta. Bodega la busca y la escanea.', 'Bodega'],
+    'surtida' => ['Ya salió de bodega. Falta empacar y poner guía.', 'Paquetería'],
+    'empacada' => ['Empacado. Falta dárselo a la paquetería o a Full.', 'Paquetería'],
+    'despachada' => ['Ya lo recogió la paquetería. Pedido terminado.', 'Listo'],
+];
+$paso_n = 0;
+?>
+<nav class="etapas" aria-label="Etapas del pedido">
+  <?php foreach ($etapas_info as $k => [$desc, $quien]): $paso_n++; $n = (int)($contadores[$k] ?? 0); ?>
+    <a href="<?= e(url_pagina(['estado' => $k, 'pag' => null])) ?>" class="etapa <?= $estado === $k ? 'activa' : '' ?>"<?= $estado === $k ? ' aria-current="page"' : '' ?>>
+      <span class="etapa-cabeza"><b class="etapa-n"><?= $paso_n ?></b> <strong><?= e(PESTANAS_VENTAS[$k]) ?></strong><?php if ($n && $k !== 'despachada'): ?> <b class="globo"><?= $n ?></b><?php endif; ?></span>
+      <span class="etapa-desc"><?= e($desc) ?></span>
+      <span class="etapa-quien"><?= e($quien) ?></span>
     </a>
   <?php endforeach; ?>
 </nav>
+<p class="etapas-extra"><a class="<?= $estado === 'cancelada' ? 'fuerte' : '' ?>" href="<?= e(url_pagina(['estado' => 'cancelada', 'pag' => null])) ?>">Ver cancelados</a></p>
 
 <div class="barra-herramientas">
   <?php parcial('buscador_escaneo', ['conservar' => ['estado', 'canal', 'cuenta_ml', 'vendedor', 'surtidor', 'desde', 'hasta'],

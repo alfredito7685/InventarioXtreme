@@ -8,7 +8,7 @@ declare(strict_types=1);
 
 const MESES = ['enero', 'febrero', 'marzo', 'abril', 'mayo', 'junio', 'julio', 'agosto', 'septiembre', 'octubre', 'noviembre', 'diciembre'];
 const MESES_CORTOS = ['ene', 'feb', 'mar', 'abr', 'may', 'jun', 'jul', 'ago', 'sep', 'oct', 'nov', 'dic'];
-const PERIODOS_PANEL = ['dia' => 'Día', 'semana' => 'Semana', 'mes' => 'Mes'];
+const PERIODOS_PANEL = ['dia' => 'Hoy', 'semana' => 'Semana', 'mes' => 'Mes', 'anio' => 'Año'];
 
 /**
  * Rango de un periodo. Las fechas 'inicio' y 'fin' son DATE (fin exclusivo).
@@ -39,6 +39,13 @@ function rango_periodo(string $periodo, string $ref): array
                 : 'Semana del ' . (int)$ini->format('j') . ' ' . MESES_CORTOS[(int)$ini->format('n') - 1] . ' al ' . (int)$ult->format('j') . ' ' . MESES_CORTOS[(int)$ult->format('n') - 1];
             $nombre_ant = 'semana anterior';
             break;
+        case 'anio':
+            $ini = $r->setDate((int)$r->format('Y'), 1, 1);
+            $fin = $ini->modify('+1 year');
+            $ant = $ini->modify('-1 year');
+            $etiqueta = 'Año ' . $ini->format('Y');
+            $nombre_ant = 'año anterior';
+            break;
         default:
             $ini = $r->modify('first day of this month');
             $fin = $ini->modify('+1 month');
@@ -47,7 +54,7 @@ function rango_periodo(string $periodo, string $ref): array
             $nombre_ant = 'mes anterior';
     }
     $dias = [];
-    if ($periodo !== 'dia') {
+    if ($periodo !== 'dia' && $periodo !== 'anio') {
         for ($d = $ini; $d < $fin; $d = $d->modify('+1 day')) $dias[] = $d->format('Y-m-d');
     }
     return [
@@ -104,6 +111,7 @@ function metricas_periodo(string $ini, string $fin, ?int $vendedor_id = null): a
  */
 function serie_periodo(array $r): array
 {
+    if ($r['periodo'] === 'anio') return serie_reporte($r, ['canal' => 0, 'cuenta' => 0, 'vendedor' => 0]); // por mes
     $puntos = [];
     if ($r['periodo'] === 'dia') {
         for ($h = 0; $h < 24; $h++) $puntos[$h] = ['etiqueta' => sprintf('%02d:00', $h), 'vendidas' => 0, 'entraron' => 0];

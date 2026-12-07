@@ -17,7 +17,7 @@ function pagina_guia(string $metodo): void
     if ($metodo === 'POST') {
         if (($_POST['accion'] ?? '') === 'ocultar') guardar_ajuste('guia_oculta_' . (int)$u['id'], '1');
         if (($_POST['accion'] ?? '') === 'mostrar') q('DELETE FROM ajustes_app WHERE clave = ?', ['guia_oculta_' . (int)$u['id']]);
-        redirigir(($_POST['accion'] ?? '') === 'mostrar' ? '?p=guia' : (puede('dashboard') ? '?p=inicio' : '?p=salidas'));
+        redirigir(($_POST['accion'] ?? '') === 'mostrar' ? '?p=guia' : '?p=inicio');
     }
     $vista_guia = $u['rol'] === 'admin' ? 'admin' : (in_array($u['rol'], ['bodega', 'paqueteria'], true) ? 'operativa' : 'compras');
     vista('guia', ['titulo' => 'Guía de inicio', 'vista_guia' => $vista_guia, 'principal' => es_admin_principal((int)$u['id'])]);

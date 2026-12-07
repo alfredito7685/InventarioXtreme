@@ -43,3 +43,18 @@ function paginar(string $sql_conteo, string $sql_datos, array $params, int $por_
         'hasta' => $offset + count($filas),
     ];
 }
+
+/** Igual que paginar(), pero sobre una lista que ya está en memoria (filtros que se calculan en PHP). */
+function paginar_lista(array $todas, int $por_pagina = 15): array
+{
+    $por = por_pagina($por_pagina);
+    $total = count($todas);
+    $paginas = max(1, (int)ceil($total / $por));
+    $pagina = min($paginas, max(1, entero($_GET['pag'] ?? 1, 1)));
+    $offset = ($pagina - 1) * $por;
+    $filas = array_slice(array_values($todas), $offset, $por);
+    return [
+        'filas' => $filas, 'total' => $total, 'pagina' => $pagina, 'paginas' => $paginas, 'por_pagina' => $por,
+        'desde' => $filas ? $offset + 1 : 0, 'hasta' => $offset + count($filas),
+    ];
+}

@@ -6,6 +6,9 @@
 --     ventas.anticipo = suma de los pagos vigentes (los anulados no cuentan; nunca se borran).
 --   - Las notas que ya existen con anticipo y tarjeta reciben ese anticipo como su primer pago.
 --   - Repite el paso a MAYÚSCULAS de la 007 (si ya se hizo, no cambia nada).
+--   - usuarios.telegram_chat_id: el chat de Telegram de cada administrador (antes en ajustes_app).
+--   - usuarios.actividad_vista_id: hasta qué renglón de la bitácora revisó el administrador principal
+--     lo que hizo el equipo (la viñeta de arriba cuenta lo que sigue).
 --
 -- SE PUEDE CORRER AUNQUE LA 007 HAYA QUEDADO A MEDIAS O SE HAYA MODIFICADO: antes de crear cada
 -- tabla, columna, índice o llave revisa si ya existe y, si existe, la deja como está. También se
@@ -160,6 +163,22 @@ UPDATE conteos SET nota = UPPER(nota);
 UPDATE envios_full SET nota = UPPER(nota), inbound_ml = UPPER(inbound_ml), motivo_cierre = UPPER(motivo_cierre);
 UPDATE avisos_integracion SET nota = UPPER(nota);
 UPDATE llaves_api SET nombre = UPPER(nombre);
+
+-- ---------- Usuarios: Telegram y la viñeta de actividad ----------
+SET @s = IF((SELECT COUNT(*) FROM information_schema.COLUMNS WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'usuarios' AND COLUMN_NAME = 'telegram_chat_id') = 0,
+  'ALTER TABLE usuarios ADD COLUMN telegram_chat_id VARCHAR(32) NULL AFTER telefono', 'DO 0');
+PREPARE m FROM @s; EXECUTE m; DEALLOCATE PREPARE m;
+SET @s = IF((SELECT COUNT(*) FROM information_schema.COLUMNS WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'usuarios' AND COLUMN_NAME = 'actividad_vista_id') = 0,
+  'ALTER TABLE usuarios ADD COLUMN actividad_vista_id BIGINT UNSIGNED NOT NULL DEFAULT 0 AFTER ultimo_acceso', 'DO 0');
+PREPARE m FROM @s; EXECUTE m; DEALLOCATE PREPARE m;
+
+-- Los chats y la última revisión que ya estaban guardados como ajustes pasan a su columna (y se quitan de ajustes).
+UPDATE usuarios u JOIN ajustes_app a ON a.clave = CONCAT('telegram_chat_', u.id)
+   SET u.telegram_chat_id = a.valor WHERE u.telegram_chat_id IS NULL AND a.valor <> '';
+DELETE FROM ajustes_app WHERE clave LIKE 'telegram\_chat\_%';
+UPDATE usuarios u JOIN ajustes_app a ON a.clave = CONCAT('actividad_vista_', u.id)
+   SET u.actividad_vista_id = GREATEST(u.actividad_vista_id, CAST(a.valor AS UNSIGNED));
+DELETE FROM ajustes_app WHERE clave LIKE 'actividad\_vista\_%';
 
 -- Para revisar después (no cambia nada): notas con anticipo pero sin tarjeta, que no tienen pago.
 -- Si sale alguna, regístrenle el pago desde su ficha o díganme cuáles son.

@@ -54,7 +54,7 @@ prueba('42 · Telegram: las alertas y avisos llegan solo a los administradores l
         falla(fn() => telegram_ligar(como('admin'), 'INVNOEXISTE'), 'Sin el código no se liga', 'Todavía no llega');
         telegram_ligar(como('admin'), 'INVCODIGO1');
         igual('555', telegram_chat_de(1), 'Se ligó el chat que mandó el código');
-        guardar_ajuste('telegram_chat_3', '999');   // un usuario de bodega con chat: no recibe
+        q("UPDATE usuarios SET telegram_chat_id = '999' WHERE id = 3");   // un usuario de bodega con chat: no recibe
         igual(['555'], chats_telegram_admins(), 'Solo administradores');
 
         $a = producto_prueba('TG1', 0);
@@ -75,4 +75,79 @@ prueba('42 · Telegram: las alertas y avisos llegan solo a los administradores l
         unset($GLOBALS['CONFIG']['telegram_bot_token']);
         usar_transporte(null);
     }
+});
+
+prueba('43 · Menú de 5 botones por rol, etiqueta "Admin" y viñeta de actividad del principal', function () {
+    q("INSERT INTO usuarios (id, nombre, usuario, pass_hash, rol, activo) VALUES (6, 'LUIS PÉREZ', 'luis', 'x', 'admin', 1)");
+    $admin = como('admin');
+    igual(['inicio', 'escanear', 'pedidos', 'productos', 'reportes'], array_keys(botones_menu()), 'El administrador ve los 5 botones');
+    igual('Admin', etiqueta_usuario($admin), 'El principal es "Admin"');
+    igual('Admin LUIS', etiqueta_usuario(fila('SELECT id, nombre, rol FROM usuarios WHERE id = 6')), 'Los demás administradores: "Admin" y su nombre');
+    igual(['entrada', 'salida', 'devolucion', 'danado', 'ajuste', 'chequeo', 'conteo'], array_column(modos_escanear(), 'clave'), 'Escanear: los 7 botones en orden');
+
+    como('bodega');
+    igual(['inicio', 'escanear', 'pedidos', 'productos'], array_keys(botones_menu()), 'Bodega: sin Reportes');
+    igual(['entrada', 'devolucion', 'danado', 'chequeo', 'conteo'], array_column(modos_escanear(), 'clave'), 'Bodega no hace salidas manuales ni ajustes');
+    afirmar(!puede('costos') && !puede('compras') && !puede('ajuste'), 'Bodega no ve precios, compras ni ajustes');
+    como('paqueteria');
+    igual(['inicio', 'pedidos', 'productos'], array_keys(botones_menu()), 'Paquetería: sin Escanear ni Reportes');
+    afirmar(puede('full_preparar') && !puede('entrada') && !puede('costos'), 'Paquetería prepara Full; sin entradas ni precios');
+    $titulos = array_column(botones_rol(['pendiente_surtir' => 0, 'surtida' => 2, 'empacada' => 1]), 0);
+    igual(['Por empacar', 'Por entregar', 'Envíos a Full', 'Buscar producto'], $titulos, 'Inicio de paquetería: sus botones grandes');
+
+    // Viñeta: lo que hacen los demás (no las entradas al sistema) cuenta hasta que el principal lo revisa.
+    bitacora('acceso', 'BODEGA ENTRÓ', 'usuario', 3, 3);
+    bitacora('venta_cancelada', 'BODEGA CANCELÓ ALGO', 'venta', 1, 3);
+    bitacora('producto_cambio', 'LUIS CAMBIÓ UN PRODUCTO', 'producto', 1, 6);
+    como('admin');
+    bitacora('producto_cambio', 'EL PRINCIPAL CAMBIÓ ALGO', 'producto', 1, 1);
+    $act = actividad_nueva();
+    igual(2, $act['total'], 'Cuenta lo de bodega y del otro admin, no sus propias acciones ni las entradas');
+    igual([3 => 1, 6 => 1], nuevas_por_usuario(), 'Por usuario');
+    marcar_actividad_vista();
+    igual(0, actividad_nueva()['total'], 'Al revisarlo queda en 0');
+    bitacora('producto_cambio', 'OTRA', 'producto', 1, 6);
+    igual(1, actividad_nueva()['total'], 'Lo nuevo vuelve a contar');
+    como('bodega');
+    igual(0, actividad_nueva()['total'], 'Solo el principal tiene viñeta');
+});
+
+prueba('44 · Reportes: cifras con filtros, margen, top con utilidad y periodo de un año', function () {
+    como('admin');
+    $a = producto_prueba('R1', 20, ['costo' => 60.0, 'precio' => 100.0]);
+    $b = producto_prueba('R2', 20, ['costo' => 150.0, 'precio' => 200.0]);
+    venta_prueba([$a => 3]);                       // WhatsApp (canal 2)
+    venta_prueba([$b => 1], ['canal_id' => 3, 'numero_venta' => 'W-1']);
+    $hoy = date('Y-m-d');
+    $man = date('Y-m-d', strtotime('+1 day'));
+    $todo = ['canal' => 0, 'cuenta' => 0, 'vendedor' => 0];
+    $c = cifras_reporte($hoy, $man, $todo);
+    igual([2, 4, 500.0, 170.0], [$c['ventas'], $c['piezas'], $c['dinero'], $c['utilidad']], 'Ventas, piezas, dinero y utilidad');
+    igual(34.0, round($c['margen'], 1), 'Margen = utilidad / ventas');
+    $w = cifras_reporte($hoy, $man, ['canal' => 2] + $todo);
+    igual([1, 3, 120.0], [$w['ventas'], $w['piezas'], $w['utilidad']], 'Filtrado por canal');
+    $top = top_reporte($hoy, $man, $todo);
+    igual([$a, 3, 120.0], [(int)$top[0]['id'], (int)$top[0]['piezas'], (float)$top[0]['utilidad']], 'Top con piezas y utilidad');
+    $canales = canales_reporte($hoy, $man, $todo);
+    igual(100.0, round(array_sum(array_column($canales, 'pct')), 1), 'Los porcentajes por canal suman 100');
+    igual('+50% vs nov', str_replace('▲ ', '', comparar_reporte(150, 100, 'nov')['texto']), 'Comparación corta');
+    igual('baja', comparar_reporte(10, 5, 'nov', 'pct', true)['tono'], 'Más devoluciones es malo');
+    igual('+2.5 pts vs nov', comparar_reporte(32.5, 30.0, 'nov', 'pts')['texto'], 'Margen en puntos');
+    $r = rango_periodo('anio', $hoy);
+    igual([date('Y') . '-01-01', (date('Y') + 1) . '-01-01'], [$r['inicio'], $r['fin']], 'El año va de enero a enero');
+    igual(12, count(serie_reporte($r, $todo)), 'La gráfica del año va por mes');
+    igual(4, array_sum(array_column(serie_reporte($r, $todo), 'vendidas')), 'Con lo vendido');
+    $sm = sin_movimiento_reporte(60);
+    igual(2, $sm['productos'], 'Sin salidas en 60 días (vender no es surtir: aún no sale de bodega)');
+});
+
+prueba('45 · Por resurtir: ritmo de venta en bloque igual al de cada producto', function () {
+    como('admin');
+    $a = producto_prueba('RS1', 30, ['stock_min' => 50]);
+    registrar_movimientos([['producto_id' => $a, 'tipo' => 'salida', 'cantidad' => 12]], 1);
+    $uno = ritmo_venta($a);
+    $bloque = ritmos_venta([$a])[$a];
+    $reab = max(1, (int)ajuste_app('dias_reabasto', 30));
+    igual($uno['sugerido'], (int)ceil($bloque['prom'] * $reab * 1.2), 'El mínimo sugerido sale igual');
+    igual([], ritmos_venta([]), 'Sin productos, sin consulta');
 });

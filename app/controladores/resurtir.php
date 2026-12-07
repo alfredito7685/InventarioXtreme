@@ -39,7 +39,7 @@ function pagina_resurtir(string $metodo): void
         } catch (Throwable $ex) {
             flash(mensaje_error($ex), 'error');
         }
-        redirigir('?' . http_build_query(array_diff_key($_GET, ['editar' => 1])));
+        redirigir(is_string($_POST['volver'] ?? null) && str_starts_with($_POST['volver'], '?p=resurtir') ? $_POST['volver'] : '?' . http_build_query(array_diff_key($_GET, ['editar' => 1])));
     }
 
     [$w, $par] = filtros_inventario();
@@ -60,13 +60,33 @@ function pagina_resurtir(string $metodo): void
         exit;
     }
 
-    $pg = paginar("SELECT COUNT(*) $desde", 'SELECT ' . SQL_PRODUCTO_CAMPOS . ', ' . SQL_CODIGO_PRINCIPAL . " codigo $desde ORDER BY " . SQL_ORDEN_RESURTIR, $par, 25);
-    foreach ($pg['filas'] as &$r) $r['sugerido'] = ritmo_venta((int)$r['id'], (int)$r['stock'])['sugerido'];
-    unset($r);
+    // Todo lo que está por resurtir (con los filtros de arriba), con su ritmo de venta calculado de una vez.
+    $todas = filas('SELECT ' . SQL_PRODUCTO_CAMPOS . ', ' . SQL_CODIGO_PRINCIPAL . " codigo $desde ORDER BY " . SQL_ORDEN_RESURTIR . ' LIMIT 2000', $par);
+    $ritmos = ritmos_venta(array_column($todas, 'id'));
+    $reabasto = max(1, (int)ajuste_app('dias_reabasto', 30));
+    $grupos = ['todos' => [], 'agotados' => [], 'rapidos' => [], 'ajustar' => []];
+    foreach ($todas as $r) {
+        $rt = $ritmos[(int)$r['id']] ?? ['prom' => 0.0, 'ritmo' => 0.0];
+        $r['sugerido'] = (int)ceil($rt['prom'] * $reabasto * 1.2);
+        $r['dias_alcanza'] = $rt['ritmo'] > 0 ? (int)$r['stock'] / $rt['ritmo'] : null;
+        $r['comprar'] = max(1, max($r['sugerido'], (int)$r['stock_min'] * 2) - (int)$r['stock']); // = cantidad_propuesta()
+        $r['agotado'] = (int)$r['stock'] <= 0;
+        $r['rapido'] = !$r['agotado'] && $r['dias_alcanza'] !== null && $r['dias_alcanza'] < $reabasto;
+        $r['ajustar'] = $r['sugerido'] > 0 && $r['sugerido'] !== (int)$r['stock_min'];
+        $grupos['todos'][] = $r;
+        if ($r['agotado']) $grupos['agotados'][] = $r;
+        if ($r['rapido']) $grupos['rapidos'][] = $r;
+        if ($r['ajustar']) $grupos['ajustar'][] = $r;
+    }
+    $ver = is_string($_GET['ver'] ?? null) && isset($grupos[$_GET['ver']]) ? $_GET['ver'] : 'todos';
+    $pg = paginar_lista($grupos[$ver], 25);
     $op = opciones_formulario_producto(null);
     vista('resurtir', [
         'titulo' => 'Por resurtir',
         'pg' => $pg,
+        'ver' => $ver,
+        'cuantos' => array_map('count', $grupos),
+        'reabasto' => $reabasto,
         'pedidos' => productos_en_ordenes_abiertas(array_column($pg['filas'], 'id')),
         'editar' => entero($_GET['editar'] ?? 0),
         'filtros' => [
@@ -76,4 +96,29 @@ function pagina_resurtir(string $metodo): void
             ['nombre' => 'tipo', 'etiqueta' => 'Tipo', 'opciones' => $op['tipo']],
         ],
     ]);
+}
+
+/**
+ * Ritmo de venta de muchos productos con una sola consulta (lo mismo que ritmo_venta() para cada uno):
+ * [id => ['prom' => promedio diario normal, 'ritmo' => el mayor entre el normal y el de la última semana]].
+ */
+function ritmos_venta(array $ids): array
+{
+    $ids = array_values(array_filter(array_map('intval', $ids)));
+    if (!$ids) return [];
+    $dias = max(14, (int)ajuste_app('dias_historial', 60));
+    $out = [];
+    foreach (array_chunk($ids, 500) as $parte) {
+        $marcas = implode(',', array_fill(0, count($parte), '?'));
+        foreach (filas("SELECT producto_id,
+                               GREATEST(0, COALESCE(-SUM(CASE WHEN creado >= NOW() - INTERVAL 7 DAY THEN cantidad END), 0)) v7,
+                               GREATEST(0, COALESCE(-SUM(cantidad), 0)) vh
+                          FROM movimientos
+                         WHERE tipo IN ('salida','devolucion') AND creado >= NOW() - INTERVAL ? DAY AND producto_id IN ($marcas)
+                         GROUP BY producto_id", array_merge([$dias], $parte)) as $x) {
+            $prom = (float)$x['vh'] / $dias;
+            $out[(int)$x['producto_id']] = ['prom' => $prom, 'ritmo' => max($prom, (float)$x['v7'] / 7)];
+        }
+    }
+    return $out;
 }

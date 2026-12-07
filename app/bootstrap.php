@@ -36,6 +36,8 @@ require APP_DIR . '/conteo.php';
 require APP_DIR . '/full.php';
 require APP_DIR . '/dashboard.php';
 require APP_DIR . '/alertas.php';
+require APP_DIR . '/navegacion.php';
+require APP_DIR . '/reportes.php';
 // Integraciones (Mercado Libre y WooCommerce): cifrado, transporte HTTP, bandeja de entrada y cola de stock.
 foreach (['cifrado', 'transporte', 'eventos', 'stock_publicado', 'publicaciones', 'mercadolibre', 'ventas_externas', 'ml_ventas', 'ml_stock', 'ml_full', 'woocommerce', 'telegram'] as $modulo) require APP_DIR . "/integraciones/$modulo.php";
 require APP_DIR . '/api.php';   // llaves de la API interna (api.php en la raíz atiende las peticiones)

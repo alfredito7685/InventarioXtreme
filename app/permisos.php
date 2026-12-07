@@ -2,17 +2,16 @@
 declare(strict_types=1);
 
 // Qué puede hacer cada rol. Para cambiar permisos, edita solo esta lista.
-// Por ahora hay tres vistas (los perfiles definitivos están por decidirse):
+// Cada rol ve solo lo que usa (idea 4; los perfiles definitivos están por decidirse):
 //   - Administrador principal (el dueño): todo, y es el único que crea o cambia cuentas de administrador.
 //     Es un administrador marcado en ajustes_app 'admin_principal' (si no hay, el admin activo más antiguo).
-//   - Administrador: todo, incluido dinero, utilidad, seguridad y corrección de existencias.
-//   - Operativa (bodega y paquetería): solo escanear pedidos (validar, empacar, despachar) y conteo físico.
-//   Compras se queda como estaba mientras se decide su perfil.
-// Matriz de la sección 4 (fase 2). 'ajuste' (Corrección) es solo de admin: bodega usa Conteo físico,
-// que propone correcciones y las deja pendientes hasta que un admin las aprueba ('conteo_aprobar').
-// 'costos' = ver y editar costo y precio, y las cifras en dinero del panel.
-const VISTA_OPERATIVA = ['ver', 'chequeo', 'ventas_validar', 'ventas_empacar_despachar', 'conteo'];
-
+//   - Administrador: todo, incluido dinero, utilidad, seguridad y ajustes. Es el único que hace Ajustes de stock
+//     ('ajuste') y aprueba conteos ('conteo_aprobar').
+//   - Compras: ve costos y precios (transparencia: varias personas revisan que las ventas sean rentables).
+//   - Bodega: Escanear (entrada, devolución, dañado, chequeo), surtir pedidos y Contar anaquel. Sin precios.
+//     La salida manual no es suya: lo vendido sale de bodega al surtir el pedido.
+//   - Paquetería: empacar y entregar pedidos, y preparar Envíos a Full. Sin entradas, compras, precios ni ajustes.
+// 'costos' = ver y editar costo y precio, y las cifras en dinero de Reportes.
 const PERMISOS = [
     'admin' => ['ver', 'entrada', 'salida', 'devolucion', 'ajuste', 'chequeo', 'editar_producto',
                 'alertas', 'reglas', 'sugeridos', 'historial', 'importar', 'usuarios', 'deshacer', 'listas', 'danado',
@@ -21,8 +20,8 @@ const PERMISOS = [
                 'full_planear', 'full_preparar', 'costos', 'conteo', 'conteo_aprobar', 'compras', 'resurtir'],
     'compras' => ['ver', 'entrada', 'chequeo', 'editar_producto', 'alertas', 'reglas', 'sugeridos', 'historial', 'listas', 'resurtir',
                   'dashboard', 'ventas_registrar', 'ligar_publicaciones', 'full_planear', 'costos', 'compras'],
-    'bodega' => VISTA_OPERATIVA,
-    'paqueteria' => VISTA_OPERATIVA,
+    'bodega' => ['ver', 'entrada', 'devolucion', 'danado', 'chequeo', 'ventas_validar', 'conteo'],
+    'paqueteria' => ['ver', 'ventas_empacar_despachar', 'full_preparar'],
 ];
 
 /** Id del administrador principal: el marcado en ajustes, o el admin activo más antiguo. */
@@ -66,7 +65,7 @@ const TIPOS_MOVIMIENTO = [
     'salida' => 'Salida',
     'devolucion' => 'Devolución',
     'danado' => 'Dañado',
-    'ajuste' => 'Corrección',
+    'ajuste' => 'Ajuste',
     'envio_full' => 'Envío a Full',      // solo desde Envíos a Full (no hay permiso con ese nombre: api_mover lo rechaza)
     'retorno_full' => 'Retorno de Full', // solo desde Envíos a Full → Retorno
 ];
@@ -82,7 +81,7 @@ const ETIQUETAS_MOVIMIENTO = [
     'salida_venta' => 'Salida por venta',
     'devolucion' => 'Devolución',
     'danado' => 'Dañado',
-    'ajuste' => 'Corrección',
+    'ajuste' => 'Ajuste',
     'envio_full' => 'Envío a Full',
     'retorno_full' => 'Retorno de Full',
 ];

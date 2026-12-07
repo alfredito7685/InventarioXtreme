@@ -26,7 +26,7 @@
   var porCodigo = {};         // pieza por pieza: variante elegida para un código compartido
 
   var TITULOS = { entradas: 'Entrada registrada', devoluciones: 'Devolución registrada', danados: 'Dañado registrado' };
-  var TIPOS = { entrada: 'Entrada', devolucion: 'Devolución', danado: 'Dañado', salida: 'Salida', ajuste: 'Corrección' };
+  var TIPOS = { entrada: 'Entrada', devolucion: 'Devolución', danado: 'Dañado', salida: 'Salida', ajuste: 'Ajuste' };
 
   /* ---------- Utilidades ---------- */
   function uuid() {
@@ -178,7 +178,7 @@
     if (!motivoActivo) return true;
     var caja = pantalla === 'danados' ? form : $('cap-motivo-devolucion');
     var sel = caja.querySelector('[data-cap="motivo"]'), det = caja.querySelector('[data-cap="detalle"]');
-    if (!sel.value) { error('Elige el motivo del dañado.'); sel.focus(); return false; }
+    if (!sel.value) { error('Elige el motivo del dañado.'); var b1 = caja.querySelector('.motivo-botones [data-valor]'); if (b1) b1.focus(); return false; }
     if (sel.value === 'OTRO' && !det.value.trim()) { error('Escribe qué le pasó a la pieza.'); det.focus(); return false; }
     datos.motivo = sel.value;
     datos.detalle = det.value.trim();
@@ -219,7 +219,7 @@
     // El costo es de cada producto.
     if (costo) costo.value = '';
     if (ventaInfo) ventaInfo.hidden = true;
-    form.querySelectorAll('[data-cap="motivo"]').forEach(function (s) { s.value = ''; });
+    form.querySelectorAll('[data-cap="motivo"]').forEach(function (s) { s.value = ''; s.dispatchEvent(new Event('change')); });
     form.querySelectorAll('[data-cap="detalle"]').forEach(function (s) { s.value = ''; });
     var bueno = form.querySelector('input[name="estado"][value="bueno"]');
     if (bueno) { bueno.checked = true; cambiarEstado(); }
@@ -307,6 +307,25 @@
     if (caja) caja.hidden = estadoDevolucion() !== 'danado';
   }
   form.querySelectorAll('input[name="estado"]').forEach(function (r) { r.addEventListener('change', cambiarEstado); });
+  // Motivo con botones grandes: cada botón llena el <select> escondido (que es el que se valida y se manda).
+  form.querySelectorAll('.motivo-botones').forEach(function (grupo) {
+    var sel = grupo.parentNode.querySelector('[data-cap="motivo"]');
+    function pintar() {
+      grupo.querySelectorAll('[data-valor]').forEach(function (b) {
+        var si = b.dataset.valor === sel.value;
+        b.classList.toggle('activo', si);
+        b.setAttribute('aria-pressed', si ? 'true' : 'false');
+      });
+    }
+    grupo.addEventListener('click', function (ev) {
+      var b = ev.target.closest('[data-valor]');
+      if (!b) return;
+      sel.value = b.dataset.valor;
+      sel.dispatchEvent(new Event('change'));
+    });
+    sel.addEventListener('change', pintar);
+    pintar();
+  });
   // "OTRO" pide escribir el detalle.
   form.querySelectorAll('[data-cap="motivo"]').forEach(function (sel) {
     sel.addEventListener('change', function () {

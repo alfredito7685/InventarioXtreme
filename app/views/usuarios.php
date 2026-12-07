@@ -41,9 +41,10 @@ $roles_elegibles = $soy_principal || ($r['id'] && $r['rol'] === 'admin' && (int)
     <summary>Qué puede hacer cada rol</summary>
     <ul>
       <li><strong>Administrador principal:</strong> el dueño. Todo, y es el único que crea o cambia cuentas de administrador y pasa su cargo a otro.</li>
-      <li><strong>Administrador:</strong> todo, incluso el dinero, cuentas (que no sean de administrador), seguridad, configuración, cancelar ventas, deshacer movimientos, corregir existencias y aprobar conteos físicos.</li>
-      <li><strong>Compras:</strong> panel, productos con costo y precio, entradas, registrar ventas, listas, por resurtir, órdenes de compra, alertas y mínimos sugeridos.</li>
-      <li><strong>Bodega y Paquetería (vista operativa):</strong> solo Pedidos (surtir escaneando, empacar y entregar a paquetería) y Conteo físico (las diferencias las aprueba un administrador).</li>
+      <li><strong>Administrador:</strong> todo, incluso el dinero, cuentas (que no sean de administrador), seguridad, configuración, cancelar ventas, deshacer movimientos, hacer Ajustes de existencia y aprobar los conteos de anaquel (es el único).</li>
+      <li><strong>Compras:</strong> reportes, productos con costo y precio, entradas, registrar ventas, listas, por resurtir, órdenes de compra, alertas y mínimos sugeridos.</li>
+      <li><strong>Bodega:</strong> Escanear (entrada, devolución, dañado, chequeo), surtir pedidos, Contar anaquel y buscar productos. No ve precios, utilidad, compras ni ajustes.</li>
+      <li><strong>Paquetería:</strong> empacar y entregar pedidos, y preparar Envíos a Full. No ve entradas, compras, precios ni ajustes.</li>
     </ul>
   </details>
 </section>

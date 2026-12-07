@@ -7,14 +7,14 @@ declare(strict_types=1);
  */
 
 const COLORES_ORIGINALES = [
-    'color_principal' => '#d9480f',
+    'color_principal' => '#c2177a',
     'color_texto_principal' => '#ffffff',
     'color_fondo' => '#f5f4f1',
 ];
 
 // Opciones sugeridas en la pantalla (todas con buen contraste con su texto sugerido).
 const COLORES_SUGERIDOS = [
-    'color_principal' => ['#d9480f', '#1c6dd0', '#1f8a4c', '#6741d9', '#c92a2a', '#1f2328'],
+    'color_principal' => ['#c2177a', '#d9480f', '#1c6dd0', '#1f8a4c', '#6741d9', '#c92a2a', '#1f2328'],
     'color_texto_principal' => ['#ffffff', '#1f2328'],
     'color_fondo' => ['#f5f4f1', '#ffffff', '#f1f3f5', '#eef3f8', '#f4f1ea'],
 ];

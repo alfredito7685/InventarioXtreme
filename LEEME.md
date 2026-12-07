@@ -107,32 +107,42 @@ Pónganla en un **subdominio propio**, por ejemplo `inventario.xtremechiwas.com`
 
 ## 5. Roles
 
-Por ahora hay **tres vistas** (los perfiles definitivos se deciden después):
+### Cómo está organizada la app
+
+Arriba hay **5 botones grandes**: **Inicio**, **Escanear**, **Pedidos**, **Productos** y **Reportes** (en el teléfono bajan a una barra fija, para el pulgar). A la derecha: la **campanita** de alertas, el **engrane de Ajustes** y quién está dentro ("Admin" es el administrador principal; los demás administradores salen como "Admin" y su nombre). Cada rol ve solo los botones que usa. El número junto a un botón solo aparece cuando hay algo pendiente.
+
+| Botón | Qué tiene adentro |
+|---|---|
+| Inicio | "Para empezar a usar el sistema" (4 pasos; desaparece al terminar), **Pendientes de hoy** (Por surtir, Por empacar, Por entregar y Por resurtir; en gris cuando están en 0) y la liga a Reportes. Bodega y paquetería ven aquí sus botones grandes |
+| Escanear | Un botón por movimiento: **Entrada** (llega mercancía), **Salida** (sale por venta), **Devolución** (regresa un cliente), **Dañado** (se aparta), **Ajuste** (corrige el stock; solo administrador), **Chequeo** (solo verificar) y **Contar anaquel** (conteo físico). Izquierda: escanear; derecha: lo escaneado. Todo queda en Historial |
+| Pedidos | Pedidos (las 4 etapas), Notas de venta y Envíos a Full |
+| Productos | Productos, **Por resurtir** (con el mínimo sugerido y "Armar orden de compra"), Mínimos sugeridos y Órdenes de compra |
+| Reportes | **¿Cómo nos fue?** (Hoy, Semana, Mes o Año; filtros por canal, cuenta de ML y vendedor; ventas, utilidad, margen, devoluciones, dañados, gráfica y rankings) e Historial |
+| Ajustes (engrane) | Alertas y reglas, Integraciones, Listas, Importar, Cuentas, Seguridad, Configuración, Mi cuenta y la Guía de inicio |
+| Campanita | Las últimas alertas, cada una con liga a donde se resuelve, y "Ver todas y configurar" |
+
+**Viñeta de actividad (solo el administrador principal):** junto a la campanita, un número con lo que hizo el resto del equipo desde su última revisión (no cuenta las entradas al sistema). Al tocarla ve lo último; **Ver todo por usuario** abre Seguridad → Por usuario, con la viñeta en cada persona, y ahí queda como visto.
+
+**Etapas de un pedido** (un solo nombre en toda la app): **1 Por surtir** (entró la venta; bodega la busca y la escanea) → **2 Por empacar** (falta empacar y poner guía; paquetería) → **3 Por entregar** (falta dárselo a la paquetería o a Full) → **4 Entregado**. "Salidas" ahora es **Pedidos**, "Panel" es **Inicio**, "Corrección" es **Ajuste** y "Conteo físico" es **Contar anaquel**.
+
+**Guía de inicio:** cada usuario ve un aviso "¿Primera vez?" en Inicio con pasos breves según su rol, hasta que toca "No volver a mostrar". Siempre está en **Ajustes → Guía de inicio**.
+
+### Qué ve cada rol
+
+Los perfiles definitivos se deciden después; por ahora:
 
 - **Administrador principal (el dueño):** todo, y es el **único** que crea o cambia cuentas de administrador. Puede pasar su cargo a otro administrador (Cuentas → "Hacer principal"). Si nadie está marcado, el principal es el administrador más antiguo.
-- **Administrador:** ve todo igual que el principal, incluido el dinero (costos, precios, utilidad), seguridad y bitácora, y corregir existencias. Crea y cambia cuentas que no sean de administrador.
-- **Operativa (Bodega y Paquetería):** en el menú solo ven **Pedidos** (surtir escaneando, empacar y entregar a paquetería) y **Conteo físico**. Al entrar van directo a Pedidos.
-
-**Panel** (administradores y Compras) en dos pestañas:
-
-- **Hoy · qué hay que hacer:** Por surtir, Por empacar, Por entregar y Por resurtir (y Por vencer y Full cuando aplica).
-- **Reportes · qué analizar:** el periodo, las cifras (piezas, devoluciones, dañados, ventas en dinero y utilidad), la gráfica y los rankings.
-
-**Etapas de un pedido** (un solo juego de nombres en toda la app): **Por surtir** (falta escanear sus piezas) → **Por empacar** → **Por entregar** (a paquetería) → **Entregado**. "Salidas" ahora se llama **Pedidos**. Los números rojos del menú solo aparecen cuando hay algo pendiente.
-
-**Guía de inicio:** cada usuario ve un aviso "¿Primera vez?" con pasos breves según su rol (en el Panel, o en Pedidos para la vista operativa) hasta que toca "No volver a mostrar". Siempre está en **Guía**, arriba junto al nombre.
-
-Cómo está organizado el menú:
-
-- **Escanear** tiene adentro sus pestañas: Escanear, Entradas, Devoluciones y Dañados (ya no están sueltas en el menú). En Escanear, "Corregir existencia" es solo del administrador y corrige un producto al momento; para revisar un pasillo o sección completa se usa **Conteo físico**, que deja las correcciones pendientes de aprobar.
-- **Por resurtir** tiene adentro la pestaña **Mínimos sugeridos**.
-- **Alertas** es la **campanita** de arriba, con el número de alertas abiertas.
+- **Administrador:** todo, incluido el dinero (costos, precios, utilidad), seguridad y bitácora. Es el único que hace **Ajustes** de existencia y aprueba los conteos de anaquel. Crea y cambia cuentas que no sean de administrador.
+- **Compras:** ve costos y precios (transparencia: varias personas revisan que las ventas sean rentables) y Reportes con dinero.
+- **Bodega:** Escanear (entrada, devolución, dañado, chequeo), surtir pedidos, Contar anaquel y buscar productos. No ve precios, utilidad, compras ni ajustes. La salida manual no es suya: lo vendido sale al surtir el pedido.
+- **Paquetería:** Por empacar, Por entregar y Envíos a Full. No ve entradas, compras, precios ni ajustes.
 
 | Rol | Puede |
 |---|---|
-| Administrador | Todo: correcciones, aprobar conteos, cancelar ventas, usuarios, seguridad, configuración, integraciones y llaves de la API, importar, deshacer cualquier movimiento |
-| Compras | Ver, entradas, chequeo, crear y editar productos, costos, alertas y reglas, mínimos sugeridos, por resurtir, compras, registrar ventas y notas de venta (y sus clientes), ligar publicaciones, planear envíos a Full, panel |
-| Bodega y Paquetería (vista operativa) | Pedidos: surtir (escanear), empacar y entregar a paquetería; conteo físico (las diferencias las aprueba un administrador) |
+| Administrador | Todo: ajustes de existencia, aprobar conteos, cancelar ventas, usuarios, seguridad, configuración, integraciones y llaves de la API, importar, deshacer cualquier movimiento |
+| Compras | Ver, entradas, chequeo, crear y editar productos, costos, alertas y reglas, mínimos sugeridos, por resurtir, compras, registrar ventas y notas de venta (y sus clientes), ligar publicaciones, planear envíos a Full, reportes |
+| Bodega | Ver productos (sin precios), entradas, devoluciones, dañados, chequeo, surtir pedidos (escanear) y contar anaquel |
+| Paquetería | Ver productos (sin precios), empacar y entregar pedidos, preparar envíos a Full |
 
 Para cambiar permisos, editen solo la lista `PERMISOS` en `app/permisos.php`.
 
@@ -162,7 +172,7 @@ Las alertas y los avisos urgentes de integraciones pueden llegar por Telegram a 
 1. **Una sola vez, crear el bot:** en Telegram busquen **@BotFather**, manden `/newbot`, pónganle nombre (por ejemplo "Inventario Xtremechiwas") y copien el **token** que les da.
 2. Pongan ese token en `config.php` en `'telegram_bot_token' => '…'` (es secreto: solo ahí, nunca en GitHub ni en el chat).
 3. **Cada administrador:** Mi cuenta → Avisos por Telegram → "Abrir el bot en Telegram" → Iniciar → "Ya lo mandé". Le llega un mensaje de prueba.
-4. En **Alertas → Reglas**, marquen el canal **Telegram** en las reglas que quieran recibir así.
+4. En **Ajustes → Alertas → Reglas**, marquen el canal **Telegram** en las reglas que quieran recibir así.
 
 ### Qué hace cada usuario (solo administradores)
 
@@ -210,7 +220,7 @@ Cada cambio de estructura viene en `sql/migraciones/`, numerado. Se corren **en 
 | `005_full.sql` | Mercado Libre Full: envíos a Full con folio F, movimientos "Envío a Full" y "Retorno de Full", stock que ML reporta en sus centros, operaciones de Full, días de reabasto y objetivo, y las alertas de Full (cobertura baja, agotado, sin stock en bodega, no disponible, envío con diferencias) |
 | `006_api.sql` | Llaves de la API interna (solo se guarda su hash) y el conteo por minuto para el límite de 60 peticiones |
 | `007_notas_y_mayusculas.sql` | Clientes, teléfonos de venta, terminación de las tarjetas y notas de venta con folio propio N- (cliente, condiciones, envío, descuento, IVA y anticipo en cada venta). **Pasa a MAYÚSCULAS** el texto ya capturado: productos, SKU, códigos, listas, ubicaciones, trabajadores, canales, ventas, movimientos, reglas y notas. No toca correos, usuarios de acceso, la bitácora ni lo que llega de ML o WooCommerce. Los proveedores se conservan en la base pero ya no se usan |
-| `008_apartados_y_pagos.sql` | **Apartados** y **pagos de cada nota** (anticipo, abonos y liquidación con día y tarjeta). Las notas que ya existían con anticipo y tarjeta reciben ese anticipo como su primer pago. Revisa antes cada tabla, columna y llave: completa lo que le haya faltado a la 007 (aunque haya quedado a medias o se haya modificado) y se puede correr dos veces sin dañar nada. Al final muestra las notas con anticipo pero sin tarjeta, que se quedan sin pago registrado |
+| `008_apartados_y_pagos.sql` | **Apartados** y **pagos de cada nota** (anticipo, abonos y liquidación con día y tarjeta). Las notas que ya existían con anticipo y tarjeta reciben ese anticipo como su primer pago. Revisa antes cada tabla, columna y llave: completa lo que le haya faltado a la 007 (aunque haya quedado a medias o se haya modificado) y se puede correr dos veces sin dañar nada. También agrega a las cuentas el **chat de Telegram** y la **última revisión de actividad** del administrador principal, y pasa ahí lo que ya estaba guardado. Al final muestra las notas con anticipo pero sin tarjeta, que se quedan sin pago registrado |
 
 ## 8. Entorno para programar y probar
 

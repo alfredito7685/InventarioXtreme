@@ -61,18 +61,44 @@ function pagina_posventa(string $metodo): void
                      LEFT JOIN ventas v ON v.id = d.venta_id LEFT JOIN usuarios u ON u.id = d.revisado_por WHERE d.id = ?', [$id]);
         if (!$d) { flash('Esa devolución no existe.', 'error'); redirigir('?p=posventa&tab=devoluciones'); }
         if ($metodo === 'POST') {
+            $accion = (string)($_POST['accion'] ?? '');
             try {
-                $err = revisar_devolucion_ml($id, ($_POST['resultado'] ?? '') === 'ok', array_map('intval', (array)($_POST['cantidad'] ?? [])),
-                    (string)($_POST['motivo_falla'] ?? ''), (string)($_POST['nota'] ?? ''), archivos_subidos('fotos'), usuario());
-                flash('Devolución revisada.' . ($err ? ' Mercado Libre no aceptó la revisión: ' . $err : ''), $err ? 'aviso' : 'ok');
+                if ($accion === 'reintentar') {
+                    $err = enviar_revision_ml($id);
+                    flash($err ? 'Mercado Libre no aceptó la revisión: ' . $err : 'Revisión enviada a Mercado Libre.', $err ? 'error' : 'ok');
+                } elseif ($accion === 'motivos') {
+                    ml_motivos_falla($d, true);
+                    flash('Se volvieron a pedir los motivos a Mercado Libre.');
+                } else {
+                    $err = revisar_devolucion_ml($id, [
+                        'resultado' => (string)($_POST['resultado'] ?? ''), 'motivo_ml' => (string)($_POST['motivo_ml'] ?? ''),
+                        'mensaje' => (string)($_POST['mensaje'] ?? ''), 'inventario' => (string)($_POST['inventario'] ?? ''),
+                        'cantidades' => array_map('intval', (array)($_POST['cantidad'] ?? [])), 'nota' => (string)($_POST['nota'] ?? ''),
+                        'evidencias' => (array)($_POST['evidencias'] ?? []),
+                    ], archivos_subidos('fotos'), usuario());
+                    flash('Devolución guardada.' . ($err ? ' Mercado Libre no aceptó la revisión: ' . $err : ''), $err ? 'aviso' : 'ok');
+                }
             } catch (Throwable $ex) {
                 flash(mensaje_error($ex), 'error');
             }
             redirigir("?p=posventa&tab=devoluciones&id=$id");
         }
         $partidas = $d['venta_id'] ? filas('SELECT vp.producto_id, vp.cantidad, p.nombre, p.sku FROM venta_partidas vp JOIN productos p ON p.id = vp.producto_id WHERE vp.venta_id = ?', [(int)$d['venta_id']]) : [];
+        // Lo que ML permite hoy (en vivo) y sus motivos de falla: solo si falta mandarle la revisión.
+        $permitidas = null;
+        $motivos = [];
+        if (!$d['revisado_ml']) {
+            try {
+                $permitidas = ml_revisiones_permitidas((int)$d['cuenta_ml_id'], (string)$d['claim_id']);
+                $motivos = ml_motivos_falla($d);
+            } catch (Throwable $ex) {
+                error_log('Devolución ML: ' . $ex->getMessage());
+            }
+        }
         vista('posventa_devolucion', ['titulo' => 'Devolución ' . $d['return_id'], 'd' => $d, 'partidas' => $partidas,
-            'fotos' => json_decode((string)$d['fotos'], true) ?: []]);
+            'fotos' => json_decode((string)$d['fotos'], true) ?: [], 'permitidas' => $permitidas, 'motivos' => $motivos,
+            'triage' => json_decode((string)$d['triage'], true) ?: [],
+            'evidencias' => function_exists('evidencias_de_devolucion') ? evidencias_de_devolucion($d) : []]);
         return;
     }
     $cuenta = max(0, entero($_GET['cuenta'] ?? 0));
@@ -84,14 +110,15 @@ function pagina_posventa(string $metodo): void
               WHERE 1=1$wc" . ($abiertos ? " AND x.estado = 'opened'" : '') . ' ORDER BY x.estado = \'opened\' DESC, x.actualizado_ml DESC, x.id DESC', [], 25);
     } else {
         $pendientes = ($_GET['estado'] ?? 'pendiente') !== 'todas';
-        $pg = paginar("SELECT COUNT(*) FROM devoluciones_ml x WHERE 1=1$wc" . ($pendientes ? " AND x.revision = 'pendiente'" : ''),
+        $wp = $pendientes ? ' AND ' . SQL_DEVOLUCION_PENDIENTE : '';
+        $pg = paginar("SELECT COUNT(*) FROM devoluciones_ml x WHERE 1=1$wc$wp",
             "SELECT x.*, c.alias cuenta, v.folio FROM devoluciones_ml x JOIN cuentas_ml c ON c.id = x.cuenta_ml_id LEFT JOIN ventas v ON v.id = x.venta_id
-              WHERE 1=1$wc" . ($pendientes ? " AND x.revision = 'pendiente'" : '') . ' ORDER BY x.revision = \'pendiente\' DESC, x.leido DESC, x.id DESC', [], 25);
+              WHERE 1=1$wc$wp ORDER BY " . SQL_DEVOLUCION_PENDIENTE . ' DESC, x.leido DESC, x.id DESC', [], 25);
     }
     vista('posventa', ['titulo' => 'Reclamos y devoluciones', 'tab' => $tab, 'pg' => $pg, 'cuenta' => $cuenta,
         'cuentas' => filas('SELECT id, alias FROM cuentas_ml WHERE activo = 1 ORDER BY alias'),
         'n' => ['reclamos' => (int)valor("SELECT COUNT(*) FROM reclamos_ml WHERE estado = 'opened'"),
-                'devoluciones' => (int)valor("SELECT COUNT(*) FROM devoluciones_ml WHERE revision = 'pendiente'")]]);
+                'devoluciones' => (int)valor('SELECT COUNT(*) FROM devoluciones_ml x WHERE ' . SQL_DEVOLUCION_PENDIENTE)]]);
 }
 
 /** Foto de evidencia de una devolución (fuera de la carpeta pública: solo con permiso). */

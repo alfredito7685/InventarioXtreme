@@ -12,6 +12,7 @@
 //   GET|PUT /items/{id}, PUT /items/{id}/variations/{v}, GET /orders/{id}, GET /orders/search,
 //   GET /packs/{id}, GET /shipments/{id}, GET /shipments/{id}/sla, GET /users/{id}/stores/search,
 //   GET /user-products/{id}/stock y PUT …/stock/type/seller_warehouse (con x-version: 409 si es vieja).
+//   Posventa: claims, returns (v2), reasons?flow=seller_return_failed, …/returns/attachments (form-data), return-review y reviews.
 //   Como ML México: PUT …/type/selling_address responde 400 y /shipments sin x-format-new: true, 400.
 declare(strict_types=1);
 
@@ -19,7 +20,7 @@ function ml_falso_iniciar(int $user_id = 111): void
 {
     $GLOBALS['ml_falso'] = ['user_id' => $user_id, 'nickname' => 'VENDEDOR_PRUEBA', 'items' => [], 'ordenes' => [], 'packs' => [],
                             'envios' => [], 'sla' => [], 'stock_up' => [], 'version_up' => [], 'tags' => [], 'depositos' => [],
-                            'costos' => [], 'reclamos' => [], 'devoluciones' => [], 'revisiones' => [], 'preguntas' => [], 'respuestas' => [],
+                            'costos' => [], 'reclamos' => [], 'devoluciones' => [], 'revisiones' => [], 'motivos' => [], 'adjuntos' => [], 'triage' => [], 'preguntas' => [], 'respuestas' => [],
                             'reputacion' => null, 'visitas' => [], 'reposicion' => [], 'perdidas' => [], 'facturas' => [],
                             'fallas' => [], 'llamadas' => [], 'tokens' => 0];
     $GLOBALS['__sin_esperas'] = true;
@@ -38,10 +39,10 @@ function ml_falso_orden(int $id, array $d = []): void
         'order_items' => [], 'shipping' => ['id' => null], 'seller' => ['id' => $GLOBALS['ml_falso']['user_id']]];
 }
 
-/** Las siguientes $veces llamadas que coincidan responden con $http (429, 500, 401…). */
-function ml_falso_fallar(string $metodo, string $ruta, int $http, int $veces = 1): void
+/** Las siguientes $veces llamadas que coincidan responden con $http (429, 500, 401…), después de dejar pasar $saltar. */
+function ml_falso_fallar(string $metodo, string $ruta, int $http, int $veces = 1, int $saltar = 0): void
 {
-    $GLOBALS['ml_falso']['fallas'][] = ['metodo' => $metodo, 'ruta' => $ruta, 'http' => $http, 'veces' => $veces];
+    $GLOBALS['ml_falso']['fallas'][] = ['metodo' => $metodo, 'ruta' => $ruta, 'http' => $http, 'veces' => $veces, 'saltar' => $saltar];
 }
 
 function ml_falso_transporte(string $metodo, string $url, array $enc, ?string $cuerpo): array
@@ -59,6 +60,7 @@ function ml_falso_transporte(string $metodo, string $url, array $enc, ?string $c
 
     foreach ($s['fallas'] as $i => &$f) {
         if ($f['veces'] > 0 && $f['metodo'] === $metodo && $f['ruta'] === $ruta) {
+            if (($f['saltar'] ?? 0) > 0) { $f['saltar']--; continue; }
             $f['veces']--;
             return $res($f['http'], ['message' => 'falla simulada', 'error' => $f['http'] === 401 ? 'invalid_token' : 'simulada'], $f['http'] === 429 ? ['retry-after' => '1'] : []);
         }
@@ -97,8 +99,23 @@ function ml_falso_transporte(string $metodo, string $url, array $enc, ?string $c
     }
     if ($metodo === 'GET' && preg_match('#^/post-purchase/v1/claims/(\d+)/charges/return-cost$#', $ruta)) return $res(200, ['amount' => 99.5, 'currency_id' => 'MXN']);
     if ($metodo === 'POST' && preg_match('#^/post-purchase/v1/returns/(\d+)/return-review$#', $ruta, $m)) {
-        $s['revisiones'][$m[1]] = $datos;
+        // Guarda cada revisión: 'cuerpo' es null si se mandó sin cuerpo (revisión OK).
+        $s['revisiones'][$m[1]][] = ['cuerpo' => $cuerpo === null ? null : $datos];
         return $res(200, ['ok' => true]);
+    }
+    if ($metodo === 'GET' && $ruta === '/post-purchase/v1/returns/reasons') {
+        if (($qs['flow'] ?? '') !== 'seller_return_failed') return $res(400, ['message' => 'invalid flow']);
+        return $res(200, $s['motivos'][(string)($qs['claim_id'] ?? '')] ?? []);
+    }
+    if ($metodo === 'POST' && preg_match('#^/post-purchase/v1/claims/(\d+)/returns/attachments$#', $ruta, $m)) {
+        if (!preg_match('#^multipart/form-data; boundary=#', (string)$encabezado('Content-Type'))
+            || !preg_match('/name="file"; filename="([^"]+)"/', (string)$cuerpo, $f)) return $res(400, ['message' => 'file is required']);
+        $nombre = 'ml-' . (count($s['adjuntos']) + 1) . '-' . $f[1];
+        $s['adjuntos'][] = $nombre;
+        return $res(200, ['file_name' => $nombre]);
+    }
+    if ($metodo === 'GET' && preg_match('#^/post-purchase/v1/returns/(\d+)/reviews$#', $ruta, $m)) {
+        return isset($s['triage'][$m[1]]) ? $res(200, $s['triage'][$m[1]]) : $res(404, ['message' => 'reviews not found']);
     }
     if ($metodo === 'GET' && preg_match('#^/questions/(\d+)$#', $ruta, $m)) {
         return isset($s['preguntas'][$m[1]]) ? $res(200, $s['preguntas'][$m[1]]) : $res(404, ['message' => 'question not found']);

@@ -664,15 +664,31 @@ CREATE TABLE devoluciones_ml (
   venta_id BIGINT UNSIGNED NULL,
   estado VARCHAR(40) NULL,                     -- status de la devolución en ML
   estado_envio VARCHAR(40) NULL,               -- status del envío de regreso
+  subtipo VARCHAR(30) NULL,                    -- return_total, return_partial, low_cost (011)
+  estado_dinero VARCHAR(30) NULL,              -- status_money (011)
+  entidades VARCHAR(120) NULL,                 -- related_entities, separadas por coma (011)
+  ordenes_ml VARCHAR(255) NULL,                -- órdenes de ML de la devolución, separadas por coma (011)
+  triage TEXT NULL,                            -- JSON: lo que dijo la revisión de ML (product_condition, benefited, seller_status) (011)
+  motivos_ml TEXT NULL,                        -- JSON: caché de motivos de falla que da ML para este reclamo (011)
+  motivos_leidos DATETIME NULL,
   guia VARCHAR(80) NULL,
   costo DECIMAL(10,2) NULL,                    -- lo que costó el envío de regreso
-  revision ENUM('pendiente','ok','falla') NOT NULL DEFAULT 'pendiente',
-  decision ENUM('reingreso','merma') NULL,     -- reingreso: vuelve al stock; merma: dañado
-  motivo_falla VARCHAR(60) NULL,
+  revision ENUM('pendiente','ok','falla') NOT NULL DEFAULT 'pendiente',   -- revisión ante ML (decide el dinero)
+  decision ENUM('reingreso','merma') NULL,     -- decisión de la bodega: reingreso (vuelve al stock) o merma (dañado)
+  motivo_falla VARCHAR(60) NULL,               -- (010) motivo propio, ya no se usa
+  motivo_ml_id VARCHAR(40) NULL,               -- id del motivo de ML (lo que se manda) (011)
+  motivo_ml_nombre VARCHAR(40) NULL,           -- código del motivo (SRF2…) (011)
+  motivo_ml_detalle VARCHAR(255) NULL,         -- texto del motivo para mostrar (011)
+  mensaje_ml TEXT NULL,                        -- mensaje del vendedor para ML (011)
   nota VARCHAR(255) NULL,
-  fotos TEXT NULL,                             -- JSON con las rutas de las fotos de evidencia
-  revisado_por INT UNSIGNED NULL,
+  fotos TEXT NULL,                             -- JSON con las rutas de las fotos subidas en la ficha
+  adjuntos TEXT NULL,                          -- JSON: fotos elegidas para mandar a ML (de la ficha y de Telegram) (011)
+  attachments_ml TEXT NULL,                    -- JSON: file_name que regresó ML al subir cada foto (011)
+  ordenes_revisadas VARCHAR(255) NULL,         -- órdenes que ML ya aceptó (revisión por orden) (011)
+  revisado_por INT UNSIGNED NULL,              -- quién hizo el registro de la bodega
   revisado DATETIME NULL,
+  revisado_ml DATETIME NULL,                   -- cuándo ML aceptó la revisión (011)
+  revision_ml_por INT UNSIGNED NULL,           -- (011)
   error_ml VARCHAR(500) NULL,                  -- si ML rechazó la revisión
   leido DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
   UNIQUE KEY cuenta_return (cuenta_ml_id, return_id),

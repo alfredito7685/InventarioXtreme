@@ -861,6 +861,10 @@ textarea[name="nota_leyenda"]::placeholder,
 /* ---------- Mercado Libre: posventa y preguntas (010) ---------- */
 .fotos-evidencia { display: flex; flex-wrap: wrap; gap: .5rem; margin-top: .6rem; }
 .fotos-evidencia img { width: 120px; height: 120px; object-fit: cover; border-radius: 8px; border: 1px solid var(--borde, #ddd); }
+.foto-elegible { display: grid; gap: .2rem; justify-items: start; cursor: pointer; }
+.foto-elegible input { margin: 0; }
+fieldset.sin-borde { border: 0; padding: 0; margin: 0; min-width: 0; }
+fieldset.sin-borde[disabled] { opacity: .55; }
 .lista-preguntas { display: grid; gap: .6rem; }
 .pregunta p { margin: .4rem 0; }
 .pregunta textarea { width: 100%; min-height: 3.2rem; }

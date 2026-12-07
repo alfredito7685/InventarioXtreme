@@ -226,7 +226,7 @@ function ml_renovar_tokens_por_vencer(): array
  * Llamada a la API de ML con el token de la cuenta. $ruta con query incluida (/items?ids=…).
  * Regresa ['http', 'datos' (JSON decodificado), 'error']. No lanza excepción por HTTP: el que llama decide.
  */
-function ml_api(int $cuenta_id, string $metodo, string $ruta, ?array $cuerpo = null, array $encabezados = []): array
+function ml_api(int $cuenta_id, string $metodo, string $ruta, $cuerpo = null, array $encabezados = []): array
 {
     $renovado = false;
     for ($intento = 1; ; $intento++) {
@@ -255,15 +255,16 @@ function ml_api_ok(int $cuenta_id, string $metodo, string $ruta, ?array $cuerpo 
 }
 
 /** Una sola llamada HTTP (con límite por segundo y log sin token). */
-function ml_llamar(int $cuenta_id, string $metodo, string $ruta, ?array $cuerpo, string $token, array $extra = []): array
+function ml_llamar(int $cuenta_id, string $metodo, string $ruta, $cuerpo, string $token, array $extra = []): array
 {
     ml_esperar_turno();
     $enc = array_merge(['Authorization: Bearer ' . $token, 'Accept: application/json'], $extra);
     // Desde el 12 oct 2025 /shipments responde solo con el formato nuevo si se pide con este encabezado.
     if (str_starts_with($ruta, '/shipments') && !preg_grep('/^x-format-new:/i', $enc)) $enc[] = 'x-format-new: true';
-    if ($cuerpo !== null) $enc[] = 'Content-Type: application/json';
+    // $cuerpo: arreglo (se manda como JSON), texto ya armado (form-data de un archivo: el Content-Type va en $extra) o null (sin cuerpo).
+    if (is_array($cuerpo)) $enc[] = 'Content-Type: application/json';
     $ini = microtime(true);
-    $r = http_externo($metodo, ML_API . $ruta, $enc, $cuerpo !== null ? json_encode($cuerpo, JSON_UNESCAPED_UNICODE) : null);
+    $r = http_externo($metodo, ML_API . $ruta, $enc, is_array($cuerpo) ? json_encode($cuerpo, JSON_UNESCAPED_UNICODE) : $cuerpo);
     $ms = (int)round((microtime(true) - $ini) * 1000);
     $datos = $r['cuerpo'] !== '' && $r['cuerpo'][0] !== '%' && !str_starts_with((string)$r['cuerpo'], 'PK') ? json_decode((string)$r['cuerpo'], true) : null;
     $err = $r['error'] ?? null;

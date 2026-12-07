@@ -479,20 +479,144 @@ prueba('55 · Reclamo y devolución: llegan solos; revisada OK vuelve al stock y
     q("UPDATE ventas SET estado = 'despachada' WHERE id = ?", [$vid]);
     q('UPDATE productos SET stock = stock - 2, reservado = GREATEST(0, reservado - 2) WHERE id = ?', [$a]);   // como si se hubiera surtido
     $antes = (int)stock_de($a)['stock'];
-    $err = revisar_devolucion_ml((int)$d['id'], true, [$a => 1], '', 'Caja bien', [], usuario_integraciones());
-    igual(null, $err, 'ML aceptó la revisión');
-    igual($antes + 1, (int)stock_de($a)['stock'], 'Llegó bien: 1 pieza vuelve al stock');
-    igual(['status' => 'ok'], $GLOBALS['ml_falso']['revisiones']['6001'][0], 'Avisó a ML: OK');
-    falla(fn() => revisar_devolucion_ml((int)$d['id'], true, [$a => 1], '', '', [], usuario_integraciones()), 'No se revisa dos veces', 'ya se revisó');
+    igual(1, registrar_bodega_devolucion((int)$d['id'], 'reingreso', [$a => 1], 'Caja bien', usuario_integraciones()), 'Un movimiento de devolución');
+    igual($antes + 1, (int)stock_de($a)['stock'], 'Vuelve al stock: 1 pieza');
+    falla(fn() => registrar_bodega_devolucion((int)$d['id'], 'reingreso', [$a => 1], '', usuario_integraciones()), 'La bodega no registra dos veces', 'ya registró');
 
     q("INSERT INTO devoluciones_ml (cuenta_ml_id, return_id, claim_id, venta_id) VALUES (1, 6002, 5001, ?)", [$vid]);
     $d2 = (int)valor('SELECT id FROM devoluciones_ml WHERE return_id = 6002');
-    falla(fn() => revisar_devolucion_ml($d2, false, [$a => 1], '', '', [], usuario_integraciones()), 'Con falla pide el motivo', 'falla');
     $antes = (int)stock_de($a)['stock'];
-    revisar_devolucion_ml($d2, false, [$a => 1], 'producto_danado', 'Golpeado', [], usuario_integraciones());
-    igual($antes, (int)stock_de($a)['stock'], 'Con falla: entra y sale como dañada (merma)');
+    registrar_bodega_devolucion($d2, 'merma', [$a => 1], 'Golpeado', usuario_integraciones());
+    igual($antes, (int)stock_de($a)['stock'], 'Merma: entra y sale como dañada');
     igual('merma', (string)valor('SELECT decision FROM devoluciones_ml WHERE id = ?', [$d2]), 'Queda como merma');
-    igual('fail', $GLOBALS['ml_falso']['revisiones']['6002'][0]['status'], 'Avisó a ML: con falla');
+    igual(1, (int)valor("SELECT COUNT(*) FROM movimientos WHERE tipo = 'danado' AND motivo LIKE 'DEVOLUCIÓN ML: GOLPEADO%'"), 'El dañado lleva la nota como motivo');
+});
+
+/** Venta despachada de ML con un reclamo y su devolución por revisar. Regresa [venta_id, devolucion_id, producto_id]. */
+function devolucion_prueba(array $acciones, array $extra = []): array
+{
+    cuenta_ml_prueba(1);
+    $a = producto_prueba('A1', 10);
+    foreach ($extra['ordenes'] ?? [9601] as $o) orden_ml($o, 'MLM1', 'A1', 1, ['envio' => 740001, 'pack' => isset($extra['ordenes']) ? 8801 : null]);
+    notificar_ml(1, 'orders_v2', '/orders/' . ($extra['ordenes'] ?? [9601])[0]);
+    correr_trabajadores();
+    $vid = (int)valor('SELECT id FROM ventas ORDER BY id DESC LIMIT 1');
+    q("UPDATE ventas SET estado = 'despachada' WHERE id = ?", [$vid]);
+    $GLOBALS['ml_falso']['reclamos']['5101'] = ['id' => 5101, 'resource' => 'order', 'resource_id' => ($extra['ordenes'] ?? [9601])[0], 'type' => 'returns',
+        'stage' => 'claim', 'status' => 'opened', 'reason_id' => 'PDD9939', 'related_entities' => ['return'],
+        'players' => [['role' => 'respondent', 'type' => 'seller', 'available_actions' => array_map(fn($x) => ['action' => $x], $acciones)]],
+        'date_created' => gmdate('c'), 'last_updated' => gmdate('c')];
+    $GLOBALS['ml_falso']['devoluciones']['5101'] = ['id' => 6101, 'status' => 'delivered', 'subtype' => 'return_total', 'status_money' => 'retained',
+        'related_entities' => ['reviews'], 'shipments' => [['status' => 'delivered', 'tracking_number' => 'RET9']]] + (isset($extra['ordenes']) ? ['orders' => array_map(fn($o) => ['order_id' => $o], $extra['ordenes'])] : []);
+    $GLOBALS['ml_falso']['triage']['6101'] = [['resource_reviews' => [['product_condition' => 'damaged', 'benefited' => 'buyer', 'seller_status' => 'pending']]]];
+    $GLOBALS['ml_falso']['motivos']['5101'] = [
+        ['id' => 'R4', 'name' => 'SRF4', 'detail' => 'Llegó incompleto', 'position' => 2, 'apply' => $extra['apply'] ?? 'package'],
+        ['id' => 'R2', 'name' => 'SRF2', 'detail' => 'Llegó dañado', 'position' => 1, 'apply' => $extra['apply'] ?? 'package'],
+        ['id' => 'R7', 'name' => 'SRF7', 'detail' => 'Es otro producto', 'position' => 3, 'apply' => $extra['apply'] ?? 'package'],
+    ];
+    notificar_ml(1, 'claims', '/post-purchase/v1/claims/5101');
+    correr_trabajadores();
+    return [$vid, (int)valor('SELECT id FROM devoluciones_ml WHERE return_id = 6101'), $a];
+}
+
+/** Foto de evidencia en datos/evidencias, como si se hubiera subido en la ficha. */
+function foto_evidencia_prueba(string $nombre): array
+{
+    $ruta = CARPETA_EVIDENCIAS . '/prueba-' . $nombre;
+    if (!is_dir(BASE_DIR . '/' . CARPETA_EVIDENCIAS)) mkdir(BASE_DIR . '/' . CARPETA_EVIDENCIAS, 0750, true);
+    file_put_contents(BASE_DIR . '/' . $ruta, "\xFF\xD8\xFF\xE0 foto $nombre");
+    $GLOBALS['__fotos_prueba'][] = BASE_DIR . '/' . $ruta;
+    return ['tipo' => 'foto', 'ruta' => $ruta];
+}
+
+function borrar_fotos_prueba(): void
+{
+    foreach ($GLOBALS['__fotos_prueba'] ?? [] as $f) @unlink($f);
+    $GLOBALS['__fotos_prueba'] = [];
+}
+
+prueba('59 · Devolución: datos de ML y triage; revisión OK sin cuerpo; si ML no la permite, la bodega sí registra', function () {
+    simuladores_limpios();
+    [$vid, $id, $a] = devolucion_prueba([]);
+    $d = fila('SELECT * FROM devoluciones_ml WHERE id = ?', [$id]);
+    igual(['return_total', 'retained', 'reviews', 'damaged'], [$d['subtipo'], $d['estado_dinero'], $d['entidades'], json_decode($d['triage'], true)['product_condition']],
+        'Guarda subtipo, dinero, entidades y lo que dijo la revisión de ML');
+    $err = revision_ml_devolucion($id, 'ok', '', '', [], usuario_integraciones());
+    afirmar(str_contains((string)$err, 'no permite revisar'), 'Sin return_review_ok no se manda: ' . $err);
+    igual(0, count($GLOBALS['ml_falso']['revisiones']['6101'] ?? []), 'No llamó a return-review');
+    igual(1, registrar_bodega_devolucion($id, 'reingreso', [$a => 1], '', usuario_integraciones()), 'La bodega sí registra');
+
+    $GLOBALS['ml_falso']['reclamos']['5101']['players'][0]['available_actions'] = [['action' => 'return_review_ok'], ['action' => 'return_review_fail']];
+    igual(null, enviar_revision_ml($id), 'Al reintentar, ML ya la permite');
+    igual([['cuerpo' => null]], $GLOBALS['ml_falso']['revisiones']['6101'], 'OK: una llamada sin cuerpo');
+    afirmar(valor('SELECT revisado_ml FROM devoluciones_ml WHERE id = ?', [$id]) !== null, 'Queda como aceptada por ML');
+    igual(['R2', 'R4', 'R7'], array_column(ml_motivos_falla(fila('SELECT * FROM devoluciones_ml WHERE id = ?', [$id])), 'id'), 'Motivos de ML ordenados por position');
+});
+
+prueba('60 · Falla con motivo SRF2: sin fotos da error claro; con fotos las sube y manda reason, message y attachments', function () {
+    simuladores_limpios();
+    [$vid, $id, $a] = devolucion_prueba(['return_review_ok', 'return_review_fail']);
+    try {
+        falla(fn() => revision_ml_devolucion($id, 'falla', 'R2', 'Golpeado', [], usuario_integraciones()), 'SRF2 sin fotos', 'pide fotos');
+        falla(fn() => revision_ml_devolucion($id, 'falla', 'NOEXISTE', '', [], usuario_integraciones()), 'Motivo que no es de ML', 'lista de Mercado Libre');
+        falla(fn() => revisar_devolucion_ml($id, ['resultado' => 'falla', 'motivo_ml' => 'R2', 'inventario' => 'merma', 'cantidades' => [$a => 1]], [], usuario_integraciones()),
+            'Desde la ficha también valida antes de mover', 'pide fotos');
+        igual(0, (int)valor("SELECT COUNT(*) FROM movimientos WHERE tipo = 'devolucion'"), 'No movió el inventario');
+        igual(0, count($GLOBALS['ml_falso']['revisiones']['6101'] ?? []), 'No llamó a ML');
+
+        $fotos = [foto_evidencia_prueba('uno.jpg'), foto_evidencia_prueba('dos.jpg')];
+        igual(null, revision_ml_devolucion($id, 'falla', 'R2', 'Golpeado en una esquina', $fotos, usuario_integraciones()), 'ML la aceptó');
+        igual(2, count(llamadas_ml('POST', '/post-purchase/v1/claims/5101/returns/attachments')), 'Subió las 2 fotos (form-data)');
+        igual([['cuerpo' => ['reason' => 'R2', 'message' => 'Golpeado en una esquina', 'attachments' => ['ml-1-prueba-uno.jpg', 'ml-2-prueba-dos.jpg']]]],
+            $GLOBALS['ml_falso']['revisiones']['6101'], 'Manda el id del motivo, el mensaje y los file_name');
+        $d = fila('SELECT * FROM devoluciones_ml WHERE id = ?', [$id]);
+        igual(['R2', 'SRF2', 'falla'], [$d['motivo_ml_id'], $d['motivo_ml_nombre'], $d['revision']], 'Guarda el motivo de ML');
+        igual(['ml-1-prueba-uno.jpg', 'ml-2-prueba-dos.jpg'], json_decode($d['attachments_ml'], true), 'Guarda los attachments');
+        falla(fn() => revision_ml_devolucion($id, 'ok', '', '', [], usuario_integraciones()), 'No se manda dos veces', 'ya tiene la revisión');
+        igual(null, revision_ml_devolucion_sin_fotos_ok($id), 'Un motivo sin fotos (SRF7) no las pide');
+    } finally {
+        borrar_fotos_prueba();
+    }
+});
+
+/** SRF7 no exige fotos: se valida sin adjuntos en otra devolución del mismo reclamo. */
+function revision_ml_devolucion_sin_fotos_ok(int $id): ?string
+{
+    q('INSERT INTO devoluciones_ml (cuenta_ml_id, return_id, claim_id, venta_id) SELECT cuenta_ml_id, 6102, claim_id, venta_id FROM devoluciones_ml WHERE id = ?', [$id]);
+    return revision_ml_devolucion((int)valor('SELECT id FROM devoluciones_ml WHERE return_id = 6102'), 'falla', 'R7', 'Otro modelo', [], usuario_integraciones());
+}
+
+prueba('61 · Carrito con motivo por orden (apply: order): una revisión por orden con order_id', function () {
+    simuladores_limpios();
+    [$vid, $id, $a] = devolucion_prueba(['return_review_fail'], ['ordenes' => [9701, 9702], 'apply' => 'order']);
+    igual('9701,9702', (string)valor('SELECT ordenes_ml FROM devoluciones_ml WHERE id = ?', [$id]), 'Guarda las órdenes de la devolución');
+    igual(null, revision_ml_devolucion($id, 'falla', 'R7', 'No es el modelo', [], usuario_integraciones()), 'ML aceptó');
+    igual([9701, 9702], array_map(fn($r) => $r['cuerpo']['order_id'], $GLOBALS['ml_falso']['revisiones']['6101']), 'Una llamada por orden');
+    afirmar(!isset($GLOBALS['ml_falso']['revisiones']['6101'][0]['cuerpo']['attachments']), 'Sin fotos no manda attachments');
+});
+
+prueba('62 · Si ML rechaza la revisión queda el error; Reintentar no repite movimientos ni lo que ya aceptó', function () {
+    simuladores_limpios();
+    [$vid, $id, $a] = devolucion_prueba(['return_review_ok', 'return_review_fail'], ['ordenes' => [9801, 9802], 'apply' => 'order']);
+    falla(fn() => revisar_devolucion_ml($id, ['resultado' => 'falla', 'motivo_ml' => 'R4', 'inventario' => 'merma', 'cantidades' => [$a => 1]], [], usuario_integraciones()),
+        'SRF4 sin fotos', 'pide fotos');
+    try {
+        ml_falso_fallar('POST', '/post-purchase/v1/returns/6101/return-review', 400, 1, 1);   // la 1.ª orden pasa; la 2.ª responde 400
+        $id_foto = foto_evidencia_prueba('cuatro.jpg');
+        q('UPDATE devoluciones_ml SET fotos = ? WHERE id = ?', [json_encode([$id_foto['ruta']]), $id]);   // foto ya subida en la ficha
+        $err = revisar_devolucion_ml($id, ['resultado' => 'falla', 'motivo_ml' => 'R4', 'mensaje' => 'Faltan piezas', 'inventario' => 'merma', 'cantidades' => [$a => 1]], [], usuario_integraciones());
+        afirmar(str_contains((string)$err, '400'), 'ML respondió error: ' . $err);
+        $d = fila('SELECT * FROM devoluciones_ml WHERE id = ?', [$id]);
+        igual(['merma', '9801', null], [$d['decision'], $d['ordenes_revisadas'], $d['revisado_ml']], 'La bodega quedó; ML aceptó solo la primera orden');
+        $movs = (int)valor('SELECT COUNT(*) FROM movimientos');
+        igual(null, enviar_revision_ml($id), 'Al reintentar ML acepta');
+        igual($movs, (int)valor('SELECT COUNT(*) FROM movimientos'), 'Reintentar no repite movimientos');
+        igual([9801, 9802], array_map(fn($r) => $r['cuerpo']['order_id'], $GLOBALS['ml_falso']['revisiones']['6101']), 'No repite la orden que ya aceptó');
+        igual(1, count(llamadas_ml('POST', '/post-purchase/v1/claims/5101/returns/attachments')), 'No vuelve a subir la foto');
+        igual(null, valor('SELECT error_ml FROM devoluciones_ml WHERE id = ?', [$id]), 'Se borra el error');
+    } finally {
+        borrar_fotos_prueba();
+    }
 });
 
 prueba('56 · Preguntas: llegan solas, se responden desde la app y la reconciliación cierra las respondidas en ML', function () {

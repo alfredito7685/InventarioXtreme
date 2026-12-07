@@ -1,9 +1,15 @@
 <?php
 /** Reclamos y devoluciones de Mercado Libre (Fase C), de todas las cuentas. */
-$ESTADOS_DEV = ['pendiente' => ['Por revisar', 'chip-aviso'], 'ok' => ['Llegó bien', 'verde'], 'falla' => ['Con falla', 'chip-rojo']];
+/** [texto, clase] del estado de una devolución: falta la bodega, falta ML o ya quedó. */
+$estado_dev = function (array $x): array {
+    if (!$x['revisado'] && !$x['revisado_ml']) return ['Por revisar', 'chip-aviso'];
+    if (!$x['revisado_ml']) return $x['error_ml'] ? ['ML no la aceptó', 'chip-rojo'] : ['Falta mandarla a ML', 'chip-aviso'];
+    if (!$x['revisado']) return ['Falta la bodega', 'chip-aviso'];
+    return $x['revision'] === 'ok' ? ['Llegó bien', 'verde'] : ['Con falla', 'chip-rojo'];
+};
 ?>
 <div class="titulo-fila"><h1>Reclamos y devoluciones</h1></div>
-<p class="sutil">Llegan solos de las cuentas de Mercado Libre. Cuando una devolución llegue a la bodega, ábrela y revísala: si llegó bien vuelve al stock; si llegó con falla se registra como dañada, con fotos de evidencia.</p>
+<p class="sutil">Llegan solos de las cuentas de Mercado Libre. Cuando una devolución llegue a la bodega, ábrela: se le dice a Mercado Libre si llegó bien o con falla (con su motivo y fotos) y, aparte, si vuelve al stock o es merma.</p>
 
 <nav class="pestanas" aria-label="Posventa">
   <a href="?p=posventa" class="pestana <?= $tab === 'reclamos' ? 'activa' : '' ?>">Reclamos abiertos <?php if ($n['reclamos']): ?><b class="globo"><?= $n['reclamos'] ?></b><?php endif; ?></a>
@@ -51,15 +57,15 @@ $ESTADOS_DEV = ['pendiente' => ['Por revisar', 'chip-aviso'], 'ok' => ['Llegó b
   <thead><tr><th>Devolución</th><th>Cuenta</th><th>Pedido</th><th>Envío de regreso</th><th>Costo</th><th>Revisión</th><th></th></tr></thead>
   <tbody>
   <?php if (!$pg['filas']): ?><tr class="fila-vacia"><td colspan="7"><?php parcial('vacio', ['titulo' => 'Nada por revisar.', 'texto' => 'Aquí aparecen las devoluciones que vienen en camino o ya llegaron a la bodega.']); ?></td></tr><?php endif; ?>
-  <?php foreach ($pg['filas'] as $x): [$txt, $cls] = $ESTADOS_DEV[$x['revision']]; ?>
+  <?php foreach ($pg['filas'] as $x): [$txt, $cls] = $estado_dev($x); $pend = !$x['revisado'] || !$x['revisado_ml']; ?>
     <tr>
       <td class="celda-principal"><strong class="mono"><?= e((string)$x['return_id']) ?></strong><div class="mov-sub"><?= e((string)$x['estado']) ?></div></td>
       <td data-etiqueta="Cuenta"><?= e($x['cuenta']) ?></td>
       <td data-etiqueta="Pedido"><?= $x['venta_id'] ? '<a href="?p=venta&amp;id=' . (int)$x['venta_id'] . '" class="mono">' . e($x['folio']) . '</a>' : '—' ?></td>
       <td data-etiqueta="Envío de regreso"><?= e((string)($x['estado_envio'] ?? '—')) ?><?= $x['guia'] ? '<div class="mov-sub mono">' . e($x['guia']) . '</div>' : '' ?></td>
       <td data-etiqueta="Costo" class="num"><?= $x['costo'] !== null && puede('costos') ? e(texto_dinero($x['costo'])) : '—' ?></td>
-      <td data-etiqueta="Revisión"><span class="chip chip-mini <?= $cls ?>"><?= e($txt) ?></span><?= $x['error_ml'] ? ' <span class="chip chip-mini chip-rojo" title="' . e($x['error_ml']) . '">ML no la aceptó</span>' : '' ?></td>
-      <td><a class="btn btn-chico <?= $x['revision'] === 'pendiente' ? 'btn-primario' : '' ?>" href="?p=posventa&amp;tab=devoluciones&amp;id=<?= (int)$x['id'] ?>"><?= $x['revision'] === 'pendiente' ? 'Revisar' : 'Ver' ?></a></td>
+      <td data-etiqueta="Revisión"><span class="chip chip-mini <?= $cls ?>" <?= $x['error_ml'] ? 'title="' . e($x['error_ml']) . '"' : '' ?>><?= e($txt) ?></span></td>
+      <td><a class="btn btn-chico <?= $pend ? 'btn-primario' : '' ?>" href="?p=posventa&amp;tab=devoluciones&amp;id=<?= (int)$x['id'] ?>"><?= $pend ? 'Revisar' : 'Ver' ?></a></td>
     </tr>
   <?php endforeach; ?>
   </tbody>

@@ -515,3 +515,139 @@ function resumen_full(): array
     return ['full' => (int)$f['piezas'], 'valor_full' => $f['valor'] !== null ? (float)$f['valor'] : null, 'transito' => array_sum($t),
             'valor_transito' => $valor_t, 'por_agotarse' => $por_agotarse, 'hay' => (bool)valor('SELECT 1 FROM stock_full LIMIT 1') || (bool)$t];
 }
+
+/* ---------- Por modelo (SKU): análisis por cuenta de Mercado Libre ----------
+   Para el área de Full: un producto (modelo) y todas sus publicaciones de ML, cuenta por cuenta, con lo que hay
+   en Full, lo que va en camino, lo vendido y los mínimos sugeridos. Los datos de publicaciones y del stock en Full
+   llegan de la API de Mercado Libre (publicaciones y stock_full); las ventas, de las ventas registradas. */
+
+/**
+ * Ventas de ML de los últimos 30 días por cuenta y producto: ["cuenta|producto" => [v7, v30, f7, f30]]
+ * (v = todas las de esa cuenta; f = solo las surtidas desde Full).
+ */
+function ventas_ml_por_cuenta(array $producto_ids): array
+{
+    $ids = array_values(array_filter(array_map('intval', $producto_ids)));
+    if (!$ids) return [];
+    $marcas = implode(',', array_fill(0, count($ids), '?'));
+    $out = [];
+    foreach (filas("SELECT v.cuenta_ml_id, vp.producto_id,
+                           SUM(CASE WHEN v.fecha_venta >= CURDATE() - INTERVAL 7 DAY THEN vp.cantidad ELSE 0 END) v7,
+                           SUM(vp.cantidad) v30,
+                           SUM(CASE WHEN v.es_full = 1 AND v.fecha_venta >= CURDATE() - INTERVAL 7 DAY THEN vp.cantidad ELSE 0 END) f7,
+                           SUM(CASE WHEN v.es_full = 1 THEN vp.cantidad ELSE 0 END) f30
+                      FROM ventas v JOIN venta_partidas vp ON vp.venta_id = v.id
+                     WHERE v.estado <> 'cancelada' AND v.cuenta_ml_id IS NOT NULL AND v.fecha_venta >= CURDATE() - INTERVAL 30 DAY
+                       AND vp.producto_id IN ($marcas)
+                     GROUP BY v.cuenta_ml_id, vp.producto_id", $ids) as $r) {
+        $out[$r['cuenta_ml_id'] . '|' . $r['producto_id']] = ['v7' => (int)$r['v7'], 'v30' => (int)$r['v30'], 'f7' => (int)$r['f7'], 'f30' => (int)$r['f30']];
+    }
+    return $out;
+}
+
+/** Ritmo diario: el mayor entre la última semana y el mes (igual que ritmo_venta y ritmo_full). */
+function ritmo_7_30(int $v7, int $v30): float
+{
+    return max($v7 / 7, $v30 / 30);
+}
+
+/**
+ * Análisis de un modelo: bolsas (bodega, apartado, disponible, tránsito, Full) y, por cuenta de ML,
+ * publicaciones, stock en Full, en camino, ventas, días de cobertura, mínimo actual y sugerido, y cuánto enviar.
+ *   mínimo sugerido en Full = ritmo en Full × (días de reabasto de Full + 3)  (lo mismo que dispara la alerta)
+ *   enviar = ritmo en Full × días objetivo − (en Full + en camino)
+ */
+function analisis_modelo(array $p): array
+{
+    $pid = (int)$p['id'];
+    $reabasto = max(1, (int)ajuste_app('dias_reabasto_full', 10));
+    $objetivo = max(1, (int)ajuste_app('dias_objetivo_full', 30));
+    $ventas = ventas_ml_por_cuenta([$pid]);
+    $transito = en_transito_full([$pid], true);
+    $cuentas = [];
+    $nueva = fn(int $cid, string $alias) => ['id' => $cid, 'alias' => $alias, 'pubs' => [], 'pubs_full' => 0, 'full' => 0, 'no_disponible' => 0,
+        'transito' => (int)($transito["$cid|$pid"] ?? 0), 'minimo_full' => null, 'actualizado' => null];
+    foreach (filas("SELECT pu.id, pu.cuenta_ml_id, c.alias, pu.externo_id, pu.variacion_id, pu.titulo, pu.estado_externo, pu.logistica,
+                           pu.stock_externo, s.disponible, s.no_disponible, s.minimo_full, s.actualizado
+                      FROM publicaciones pu JOIN cuentas_ml c ON c.id = pu.cuenta_ml_id
+                      LEFT JOIN stock_full s ON s.publicacion_id = pu.id
+                     WHERE pu.origen = 'ml' AND pu.producto_id = ? ORDER BY c.alias, pu.logistica, pu.externo_id", [$pid]) as $x) {
+        $cid = (int)$x['cuenta_ml_id'];
+        $cuentas[$cid] ??= $nueva($cid, (string)$x['alias']);
+        $cuentas[$cid]['pubs'][] = $x;
+        if ($x['logistica'] === 'fulfillment') {
+            $cuentas[$cid]['pubs_full']++;
+            $cuentas[$cid]['full'] += (int)$x['disponible'];
+            $cuentas[$cid]['no_disponible'] += (int)$x['no_disponible'];
+            if ($x['minimo_full'] !== null) $cuentas[$cid]['minimo_full'] = (int)($cuentas[$cid]['minimo_full'] ?? 0) + (int)$x['minimo_full'];
+            if ($x['actualizado'] && $x['actualizado'] > (string)$cuentas[$cid]['actualizado']) $cuentas[$cid]['actualizado'] = $x['actualizado'];
+        }
+    }
+    // Cuentas que vendieron el modelo aunque su publicación no esté ligada: también se enseñan.
+    foreach ($ventas as $k => $v) {
+        $cid = (int)explode('|', $k)[0];
+        if (!isset($cuentas[$cid])) $cuentas[$cid] = $nueva($cid, (string)valor('SELECT alias FROM cuentas_ml WHERE id = ?', [$cid]));
+    }
+    foreach ($cuentas as $cid => &$c) {
+        $v = $ventas["$cid|$pid"] ?? ['v7' => 0, 'v30' => 0, 'f7' => 0, 'f30' => 0];
+        $c += $v;
+        $c['ritmo'] = ritmo_7_30($v['v7'], $v['v30']);
+        $c['ritmo_full'] = ritmo_7_30($v['f7'], $v['f30']);
+        $c['es_full'] = $c['pubs_full'] > 0;
+        $c['dias'] = $c['es_full'] && $c['ritmo_full'] > 0 ? $c['full'] / $c['ritmo_full'] : null;
+        $c['minimo_sugerido'] = $c['es_full'] ? (int)ceil($c['ritmo_full'] * ($reabasto + 3)) : null;
+        $c['enviar'] = $c['es_full'] && $c['ritmo_full'] > 0 ? max(0, (int)ceil($c['ritmo_full'] * $objetivo - $c['full'] - $c['transito'])) : 0;
+        $c['alerta'] = $c['es_full'] && (($c['dias'] !== null && $c['dias'] < $reabasto + 3)
+            || ($c['minimo_full'] !== null && $c['full'] <= $c['minimo_full']) || ($c['full'] === 0 && $c['f30'] > 0));
+    }
+    unset($c);
+    uasort($cuentas, fn($a, $b) => [$b['v30'], $a['alias']] <=> [$a['v30'], $b['alias']]);
+    $bolsas = bolsas_producto($p);
+    $enviar = array_sum(array_column($cuentas, 'enviar'));
+    return [
+        'bolsas' => $bolsas,
+        'cuentas' => array_values($cuentas),
+        'reabasto' => $reabasto,
+        'objetivo' => $objetivo,
+        'v30_ml' => array_sum(array_column($cuentas, 'v30')),
+        'enviar' => $enviar,
+        'no_alcanza' => $enviar > max(0, $bolsas['disponible']),
+        'minimo_general' => ritmo_venta($pid, (int)$p['stock'])['sugerido'],
+    ];
+}
+
+/**
+ * Pone a las publicaciones Full de un modelo el mínimo sugerido de su cuenta (o de una sola cuenta).
+ * Si una cuenta tiene varias publicaciones Full del mismo modelo, el mínimo se reparte entre ellas. 0 = sin mínimo.
+ * Queda en la bitácora. Regresa cuántas publicaciones cambiaron.
+ */
+function aplicar_minimos_full(array $p, array $usuario, ?int $solo_cuenta = null): int
+{
+    $a = analisis_modelo($p);
+    $n = 0;
+    foreach ($a['cuentas'] as $c) {
+        if (!$c['es_full'] || ($solo_cuenta && $c['id'] !== $solo_cuenta)) continue;
+        $pubs = array_values(array_filter($c['pubs'], fn($x) => $x['logistica'] === 'fulfillment' && $x['actualizado'] !== null));
+        if (!$pubs) continue;
+        $cada = (int)ceil((int)$c['minimo_sugerido'] / count($pubs)) ?: null;
+        foreach ($pubs as $x) {
+            if ((string)$x['minimo_full'] === (string)$cada) continue;
+            q('UPDATE stock_full SET minimo_full = ? WHERE publicacion_id = ?', [$cada, (int)$x['id']]);
+            bitacora('producto_cambio', $usuario['nombre'] . " cambió el mínimo en Full de {$p['nombre']} en {$c['alias']} ({$x['externo_id']}) "
+                . antes_despues($x['minimo_full'] ?? 'sin mínimo', $cada ?? 'sin mínimo'), 'producto', (int)$p['id'], (int)$usuario['id']);
+            $n++;
+        }
+    }
+    return $n;
+}
+
+/** Un producto por código, SKU, número de publicación de ML (MLM…) o SKU de la publicación. */
+function modelo_por_codigo(string $texto): array
+{
+    $texto = trim($texto);
+    if ($texto === '') return [];
+    $pid = valor("SELECT producto_id FROM publicaciones WHERE origen = 'ml' AND producto_id IS NOT NULL AND (externo_id = ? OR sku_externo = ?) LIMIT 1",
+        [mb_strtoupper($texto), $texto]);
+    if ($pid) return filas('SELECT ' . SQL_PRODUCTO_CAMPOS . ' FROM productos p' . SQL_PRODUCTO_UNIONES . ' WHERE p.id = ?', [(int)$pid]);
+    return buscar_productos($texto, 30);
+}

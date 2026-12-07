@@ -80,7 +80,7 @@ prueba('42 · Telegram: las alertas y avisos llegan solo a los administradores l
 prueba('43 · Menú de 5 botones por rol, etiqueta "Admin" y viñeta de actividad del principal', function () {
     q("INSERT INTO usuarios (id, nombre, usuario, pass_hash, rol, activo) VALUES (6, 'LUIS PÉREZ', 'luis', 'x', 'admin', 1)");
     $admin = como('admin');
-    igual(['inicio', 'escanear', 'pedidos', 'productos', 'reportes'], array_keys(botones_menu()), 'El administrador ve los 5 botones');
+    igual(['inicio', 'escanear', 'pedidos', 'productos', 'full', 'reportes'], array_keys(botones_menu()), 'El administrador ve todos los botones');
     igual('Admin', etiqueta_usuario($admin), 'El principal es "Admin"');
     igual('Admin LUIS', etiqueta_usuario(fila('SELECT id, nombre, rol FROM usuarios WHERE id = 6')), 'Los demás administradores: "Admin" y su nombre');
     igual(['entrada', 'salida', 'devolucion', 'danado', 'ajuste', 'chequeo', 'conteo'], array_column(modos_escanear(), 'clave'), 'Escanear: los 7 botones en orden');
@@ -90,10 +90,10 @@ prueba('43 · Menú de 5 botones por rol, etiqueta "Admin" y viñeta de activida
     igual(['entrada', 'devolucion', 'danado', 'chequeo', 'conteo'], array_column(modos_escanear(), 'clave'), 'Bodega no hace salidas manuales ni ajustes');
     afirmar(!puede('costos') && !puede('compras') && !puede('ajuste'), 'Bodega no ve precios, compras ni ajustes');
     como('paqueteria');
-    igual(['inicio', 'pedidos', 'productos'], array_keys(botones_menu()), 'Paquetería: sin Escanear ni Reportes');
-    afirmar(puede('full_preparar') && !puede('entrada') && !puede('costos'), 'Paquetería prepara Full; sin entradas ni precios');
+    igual(['inicio', 'pedidos', 'productos'], array_keys(botones_menu()), 'Paquetería: sin Escanear, Full ni Reportes');
+    afirmar(!puede('full_preparar') && !puede('entrada') && !puede('costos'), 'Paquetería no hace Full; sin entradas ni precios');
     $titulos = array_column(botones_rol(['pendiente_surtir' => 0, 'surtida' => 2, 'empacada' => 1]), 0);
-    igual(['Por empacar', 'Por entregar', 'Envíos a Full', 'Buscar producto'], $titulos, 'Inicio de paquetería: sus botones grandes');
+    igual(['Por empacar', 'Por entregar', 'Buscar producto'], $titulos, 'Inicio de paquetería: sus botones grandes');
 
     // Viñeta: lo que hacen los demás (no las entradas al sistema) cuenta hasta que el principal lo revisa.
     bitacora('acceso', 'BODEGA ENTRÓ', 'usuario', 3, 3);
@@ -150,4 +150,34 @@ prueba('45 · Por resurtir: ritmo de venta en bloque igual al de cada producto',
     $reab = max(1, (int)ajuste_app('dias_reabasto', 30));
     igual($uno['sugerido'], (int)ceil($bloque['prom'] * $reab * 1.2), 'El mínimo sugerido sale igual');
     igual([], ritmos_venta([]), 'Sin productos, sin consulta');
+});
+
+prueba('46 · Full: rol propio y análisis por modelo (SKU) con mínimos por cuenta', function () {
+    q("INSERT INTO usuarios (id, nombre, usuario, pass_hash, rol, activo) VALUES (7, 'ANA FULL', 'anafull', 'x', 'full', 1)");
+    $GLOBALS['__usuario_api'] = fila('SELECT id, nombre, usuario, email, rol FROM usuarios WHERE id = 7');
+    igual(['inicio', 'escanear', 'productos', 'full'], array_keys(botones_menu()), 'Full: su sección, chequeo y buscar productos');
+    afirmar(!puede('costos') && !puede('ventas_validar') && !puede('ajuste') && puede('full_planear'), 'Full no ve precios, pedidos ni ajustes');
+
+    $admin = como('admin');
+    q("INSERT INTO cuentas_ml (id, alias) VALUES (21, 'CUENTA A'), (22, 'CUENTA B')");
+    $a = producto_prueba('FS1', 50);
+    q("INSERT INTO publicaciones (origen, cuenta_ml_id, externo_id, producto_id, logistica, inventory_id, titulo)
+       VALUES ('ml', 21, 'MLM1', ?, 'fulfillment', 'INV1', 'X'), ('ml', 22, 'MLM2', ?, 'drop_off', NULL, 'Y')", [$a, $a]);
+    $pub = (int)valor("SELECT id FROM publicaciones WHERE externo_id = 'MLM1'");
+    q("INSERT INTO stock_full (publicacion_id, cuenta_ml_id, producto_id, inventory_id, disponible, actualizado) VALUES (?, 21, ?, 'INV1', 6, NOW())", [$pub, $a]);
+    $v = venta_prueba([$a => 30], ['canal_id' => 1, 'cuenta_ml_id' => 21, 'numero_venta' => 'ML-1']);
+    q('UPDATE ventas SET es_full = 1 WHERE id = ?', [$v]);
+    venta_prueba([$a => 3], ['canal_id' => 1, 'cuenta_ml_id' => 22, 'numero_venta' => 'ML-2']);
+
+    $p = fila('SELECT ' . SQL_PRODUCTO_CAMPOS . ' FROM productos p' . SQL_PRODUCTO_UNIONES . ' WHERE p.id = ?', [$a]);
+    $c = array_column(analisis_modelo($p)['cuentas'], null, 'id');
+    igual([6, 30, 30], [$c[21]['full'], $c[21]['v30'], $c[21]['f30']], 'Cuenta A: en Full y vendidas');
+    igual(56, $c[21]['minimo_sugerido'], 'Mínimo sugerido = venta diaria en Full × (10 + 3)');
+    igual(123, $c[21]['enviar'], 'Enviar = 30 días de venta − lo que hay');
+    afirmar($c[21]['alerta'], 'Le alcanza para menos de 13 días: alerta');
+    igual([false, 3, null], [$c[22]['es_full'], $c[22]['v30'], $c[22]['minimo_sugerido']], 'Cuenta B sin Full: solo ventas');
+    igual(1, aplicar_minimos_full($p, $admin), 'Se aplica el mínimo a la publicación Full');
+    igual(56, (int)valor('SELECT minimo_full FROM stock_full WHERE publicacion_id = ?', [$pub]), 'Queda guardado');
+    igual(0, aplicar_minimos_full($p, $admin), 'Repetirlo no cambia nada');
+    igual($a, (int)modelo_por_codigo('mlm1')[0]['id'], 'Se encuentra por número de publicación');
 });

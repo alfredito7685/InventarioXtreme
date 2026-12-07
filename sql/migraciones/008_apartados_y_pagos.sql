@@ -6,6 +6,7 @@
 --     ventas.anticipo = suma de los pagos vigentes (los anulados no cuentan; nunca se borran).
 --   - Las notas que ya existen con anticipo y tarjeta reciben ese anticipo como su primer pago.
 --   - Repite el paso a MAYÚSCULAS de la 007 (si ya se hizo, no cambia nada).
+--   - usuarios.rol acepta 'full': la persona del área de Mercado Libre Full.
 --   - usuarios.telegram_chat_id: el chat de Telegram de cada administrador (antes en ajustes_app).
 --   - usuarios.actividad_vista_id: hasta qué renglón de la bitácora revisó el administrador principal
 --     lo que hizo el equipo (la viñeta de arriba cuenta lo que sigue).
@@ -164,7 +165,11 @@ UPDATE envios_full SET nota = UPPER(nota), inbound_ml = UPPER(inbound_ml), motiv
 UPDATE avisos_integracion SET nota = UPPER(nota);
 UPDATE llaves_api SET nombre = UPPER(nombre);
 
--- ---------- Usuarios: Telegram y la viñeta de actividad ----------
+-- ---------- Usuarios: rol Full, Telegram y la viñeta de actividad ----------
+SET @s = IF((SELECT COUNT(*) FROM information_schema.COLUMNS WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'usuarios' AND COLUMN_NAME = 'rol'
+               AND COLUMN_TYPE LIKE '%''full''%') = 0,
+  'ALTER TABLE usuarios MODIFY rol ENUM(''admin'',''compras'',''bodega'',''paqueteria'',''full'') NOT NULL', 'DO 0');
+PREPARE m FROM @s; EXECUTE m; DEALLOCATE PREPARE m;
 SET @s = IF((SELECT COUNT(*) FROM information_schema.COLUMNS WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'usuarios' AND COLUMN_NAME = 'telegram_chat_id') = 0,
   'ALTER TABLE usuarios ADD COLUMN telegram_chat_id VARCHAR(32) NULL AFTER telefono', 'DO 0');
 PREPARE m FROM @s; EXECUTE m; DEALLOCATE PREPARE m;

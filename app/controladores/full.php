@@ -199,3 +199,95 @@ function pantalla_retorno_full(string $metodo): void
                    'buscado' => is_string($_GET['q'] ?? null) ? trim($_GET['q']) : '',
                    'resultados' => is_string($_GET['q'] ?? null) && trim($_GET['q']) !== '' ? buscar_productos(trim($_GET['q']), 15) : []]);
 }
+
+/* ---------- Full · Por modelo (SKU) · ?p=full_sku ----------
+   ?p=full_sku           modelos con publicaciones en ML (los que más se venden primero), escanear o buscar
+   ?p=full_sku&id=N      el modelo por cuenta: publicaciones, Full, en camino, ventas, mínimos y cuánto enviar
+   ?p=full_sku&csv=1     las estimaciones de todos los modelos, por cuenta */
+
+function pagina_full_sku(string $metodo): void
+{
+    if (!puede_alguno('full_planear', 'full_preparar')) exigir('full_planear');
+    $id = entero($_GET['id'] ?? 0);
+
+    if ($metodo === 'POST') {
+        $p = $id ? fila('SELECT ' . SQL_PRODUCTO_CAMPOS . ' FROM productos p' . SQL_PRODUCTO_UNIONES . ' WHERE p.id = ?', [$id]) : null;
+        try {
+            if (!$p) throw new RuntimeException('Producto no encontrado.');
+            $accion = (string)($_POST['accion'] ?? '');
+            if ($accion === 'minimos') {
+                exigir('full_planear');
+                $cuenta = entero($_POST['cuenta'] ?? 0) ?: null;
+                $n = aplicar_minimos_full($p, usuario(), $cuenta);
+                flash($n ? "Mínimo en Full aplicado en $n publicación(es)." : 'Los mínimos ya estaban como los sugeridos.');
+            } elseif ($accion === 'minimo_general') {
+                exigir('editar_producto');
+                $nuevo = analisis_modelo($p)['minimo_general'] ?: null;
+                if ((string)$p['stock_min'] !== (string)$nuevo) {
+                    q('UPDATE productos SET stock_min = ? WHERE id = ?', [$nuevo, $id]);
+                    bitacora('producto_cambio', usuario()['nombre'] . " cambió el mínimo de bodega de {$p['nombre']} "
+                        . antes_despues($p['stock_min'] ?? 'sin aviso', $nuevo ?? 'sin aviso') . ' (desde Full · Por modelo)', 'producto', $id);
+                }
+                flash('Mínimo de bodega: ' . ($nuevo ?? 'sin aviso') . '.');
+            } elseif ($accion === 'actualizar') {
+                exigir('full_planear');
+                $leidas = 0;
+                foreach (array_map('intval', array_column(filas("SELECT DISTINCT cuenta_ml_id FROM publicaciones WHERE origen = 'ml' AND producto_id = ? AND logistica = 'fulfillment'", [$id]), 'cuenta_ml_id')) as $cid) {
+                    $leidas += (int)(ml_actualizar_stock_full(15.0, $cid)['leidas'] ?? 0);
+                }
+                flash($leidas ? "Se leyó el stock de Full de Mercado Libre ($leidas publicaciones)." : 'No se pudo leer de Mercado Libre: revisa que las cuentas estén conectadas en Integraciones.', $leidas ? 'ok' : 'error');
+            }
+        } catch (Throwable $ex) {
+            flash(mensaje_error($ex), 'error');
+        }
+        redirigir('?p=full_sku&id=' . $id);
+    }
+
+    // Escanear o buscar: un solo resultado abre su análisis.
+    $q = trim(is_scalar($_GET['q'] ?? null) ? (string)$_GET['q'] : '');
+    if (!$id && $q !== '') {
+        $hallados = modelo_por_codigo($q);
+        if (count($hallados) === 1) redirigir('?p=full_sku&id=' . (int)$hallados[0]['id']);
+    }
+
+    if ($id) {
+        $p = fila('SELECT ' . SQL_PRODUCTO_CAMPOS . ' FROM productos p' . SQL_PRODUCTO_UNIONES . ' WHERE p.id = ?', [$id]);
+        if (!$p) { http_response_code(404); vista('error', ['titulo' => 'No encontrado', 'mensaje' => 'Ese producto no existe.']); return; }
+        vista('full_sku', ['titulo' => 'Full · ' . $p['nombre'], 'p' => $p, 'a' => analisis_modelo($p)]);
+        return;
+    }
+
+    if (($_GET['csv'] ?? '') === '1') {
+        $out = csv_descarga('full-por-modelo-' . date('Y-m-d') . '.csv', ['Producto', 'SKU', 'Disponible en bodega', 'Minimo de bodega', 'Minimo de bodega sugerido',
+            'Cuenta', 'Publicaciones', 'En Full', 'En camino', 'Vendidas 30 dias', 'De Full 30 dias', 'Dias de cobertura', 'Minimo en Full', 'Minimo en Full sugerido', 'Enviar']);
+        foreach (filas('SELECT DISTINCT ' . SQL_PRODUCTO_CAMPOS . ' FROM productos p' . SQL_PRODUCTO_UNIONES . "
+                         JOIN publicaciones pu ON pu.producto_id = p.id AND pu.origen = 'ml' WHERE p.activo = 1 ORDER BY p.nombre LIMIT 3000") as $p) {
+            $a = analisis_modelo($p);
+            foreach ($a['cuentas'] as $c) {
+                fputcsv($out, array_map('celda_csv', [$p['nombre'], $p['sku'], $a['bolsas']['disponible'], $p['stock_min'] ?? '', $a['minimo_general'],
+                    $c['alias'], implode(' ', array_column($c['pubs'], 'externo_id')), $c['es_full'] ? $c['full'] : '', $c['transito'] ?: '',
+                    $c['v30'], $c['f30'], $c['dias'] === null ? '' : (int)floor($c['dias']), $c['minimo_full'] ?? '', $c['minimo_sugerido'] ?? '', $c['enviar'] ?: '']));
+            }
+        }
+        exit;
+    }
+
+    // Lista: modelos con publicaciones en ML, los más vendidos en ML primero.
+    $w = "p.activo = 1 AND EXISTS (SELECT 1 FROM publicaciones pu WHERE pu.producto_id = p.id AND pu.origen = 'ml')";
+    $par = [];
+    if ($q !== '') {
+        $like = patron_like($q);
+        $w .= ' AND (p.nombre LIKE ? OR p.sku LIKE ? OR EXISTS (SELECT 1 FROM publicaciones pu2 WHERE pu2.producto_id = p.id AND (pu2.externo_id LIKE ? OR pu2.titulo LIKE ?)))';
+        array_push($par, $like, $like, $like, $like);
+    }
+    $solo_full = ($_GET['ver'] ?? '') === 'full';
+    if ($solo_full) $w .= " AND EXISTS (SELECT 1 FROM publicaciones pf WHERE pf.producto_id = p.id AND pf.origen = 'ml' AND pf.logistica = 'fulfillment')";
+    $vendidas = "(SELECT COALESCE(SUM(vp.cantidad), 0) FROM ventas v JOIN venta_partidas vp ON vp.venta_id = v.id
+                   WHERE vp.producto_id = p.id AND v.cuenta_ml_id IS NOT NULL AND v.estado <> 'cancelada' AND v.fecha_venta >= CURDATE() - INTERVAL 30 DAY)";
+    $pg = paginar("SELECT COUNT(*) FROM productos p WHERE $w",
+        'SELECT ' . SQL_PRODUCTO_CAMPOS . ", $vendidas v30 FROM productos p" . SQL_PRODUCTO_UNIONES . " WHERE $w ORDER BY v30 DESC, p.nombre", $par, 20);
+    foreach ($pg['filas'] as &$r) $r['a'] = analisis_modelo($r);
+    unset($r);
+    vista('full_modelos', ['titulo' => 'Full · Por modelo', 'pg' => $pg, 'q' => $q, 'solo_full' => $solo_full,
+        'hallados' => $q !== '' ? count($pg['filas']) : null]);
+}

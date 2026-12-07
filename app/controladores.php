@@ -139,7 +139,10 @@ function botones_rol(array $etapas): array
         $b[] = ['Por entregar', 'dar a paquetería o Full', '?p=salidas&estado=empacada', $etapas['empacada']];
     }
     if (puede('conteo')) $b[] = ['Contar anaquel', 'conteo físico', '?p=conteo', null];
-    if (puede('full_preparar') && !puede('full_planear')) $b[] = ['Envíos a Full', 'preparar y enviar', '?p=full', null];
+    if (puede_alguno('full_planear', 'full_preparar')) {
+        $b[] = ['Por modelo (SKU)', 'Full por cuenta y mínimos', '?p=full_sku', null];
+        $b[] = ['Envíos a Full', 'armar, preparar y enviar', '?p=full', resumen_full()['por_agotarse'] ?: null];
+    }
     if (puede('ver')) $b[] = ['Buscar producto', 'existencia y ubicación', '?p=inventario', null];
     return $b;
 }

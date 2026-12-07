@@ -30,7 +30,10 @@ $paso = function (string $titulo, string $texto, ?string $liga = null, ?string $
     <?php if (puede('ventas_empacar_despachar')): ?>
     <?php $paso('Por empacar.', 'Empaca los pedidos surtidos y márcalos con <strong>Marcar empacados</strong> (puedes elegir varios a la vez).', '?p=salidas&estado=surtida', 'Por empacar'); ?>
     <?php $paso('Por entregar.', 'Al dar el paquete a la paquetería, abre el pedido, elige la paquetería, escribe la guía si la hay y toca <strong>Marcar entregado</strong>.', '?p=salidas&estado=empacada', 'Por entregar'); ?>
-    <?php if (puede('full_preparar')): ?><?php $paso('Envíos a Full.', 'Prepara los envíos a los centros de Mercado Libre: escanea lo que va en cada caja.', '?p=full', 'Envíos a Full'); ?><?php endif; ?>
+    <?php endif; ?>
+    <?php if (puede_alguno('full_planear', 'full_preparar')): ?>
+    <?php $paso('Full · Por modelo.', 'Escanea un SKU y ve, cuenta por cuenta, cuánto hay en Full, cuánto va en camino, cuánto se vende, el mínimo sugerido y cuánto enviar. "Aplicar" deja ese mínimo para que avise.', '?p=full_sku', 'Por modelo'); ?>
+    <?php $paso('Envíos a Full.', 'Arma el envío con lo sugerido, prepáralo escaneando lo que va en cada caja y confirma la salida.', '?p=full', 'Envíos a Full'); ?>
     <?php endif; ?>
     <?php if (puede('conteo')): ?>
     <?php $paso('Contar anaquel.', 'Cuando te toque contar un anaquel: elígelo, escanea lo que hay y envíalo. Un administrador revisa las diferencias y las aprueba.', '?p=conteo', 'Contar anaquel'); ?>

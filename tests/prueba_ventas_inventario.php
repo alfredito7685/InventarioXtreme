@@ -100,7 +100,7 @@ prueba('08 · Un rol sin permiso recibe 403 en cada pantalla, probado directo po
     $pantallas = [
         ['alertas', 'GET', ['alertas']], ['reglas', 'GET', ['reglas']], ['sugeridos', 'GET', ['sugeridos']], ['historial', 'GET', ['historial']],
         ['importar', 'GET', ['importar']], ['compras', 'GET', ['compras']], ['conteo', 'GET', ['conteo']], ['usuarios', 'GET', ['cuentas']],
-        ['seguridad', 'GET', ['seguridad']], ['configuracion', 'GET', ['configuracion']], ['full', 'GET', ['full_planear', 'full_preparar']],
+        ['seguridad', 'GET', ['seguridad']], ['configuracion', 'GET', ['configuracion']], ['full', 'GET', ['full_planear', 'full_preparar']], ['full_sku', 'GET', ['full_planear', 'full_preparar']],
         ['integraciones', 'GET', ['integraciones', 'ligar_publicaciones']], ['ml_callback', 'GET', ['integraciones']], ['listas', 'GET', ['listas']],
         ['resurtir', 'GET', ['resurtir']], ['venta_nueva', 'GET', ['ventas_registrar']], ['venta_validar', 'GET', ['ventas_validar']],
         ['entradas', 'GET', ['entrada']], ['devoluciones', 'GET', ['devolucion']], ['danados', 'GET', ['danado']],

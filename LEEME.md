@@ -109,13 +109,14 @@ Pónganla en un **subdominio propio**, por ejemplo `inventario.xtremechiwas.com`
 
 ### Cómo está organizada la app
 
-Arriba hay **5 botones grandes**: **Inicio**, **Escanear**, **Pedidos**, **Productos** y **Reportes** (en el teléfono bajan a una barra fija, para el pulgar). A la derecha: la **campanita** de alertas, el **engrane de Ajustes** y quién está dentro ("Admin" es el administrador principal; los demás administradores salen como "Admin" y su nombre). Cada rol ve solo los botones que usa. El número junto a un botón solo aparece cuando hay algo pendiente.
+Arriba hay **botones grandes**: **Inicio**, **Escanear**, **Pedidos**, **Productos**, **Full** y **Reportes** (en el teléfono bajan a una barra fija, para el pulgar). A la derecha: la **campanita** de alertas, el **engrane de Ajustes** y quién está dentro ("Admin" es el administrador principal; los demás administradores salen como "Admin" y su nombre). Cada rol ve solo los botones que usa. El número junto a un botón solo aparece cuando hay algo pendiente.
 
 | Botón | Qué tiene adentro |
 |---|---|
 | Inicio | "Para empezar a usar el sistema" (4 pasos; desaparece al terminar), **Pendientes de hoy** (Por surtir, Por empacar, Por entregar y Por resurtir; en gris cuando están en 0) y la liga a Reportes. Bodega y paquetería ven aquí sus botones grandes |
 | Escanear | Un botón por movimiento: **Entrada** (llega mercancía), **Salida** (sale por venta), **Devolución** (regresa un cliente), **Dañado** (se aparta), **Ajuste** (corrige el stock; solo administrador), **Chequeo** (solo verificar) y **Contar anaquel** (conteo físico). Izquierda: escanear; derecha: lo escaneado. Todo queda en Historial |
-| Pedidos | Pedidos (las 4 etapas), Notas de venta y Envíos a Full |
+| Pedidos | Pedidos (las 4 etapas) y Notas de venta |
+| Full | El área de Mercado Libre Full. **Por modelo (SKU)**: escaneas o buscas un SKU (o el número MLM…) y ves por cada cuenta de ML sus publicaciones, lo que hay en Full, lo que va en camino, lo vendido en 7 y 30 días, para cuántos días le alcanza, el mínimo en Full actual y el sugerido (con **Aplicar**) y cuánto enviar; arriba, el stock general (bodega + camino + Full) y el mínimo de bodega sugerido. Exporta las estimaciones de todos los modelos en CSV. **Envíos y cobertura**: armar, preparar y enviar envíos y los retornos |
 | Productos | Productos, **Por resurtir** (con el mínimo sugerido y "Armar orden de compra"), Mínimos sugeridos y Órdenes de compra |
 | Reportes | **¿Cómo nos fue?** (Hoy, Semana, Mes o Año; filtros por canal, cuenta de ML y vendedor; ventas, utilidad, margen, devoluciones, dañados, gráfica y rankings) e Historial |
 | Ajustes (engrane) | Alertas y reglas, Integraciones, Listas, Importar, Cuentas, Seguridad, Configuración, Mi cuenta y la Guía de inicio |
@@ -135,14 +136,16 @@ Los perfiles definitivos se deciden después; por ahora:
 - **Administrador:** todo, incluido el dinero (costos, precios, utilidad), seguridad y bitácora. Es el único que hace **Ajustes** de existencia y aprueba los conteos de anaquel. Crea y cambia cuentas que no sean de administrador.
 - **Compras:** ve costos y precios (transparencia: varias personas revisan que las ventas sean rentables) y Reportes con dinero.
 - **Bodega:** Escanear (entrada, devolución, dañado, chequeo), surtir pedidos, Contar anaquel y buscar productos. No ve precios, utilidad, compras ni ajustes. La salida manual no es suya: lo vendido sale al surtir el pedido.
-- **Paquetería:** Por empacar, Por entregar y Envíos a Full. No ve entradas, compras, precios ni ajustes.
+- **Paquetería:** Por empacar y Por entregar. No ve Full, entradas, compras, precios ni ajustes.
+- **Full (Mercado Libre):** la persona del área de Full: Por modelo, mínimos en Full, envíos y retornos, ligar publicaciones y chequeo. No ve precios, pedidos ni ajustes.
 
 | Rol | Puede |
 |---|---|
 | Administrador | Todo: ajustes de existencia, aprobar conteos, cancelar ventas, usuarios, seguridad, configuración, integraciones y llaves de la API, importar, deshacer cualquier movimiento |
 | Compras | Ver, entradas, chequeo, crear y editar productos, costos, alertas y reglas, mínimos sugeridos, por resurtir, compras, registrar ventas y notas de venta (y sus clientes), ligar publicaciones, planear envíos a Full, reportes |
 | Bodega | Ver productos (sin precios), entradas, devoluciones, dañados, chequeo, surtir pedidos (escanear) y contar anaquel |
-| Paquetería | Ver productos (sin precios), empacar y entregar pedidos, preparar envíos a Full |
+| Paquetería | Ver productos (sin precios), empacar y entregar pedidos |
+| Full | Ver productos (sin precios), chequeo, alertas, planear y preparar envíos a Full, retornos, mínimos en Full, ligar publicaciones |
 
 Para cambiar permisos, editen solo la lista `PERMISOS` en `app/permisos.php`.
 
@@ -220,7 +223,7 @@ Cada cambio de estructura viene en `sql/migraciones/`, numerado. Se corren **en 
 | `005_full.sql` | Mercado Libre Full: envíos a Full con folio F, movimientos "Envío a Full" y "Retorno de Full", stock que ML reporta en sus centros, operaciones de Full, días de reabasto y objetivo, y las alertas de Full (cobertura baja, agotado, sin stock en bodega, no disponible, envío con diferencias) |
 | `006_api.sql` | Llaves de la API interna (solo se guarda su hash) y el conteo por minuto para el límite de 60 peticiones |
 | `007_notas_y_mayusculas.sql` | Clientes, teléfonos de venta, terminación de las tarjetas y notas de venta con folio propio N- (cliente, condiciones, envío, descuento, IVA y anticipo en cada venta). **Pasa a MAYÚSCULAS** el texto ya capturado: productos, SKU, códigos, listas, ubicaciones, trabajadores, canales, ventas, movimientos, reglas y notas. No toca correos, usuarios de acceso, la bitácora ni lo que llega de ML o WooCommerce. Los proveedores se conservan en la base pero ya no se usan |
-| `008_apartados_y_pagos.sql` | **Apartados** y **pagos de cada nota** (anticipo, abonos y liquidación con día y tarjeta). Las notas que ya existían con anticipo y tarjeta reciben ese anticipo como su primer pago. Revisa antes cada tabla, columna y llave: completa lo que le haya faltado a la 007 (aunque haya quedado a medias o se haya modificado) y se puede correr dos veces sin dañar nada. También agrega a las cuentas el **chat de Telegram** y la **última revisión de actividad** del administrador principal, y pasa ahí lo que ya estaba guardado. Al final muestra las notas con anticipo pero sin tarjeta, que se quedan sin pago registrado |
+| `008_apartados_y_pagos.sql` | **Apartados** y **pagos de cada nota** (anticipo, abonos y liquidación con día y tarjeta). Las notas que ya existían con anticipo y tarjeta reciben ese anticipo como su primer pago. Revisa antes cada tabla, columna y llave: completa lo que le haya faltado a la 007 (aunque haya quedado a medias o se haya modificado) y se puede correr dos veces sin dañar nada. También permite el rol **Full**, agrega a las cuentas el **chat de Telegram** y la **última revisión de actividad** del administrador principal, y pasa ahí lo que ya estaba guardado. Al final muestra las notas con anticipo pero sin tarjeta, que se quedan sin pago registrado |
 
 ## 8. Entorno para programar y probar
 

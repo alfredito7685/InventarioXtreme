@@ -44,7 +44,8 @@ $roles_elegibles = $soy_principal || ($r['id'] && $r['rol'] === 'admin' && (int)
       <li><strong>Administrador:</strong> todo, incluso el dinero, cuentas (que no sean de administrador), seguridad, configuración, cancelar ventas, deshacer movimientos, hacer Ajustes de existencia y aprobar los conteos de anaquel (es el único).</li>
       <li><strong>Compras:</strong> reportes, productos con costo y precio, entradas, registrar ventas, listas, por resurtir, órdenes de compra, alertas y mínimos sugeridos.</li>
       <li><strong>Bodega:</strong> Escanear (entrada, devolución, dañado, chequeo), surtir pedidos, Contar anaquel y buscar productos. No ve precios, utilidad, compras ni ajustes.</li>
-      <li><strong>Paquetería:</strong> empacar y entregar pedidos, y preparar Envíos a Full. No ve entradas, compras, precios ni ajustes.</li>
+      <li><strong>Paquetería:</strong> empacar y entregar pedidos. No ve Full, entradas, compras, precios ni ajustes.</li>
+      <li><strong>Full (Mercado Libre):</strong> el área de Full. Por modelo (SKU por cuenta, mínimos en Full), armar, preparar y enviar envíos a Full, retornos y ligar publicaciones. No ve precios ni ajustes.</li>
     </ul>
   </details>
 </section>

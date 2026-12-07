@@ -10,11 +10,16 @@ const SECCIONES = [
     'escanear' => ['texto' => 'Escanear', 'paginas' => ['escanear', 'entradas', 'devoluciones', 'danados', 'conteo'],
         'pestanas' => []], // Escanear usa su propia barra de botones grandes (_modos_escanear.php)
     'pedidos' => ['texto' => 'Pedidos',
-        'paginas' => ['salidas', 'venta', 'venta_nueva', 'venta_editar', 'venta_validar', 'nota_venta', 'notas', 'nota_nueva', 'nota_editar', 'clientes', 'full'],
+        'paginas' => ['salidas', 'venta', 'venta_nueva', 'venta_editar', 'venta_validar', 'nota_venta', 'notas', 'nota_nueva', 'nota_editar', 'clientes'],
         'pestanas' => [
             ['salidas', 'Pedidos', ['ventas_registrar', 'ventas_validar', 'ventas_empacar_despachar', 'ventas_cancelar']],
             ['notas', 'Notas de venta', ['ventas_registrar']],
-            ['full', 'Envíos a Full', ['full_planear', 'full_preparar']],
+        ]],
+    // Mercado Libre Full: otra área de la empresa, con su propia persona (rol "Full").
+    'full' => ['texto' => 'Full', 'paginas' => ['full_sku', 'full'],
+        'pestanas' => [
+            ['full_sku', 'Por modelo (SKU)', ['full_planear', 'full_preparar']],
+            ['full', 'Envíos y cobertura', ['full_planear', 'full_preparar']],
         ]],
     'productos' => ['texto' => 'Productos',
         'paginas' => ['inventario', 'producto', 'etiquetas', 'resurtir', 'sugeridos', 'compras'],
@@ -69,7 +74,7 @@ function botones_menu(): array
 {
     $b = ['inicio' => ['Inicio', '?p=inicio', null]];
     if (modos_escanear()) $b['escanear'] = ['Escanear', '?p=' . modos_escanear()[0]['url'], null];
-    foreach (['pedidos' => 'salidas', 'productos' => 'resurtir', 'reportes' => null] as $sec => $contador) {
+    foreach (['pedidos' => 'salidas', 'productos' => 'resurtir', 'full' => null, 'reportes' => null] as $sec => $contador) {
         $vis = pestanas_visibles($sec);
         if (!$vis) continue;
         $b[$sec] = [SECCIONES[$sec]['texto'], '?p=' . $vis[0][0], $contador];
@@ -235,6 +240,7 @@ function icono(string $nombre): string
     $trazos = [
         'inicio' => '<path d="M3 11l9-7 9 7"/><path d="M5 10v10h5v-6h4v6h5V10"/>',
         'escanear' => '<path d="M4 7V5a1 1 0 0 1 1-1h2M17 4h2a1 1 0 0 1 1 1v2M20 17v2a1 1 0 0 1-1 1h-2M7 20H5a1 1 0 0 1-1-1v-2"/><path d="M8 8v8M11 8v8M14 8v8M17 8v8"/>',
+        'full' => '<path d="M3 7h11v9H3z"/><path d="M14 10h4l3 3v3h-7"/><circle cx="7" cy="18" r="1.8"/><circle cx="17" cy="18" r="1.8"/>',
         'pedidos' => '<path d="M4 7l8-4 8 4v10l-8 4-8-4z"/><path d="M4 7l8 4 8-4M12 11v10"/>',
         'productos' => '<rect x="4" y="4" width="7" height="7" rx="1"/><rect x="13" y="4" width="7" height="7" rx="1"/><rect x="4" y="13" width="7" height="7" rx="1"/><rect x="13" y="13" width="7" height="7" rx="1"/>',
         'reportes' => '<path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/>',

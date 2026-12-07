@@ -10,7 +10,9 @@ declare(strict_types=1);
 //   - Compras: ve costos y precios (transparencia: varias personas revisan que las ventas sean rentables).
 //   - Bodega: Escanear (entrada, devolución, dañado, chequeo), surtir pedidos y Contar anaquel. Sin precios.
 //     La salida manual no es suya: lo vendido sale de bodega al surtir el pedido.
-//   - Paquetería: empacar y entregar pedidos, y preparar Envíos a Full. Sin entradas, compras, precios ni ajustes.
+//   - Paquetería: empacar y entregar pedidos. Sin Full, entradas, compras, precios ni ajustes.
+//   - Full: el área de Mercado Libre Full (otra persona): Por modelo (SKU por cuenta, mínimos en Full), armar,
+//     preparar y enviar envíos a Full, retornos y ligar publicaciones. Sin precios ni ajustes.
 // 'costos' = ver y editar costo y precio, y las cifras en dinero de Reportes.
 const PERMISOS = [
     'admin' => ['ver', 'entrada', 'salida', 'devolucion', 'ajuste', 'chequeo', 'editar_producto',
@@ -21,7 +23,8 @@ const PERMISOS = [
     'compras' => ['ver', 'entrada', 'chequeo', 'editar_producto', 'alertas', 'reglas', 'sugeridos', 'historial', 'listas', 'resurtir',
                   'dashboard', 'ventas_registrar', 'ligar_publicaciones', 'full_planear', 'costos', 'compras'],
     'bodega' => ['ver', 'entrada', 'devolucion', 'danado', 'chequeo', 'ventas_validar', 'conteo'],
-    'paqueteria' => ['ver', 'ventas_empacar_despachar', 'full_preparar'],
+    'paqueteria' => ['ver', 'ventas_empacar_despachar'],
+    'full' => ['ver', 'chequeo', 'alertas', 'full_planear', 'full_preparar', 'ligar_publicaciones'],
 ];
 
 /** Id del administrador principal: el marcado en ajustes, o el admin activo más antiguo. */
@@ -57,6 +60,7 @@ const NOMBRES_ROL = [
     'compras' => 'Compras',
     'bodega' => 'Bodega',
     'paqueteria' => 'Paquetería',
+    'full' => 'Full (Mercado Libre)',
 ];
 
 // Tipos de movimiento que acepta registrar_movimiento() hoy.

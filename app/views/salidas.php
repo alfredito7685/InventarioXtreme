@@ -13,7 +13,10 @@ $vacios = [
   <h1>Pedidos</h1>
   <div class="acciones">
     <a class="btn" href="<?= e(url_pagina(['csv' => '1', 'pag' => null])) ?>">Exportar CSV</a>
-    <?php if (puede('ventas_registrar')): ?><a class="btn btn-primario" href="?p=venta_nueva">+ Registrar venta</a><?php endif; ?>
+    <?php if (puede('ventas_registrar')): ?>
+      <a class="btn" href="?p=nota_nueva">+ Nota de venta</a>
+      <a class="btn btn-primario" href="?p=venta_nueva">+ Registrar venta</a>
+    <?php endif; ?>
   </div>
 </div>
 <?php

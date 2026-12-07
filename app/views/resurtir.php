@@ -7,6 +7,7 @@ $puede_editar = puede('editar_producto');
 $puede_comprar = puede('compras');
 $volver = url_pagina();
 $chips = ['todos' => 'Todos', 'agotados' => 'Agotados', 'rapidos' => 'Se acaban rápido', 'ajustar' => 'Mínimo por ajustar'];
+if (puede('sugeridos')) $chips['sugeridos'] = 'Mínimos sugeridos · todos los productos';
 ?>
 <div class="titulo-fila">
   <h1>Por resurtir <span class="sutil"><?= (int)$cuantos['todos'] ?> productos</span></h1>
@@ -26,6 +27,19 @@ $chips = ['todos' => 'Todos', 'agotados' => 'Agotados', 'rapidos' => 'Se acaban 
   <?php endif; ?>
 </div>
 
+<?php if ($ver === 'sugeridos'): ?>
+  <div class="aviso aviso-ok aviso-fila">
+    <span>Todos los productos que se venden y cuyo mínimo no es el sugerido, aunque todavía no lleguen a su mínimo: ajústalos antes de que se acaben. Primero los que más cambian.</span>
+    <?php if ($pg['filas'] && puede('sugeridos')): ?>
+      <form method="post" action="?p=sugeridos" class="en-linea" onsubmit="return confirm('¿Aplicar el mínimo sugerido a los <?= count($pg['filas']) ?> productos de esta página?')">
+        <?= campo_csrf() ?><input type="hidden" name="volver" value="<?= e($volver) ?>">
+        <?php foreach ($pg['filas'] as $r): ?><input type="hidden" name="aplicar[<?= (int)$r['id'] ?>]" value="<?= (int)$r['sugerido'] ?>"><?php endforeach; ?>
+        <button class="btn btn-chico">Aplicar los <?= count($pg['filas']) ?> de esta página</button>
+      </form>
+    <?php endif; ?>
+  </div>
+<?php endif; ?>
+
 <div class="barra-herramientas">
   <?php parcial('buscador_escaneo', ['conservar' => ['piso', 'marca', 'color', 'tipo', 'ver'], 'placeholder' => 'Busca por nombre, marca o código']); ?>
   <?php parcial('filtros', ['conservar' => ['q', 'ver'], 'filtros' => $filtros]); ?>
@@ -44,7 +58,8 @@ $chips = ['todos' => 'Todos', 'agotados' => 'Agotados', 'rapidos' => 'Se acaban 
   <?php if (!$pg['filas']): ?>
     <tr class="fila-vacia"><td colspan="6"><?php parcial('vacio', $ver === 'todos'
         ? ['titulo' => 'Nada por resurtir.', 'texto' => 'Aquí aparecen los productos que llegan a su mínimo. Ponles un mínimo en su ficha para que avisen.']
-        : ['titulo' => 'Ninguno en este grupo.', 'texto' => 'Elige "Todos" para ver la lista completa.']); ?></td></tr>
+        : ($ver === 'sugeridos' ? ['titulo' => 'Todos los mínimos están como los sugeridos.', 'texto' => 'Aquí salen los productos que se venden y cuyo mínimo conviene cambiar.']
+        : ['titulo' => 'Ninguno en este grupo.', 'texto' => 'Elige "Todos" para ver la lista completa.'])); ?></td></tr>
   <?php endif; ?>
   <?php foreach ($pg['filas'] as $r): $id = (int)$r['id']; ?>
     <tr class="<?= $r['agotado'] ? 'fila-rojo' : '' ?>">

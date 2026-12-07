@@ -26,7 +26,6 @@ const SECCIONES = [
         'pestanas' => [
             ['inventario', 'Productos', ['ver']],
             ['resurtir', 'Por resurtir', ['resurtir']],
-            ['sugeridos', 'Mínimos sugeridos', ['sugeridos']],
             ['compras', 'Órdenes de compra', ['compras']],
         ]],
     'reportes' => ['texto' => 'Reportes', 'paginas' => ['reportes', 'historial'],
@@ -157,7 +156,7 @@ function ligar_alerta(array $a): array
         case 'stock_menor_a':
             return ['url' => '?p=resurtir&q=' . rawurlencode((string)$a['nombre']), 'accion' => 'Resurtir', 'tono' => (int)$a['stock'] <= 0 ? 'rojo' : 'aviso'];
         case 'baja_acelerada':
-            return ['url' => '?p=sugeridos', 'accion' => 'Revisar mínimo', 'tono' => 'aviso'];
+            return ['url' => '?p=resurtir&ver=sugeridos&q=' . rawurlencode((string)$a['nombre']), 'accion' => 'Revisar mínimo', 'tono' => 'aviso'];
         case 'full_cobertura_baja':
         case 'full_minimo':
             return ['url' => '?p=full&tab=cobertura', 'accion' => 'Planear envío', 'tono' => 'azul'];

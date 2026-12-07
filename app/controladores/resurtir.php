@@ -42,8 +42,9 @@ function pagina_resurtir(string $metodo): void
         redirigir(is_string($_POST['volver'] ?? null) && str_starts_with($_POST['volver'], '?p=resurtir') ? $_POST['volver'] : '?' . http_build_query(array_diff_key($_GET, ['editar' => 1])));
     }
 
-    [$w, $par] = filtros_inventario();
-    $w .= ' AND ' . SQL_CONDICION_RESURTIR;
+    [$w_base, $par_base] = filtros_inventario();
+    $w = $w_base . ' AND ' . SQL_CONDICION_RESURTIR;
+    $par = $par_base;
     $desde = 'FROM productos p' . SQL_PRODUCTO_UNIONES . " WHERE $w";
 
     if (($_GET['csv'] ?? '') === '1') {
@@ -64,15 +65,30 @@ function pagina_resurtir(string $metodo): void
     $todas = filas('SELECT ' . SQL_PRODUCTO_CAMPOS . ', ' . SQL_CODIGO_PRINCIPAL . " codigo $desde ORDER BY " . SQL_ORDEN_RESURTIR . ' LIMIT 2000', $par);
     $ritmos = ritmos_venta(array_column($todas, 'id'));
     $reabasto = max(1, (int)ajuste_app('dias_reabasto', 30));
-    $grupos = ['todos' => [], 'agotados' => [], 'rapidos' => [], 'ajustar' => []];
-    foreach ($todas as $r) {
-        $rt = $ritmos[(int)$r['id']] ?? ['prom' => 0.0, 'ritmo' => 0.0];
+    $grupos = ['todos' => [], 'agotados' => [], 'rapidos' => [], 'ajustar' => [], 'sugeridos' => []];
+    $calcular = function (array $r, array $rt) use ($reabasto): array {
         $r['sugerido'] = (int)ceil($rt['prom'] * $reabasto * 1.2);
         $r['dias_alcanza'] = $rt['ritmo'] > 0 ? (int)$r['stock'] / $rt['ritmo'] : null;
         $r['comprar'] = max(1, max($r['sugerido'], (int)$r['stock_min'] * 2) - (int)$r['stock']); // = cantidad_propuesta()
         $r['agotado'] = (int)$r['stock'] <= 0;
         $r['rapido'] = !$r['agotado'] && $r['dias_alcanza'] !== null && $r['dias_alcanza'] < $reabasto;
         $r['ajustar'] = $r['sugerido'] > 0 && $r['sugerido'] !== (int)$r['stock_min'];
+        return $r;
+    };
+    // "Mínimos sugeridos" (antes otra pantalla): todos los productos que se venden y cuyo mínimo no es el sugerido,
+    // aunque todavía no lleguen a su mínimo. Se ajustan antes de que se acaben.
+    $dias_hist = max(14, (int)ajuste_app('dias_historial', 60));
+    $vendidos = filas('SELECT ' . SQL_PRODUCTO_CAMPOS . ', ' . SQL_CODIGO_PRINCIPAL . ' codigo FROM productos p' . SQL_PRODUCTO_UNIONES . "
+                        WHERE $w_base AND p.es_kit = 0 AND EXISTS (SELECT 1 FROM movimientos m WHERE m.producto_id = p.id AND m.tipo = 'salida'
+                              AND m.creado >= NOW() - INTERVAL ? DAY) ORDER BY p.nombre LIMIT 3000", array_merge($par_base, [$dias_hist]));
+    $ritmos_v = ritmos_venta(array_column($vendidos, 'id'));
+    foreach ($vendidos as $r) {
+        $r = $calcular($r, $ritmos_v[(int)$r['id']] ?? ['prom' => 0.0, 'ritmo' => 0.0]);
+        if ($r['ajustar']) $grupos['sugeridos'][] = $r;
+    }
+    usort($grupos['sugeridos'], fn($a, $b) => abs($b['sugerido'] - (int)$b['stock_min']) <=> abs($a['sugerido'] - (int)$a['stock_min']));
+    foreach ($todas as $r) {
+        $r = $calcular($r, $ritmos[(int)$r['id']] ?? ['prom' => 0.0, 'ritmo' => 0.0]);
         $grupos['todos'][] = $r;
         if ($r['agotado']) $grupos['agotados'][] = $r;
         if ($r['rapido']) $grupos['rapidos'][] = $r;

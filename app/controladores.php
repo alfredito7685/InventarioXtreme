@@ -375,42 +375,21 @@ function pagina_reglas(string $metodo): void
 function pagina_sugeridos(string $metodo): void
 {
     exigir('sugeridos');
-    $dias = max(14, (int)ajuste_app('dias_historial', 60));
-    if ($metodo === 'POST') {
-        $n = 0;
-        $quien = usuario()['nombre'];
-        foreach ((array)($_POST['aplicar'] ?? []) as $pid => $valor) {
-            $p = fila('SELECT id, nombre, stock_min FROM productos WHERE id = ?', [entero($pid)]);
-            if (!$p) continue;
-            $nuevo = max(0, entero($valor)) ?: null;
-            if ((int)$p['stock_min'] === (int)$nuevo) continue;
-            q('UPDATE productos SET stock_min = ? WHERE id = ?', [$nuevo, $p['id']]);
-            bitacora('producto_cambio', "$quien cambió el mínimo de \"{$p['nombre']}\" " . antes_despues($p['stock_min'] ?: 'sin aviso', $nuevo ?? 'sin aviso') . ' (mínimos sugeridos)', 'producto', (int)$p['id']);
-            $n++;
-        }
-        flash("Stock mínimo actualizado en $n producto(s).");
-        redirigir('?p=sugeridos');
+    // Mínimos sugeridos vive dentro de Por resurtir (filtro "Mínimos sugeridos"); aquí solo se aplican en bloque.
+    if ($metodo !== 'POST') redirigir('?p=resurtir&ver=sugeridos');
+    $n = 0;
+    $quien = usuario()['nombre'];
+    foreach ((array)($_POST['aplicar'] ?? []) as $pid => $valor) {
+        $p = fila('SELECT id, nombre, stock_min FROM productos WHERE id = ?', [entero($pid)]);
+        if (!$p) continue;
+        $nuevo = max(0, entero($valor)) ?: null;
+        if ((int)$p['stock_min'] === (int)$nuevo) continue;
+        q('UPDATE productos SET stock_min = ? WHERE id = ?', [$nuevo, $p['id']]);
+        bitacora('producto_cambio', "$quien cambió el mínimo de \"{$p['nombre']}\" " . antes_despues($p['stock_min'] ?: 'sin aviso', $nuevo ?? 'sin aviso') . ' (mínimos sugeridos)', 'producto', (int)$p['id']);
+        $n++;
     }
-    $base = filas(
-        "SELECT p.id, mc.valor marca, p.nombre, p.sku, p.stock, p.stock_min, -SUM(m.cantidad) vendidas
-           FROM movimientos m JOIN productos p ON p.id = m.producto_id
-           LEFT JOIN catalogo mc ON mc.id = p.marca_id
-          WHERE m.tipo IN ('salida','devolucion') AND m.creado >= NOW() - INTERVAL ? DAY AND p.activo = 1 AND p.es_kit = 0
-          GROUP BY p.id HAVING vendidas > 0 ORDER BY vendidas DESC LIMIT 1000",
-        [$dias]
-    );
-    $reab = (int)ajuste_app('dias_reabasto', 30);
-    $rows = [];
-    foreach ($base as $r) {
-        $prom = $r['vendidas'] / $dias;
-        $sug = (int)ceil($prom * $reab * 1.2);
-        if ($sug === (int)$r['stock_min']) continue;
-        $r['prom'] = $prom;
-        $r['sugerido'] = $sug;
-        $r['dias_alcanza'] = $prom > 0 ? $r['stock'] / $prom : null;
-        $rows[] = $r;
-    }
-    vista('sugeridos', compact('rows', 'dias', 'reab') + ['titulo' => 'Stock mínimo sugerido']);
+    flash("Stock mínimo actualizado en $n producto(s).");
+    redirigir(is_string($_POST['volver'] ?? null) && str_starts_with($_POST['volver'], '?p=resurtir') ? $_POST['volver'] : '?p=resurtir&ver=sugeridos');
 }
 
 /* ---------- Historial ---------- */

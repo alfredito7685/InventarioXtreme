@@ -115,9 +115,9 @@ Arriba hay **botones grandes**: **Inicio**, **Escanear**, **Pedidos**, **Product
 |---|---|
 | Inicio | "Para empezar a usar el sistema" (4 pasos; desaparece al terminar), **Pendientes de hoy** (Por surtir, Por empacar, Por entregar y Por resurtir; en gris cuando están en 0) y la liga a Reportes. Bodega y paquetería ven aquí sus botones grandes |
 | Escanear | Un botón por movimiento: **Entrada** (llega mercancía), **Salida** (sale por venta), **Devolución** (regresa un cliente), **Dañado** (se aparta), **Ajuste** (corrige el stock; solo administrador), **Chequeo** (solo verificar) y **Contar anaquel** (conteo físico). Izquierda: escanear; derecha: lo escaneado. Todo queda en Historial |
-| Pedidos | Pedidos (las 4 etapas) y Notas de venta |
+| Pedidos | Pedidos (las 4 etapas) y Notas de venta (también con el botón "+ Nota de venta") |
 | Full | El área de Mercado Libre Full. **Por modelo (SKU)**: escaneas o buscas un SKU (o el número MLM…) y ves por cada cuenta de ML sus publicaciones, lo que hay en Full, lo que va en camino, lo vendido en 7 y 30 días, para cuántos días le alcanza, el mínimo en Full actual y el sugerido (con **Aplicar**) y cuánto enviar; arriba, el stock general (bodega + camino + Full) y el mínimo de bodega sugerido. Exporta las estimaciones de todos los modelos en CSV. **Envíos y cobertura**: armar, preparar y enviar envíos y los retornos |
-| Productos | Productos, **Por resurtir** (con el mínimo sugerido y "Armar orden de compra"), Mínimos sugeridos y Órdenes de compra |
+| Productos | Productos, **Por resurtir** (con el mínimo sugerido, "Armar orden de compra" y el filtro **Mínimos sugeridos · todos los productos**, que antes era otra pantalla) y Órdenes de compra |
 | Reportes | **¿Cómo nos fue?** (Hoy, Semana, Mes o Año; filtros por canal, cuenta de ML y vendedor; ventas, utilidad, margen, devoluciones, dañados, gráfica y rankings) e Historial |
 | Ajustes (engrane) | Alertas y reglas, Integraciones, Listas, Importar, Cuentas, Seguridad, Configuración, Mi cuenta y la Guía de inicio |
 | Campanita | Las últimas alertas, cada una con liga a donde se resuelve, y "Ver todas y configurar" |

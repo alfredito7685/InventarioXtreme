@@ -14,6 +14,7 @@ $sub_actual = $pagina;
 if (in_array($pagina, ['venta', 'venta_nueva', 'venta_editar', 'venta_validar', 'nota_venta'], true)) $sub_actual = 'salidas';
 if (in_array($pagina, ['nota_nueva', 'nota_editar', 'clientes'], true)) $sub_actual = 'notas';
 if (in_array($pagina, ['producto', 'etiquetas'], true)) $sub_actual = 'inventario';
+if ($pagina === 'sugeridos') $sub_actual = 'resurtir';
 if ($pagina === 'reglas') $sub_actual = 'alertas';
 $alertas = $u ? alertas_campana() : [];
 $n_alertas = (int)($contadores['alertas'] ?? 0);

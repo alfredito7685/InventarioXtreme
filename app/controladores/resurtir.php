@@ -107,8 +107,7 @@ function pagina_resurtir(string $metodo): void
         'editar' => entero($_GET['editar'] ?? 0),
         'filtros' => [
             ['nombre' => 'piso', 'etiqueta' => 'Piso', 'opciones' => array_combine(pisos(), pisos()) ?: []],
-            ['nombre' => 'linea', 'etiqueta' => 'Línea', 'opciones' => ['sin' => 'Sin línea'] + $op['linea']],
-            ['nombre' => 'marca', 'etiqueta' => 'Marca', 'opciones' => opciones_marcas_con_linea(), 'depende' => 'linea', 'padres' => $op['marca_linea']],
+            ['nombre' => 'marca', 'etiqueta' => 'Marca', 'opciones' => $op['marca']],
             ['nombre' => 'color', 'etiqueta' => 'Color', 'opciones' => $op['color']],
             ['nombre' => 'tipo', 'etiqueta' => 'Tipo', 'opciones' => $op['tipo']],
         ],

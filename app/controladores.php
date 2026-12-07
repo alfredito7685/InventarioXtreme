@@ -487,6 +487,33 @@ function detectar_columnas(array $encabezados): array
     return $mapa;
 }
 
+/**
+ * Marca que le toca a una fila del CSV, sin adivinar (una misma marca puede estar en varias líneas):
+ * 1) con línea: esa marca dentro de esa línea (se crean si no existen);
+ * 2) sin línea y el producto ya tiene una marca con ese nombre: se queda con la suya;
+ * 3) sin línea: la marca sin línea, o la única que exista con ese nombre;
+ * 4) no existe: se crea sin línea;
+ * 5) está en varias líneas: null (no se cambia y se avisa).
+ */
+function marca_para_importar(string $marca, string $linea, ?int $marca_actual, array &$cache): ?int
+{
+    if ($linea !== '') {
+        $kl = 'L|' . mb_strtolower($linea);
+        $cache[$kl] ??= agregar_a_catalogo('linea', $linea)['id'];
+        $km = mb_strtolower($linea . '|' . $marca);
+        return $cache[$km] ??= agregar_a_catalogo('marca', $marca, (int)$cache[$kl])['id'];
+    }
+    if ($marca_actual && mb_strtolower((string)valor('SELECT valor FROM catalogo WHERE id = ?', [$marca_actual])) === mb_strtolower($marca)) return $marca_actual;
+    $km = '|' . mb_strtolower($marca);
+    if (!array_key_exists($km, $cache)) {
+        $existentes = filas("SELECT id, padre_id FROM catalogo WHERE grupo = 'marca' AND valor = ? ORDER BY padre_id IS NOT NULL, id", [$marca]);
+        if (!$existentes) $cache[$km] = agregar_a_catalogo('marca', $marca)['id'];
+        elseif ($existentes[0]['padre_id'] === null || count($existentes) === 1) $cache[$km] = agregar_a_catalogo('marca', $marca, $existentes[0]['padre_id'] ? (int)$existentes[0]['padre_id'] : null)['id'];
+        else $cache[$km] = null;
+    }
+    return $cache[$km];
+}
+
 function importar_csv(string $archivo, bool $actualizar_stock, int $usuario_id): array
 {
     $fh = fopen($archivo, 'r');
@@ -519,26 +546,15 @@ function importar_csv(string $archivo, bool $actualizar_stock, int $usuario_id):
             $min = isset($mapa['stock_min']) ? (max(0, entero($get('stock_min'))) ?: null) : false; // false = no viene la columna
             $stock_txt = $get('stock');
             $linea = mayus(mb_substr(trim(preg_replace('/\s+/u', ' ', $get('linea'))), 0, 100));
+            $p = fila('SELECT id, stock, marca_id FROM productos WHERE sku = ?', [$sku]);
             $marca_id = null;
             if ($marca !== '') {
-                // La línea va en la marca: si viene, se crea (o se usa) y la marca queda dentro de ella.
-                $clave = mb_strtolower($linea . '|' . $marca);
-                if (!isset($marcas_cache[$clave])) {
-                    $linea_id = null;
-                    if ($linea !== '') {
-                        if (!isset($marcas_cache['L|' . mb_strtolower($linea)])) $marcas_cache['L|' . mb_strtolower($linea)] = agregar_a_catalogo('linea', $linea)['id'];
-                        $linea_id = (int)$marcas_cache['L|' . mb_strtolower($linea)];
-                    }
-                    // Sin línea en el archivo: si la marca ya existe en una sola línea, se usa esa (no se duplica).
-                    $unica = $linea_id ? [] : filas("SELECT id FROM catalogo WHERE grupo = 'marca' AND valor = ? LIMIT 2", [$marca]);
-                    $marcas_cache[$clave] = count($unica) === 1 ? (int)$unica[0]['id'] : agregar_a_catalogo('marca', $marca, $linea_id)['id'];
-                }
-                $marca_id = $marcas_cache[$clave];
+                $marca_id = marca_para_importar($marca, $linea, $p ? (int)$p['marca_id'] : null, $marcas_cache);
+                if (!$marca_id && count($res['avisos']) < 200) $res['avisos'][] = "Fila $fila_n: la marca $marca está en varias líneas; agrega la columna Línea para saber cuál es. No se cambió la marca.";
             } elseif ($linea !== '' && count($res['avisos']) < 200) {
                 $res['avisos'][] = "Fila $fila_n: trae línea $linea sin marca; la línea se guarda en la marca, así que no se aplicó.";
             }
 
-            $p = fila('SELECT id, stock FROM productos WHERE sku = ?', [$sku]);
             if ($p) {
                 $sets = []; $par = [];
                 if ($marca_id) { $sets[] = 'marca_id = ?'; $par[] = $marca_id; }

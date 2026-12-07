@@ -210,9 +210,9 @@ Una **línea** agrupa marcas (por ejemplo *Pistolas* → Crosman, Umarex). El pr
 - **Listas → Líneas:** crear, renombrar y desactivar. Una línea con marcas no se borra.
 - **Listas → Marcas:** columna Línea para **mover** cada marca; filtro por línea. Las marcas que ya existían quedan **sin línea** hasta que se les asigne.
 - **Producto:** primero Línea, luego Marca (solo las de esa línea), con *+ Nueva línea* y *+ Nueva marca* (que nace dentro de la línea elegida).
-- **Productos** y **Por resurtir:** filtros Línea y Marca, columna *Línea · Marca*; la búsqueda también encuentra por línea.
+- **Productos (inventario):** filtros Línea y Marca, columna *Línea · Marca*; la búsqueda también encuentra por línea. Es la única pantalla con filtro de línea.
 - **Reglas de alerta:** alcance *Una línea (todas sus marcas)*.
-- **CSV:** la exportación trae la columna Linea; la importación acepta *Linea* y crea la línea y la marca si no existen. Si el archivo no trae línea y la marca ya existe en una sola línea, se usa esa.
+- **CSV:** la exportación trae la columna Linea; la importación acepta *Linea* y crea la línea y la marca si no existen. Si una fila no trae línea, la app no adivina: un producto que ya existe conserva su marca; si la marca está sin línea o en una sola línea, se usa esa; si no existe, se crea sin línea; y si está en varias líneas, no se cambia y el resultado avisa la fila para que se agregue la línea.
 
 ### Qué hace cada usuario (solo administradores)
 

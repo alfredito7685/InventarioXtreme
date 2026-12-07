@@ -111,4 +111,19 @@ prueba('72 · API e importación: el producto trae línea y marca, ?linea= filtr
     igual(2, (int)valor("SELECT COUNT(*) FROM catalogo WHERE grupo = 'marca' AND valor = 'CROSMAN'"), 'Dos CROSMAN, una por línea');
     igual(null, $linea_de('IMP-4')['marca_id'], 'Línea sin marca no se aplica');
     afirmar((bool)array_filter($res['avisos'], fn($x) => str_contains($x, 'sin marca')), 'Y lo avisa');
+
+    // Segunda importación sin columna de línea: CROSMAN ya está en dos líneas.
+    $csv = tempnam(sys_get_temp_dir(), 'lin');
+    file_put_contents($csv, "Marca,Modelo,SKU\nCrosman,Rifle 3 bis,IMP-3\nCrosman,Nuevo,IMP-5\nGamo,Rifle 6,IMP-6\nDaisy,Nueva marca,IMP-7\n");
+    try {
+        $res = importar_csv($csv, false, 1);
+    } finally {
+        unlink($csv);
+    }
+    igual(['RIFLES', 'CROSMAN'], [$linea_de('IMP-3')['linea'], $linea_de('IMP-3')['marca']], 'El producto que ya existe se queda con su CROSMAN');
+    igual(null, $linea_de('IMP-5')['marca_id'], 'Producto nuevo con marca en varias líneas: no se adivina');
+    afirmar((bool)array_filter($res['avisos'], fn($x) => str_contains($x, 'varias líneas')), 'Y avisa que falta la línea');
+    igual(2, (int)valor("SELECT COUNT(*) FROM catalogo WHERE grupo = 'marca' AND valor = 'CROSMAN'"), 'No creó otra CROSMAN');
+    igual('RIFLES', $linea_de('IMP-6')['linea'], 'GAMO solo existe en Rifles: se usa esa');
+    igual(['DAISY', null], [$linea_de('IMP-7')['marca'], $linea_de('IMP-7')['linea']], 'Marca nueva sin línea');
 });

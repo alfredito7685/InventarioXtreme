@@ -254,7 +254,7 @@ function ml_api_ok(int $cuenta_id, string $metodo, string $ruta, ?array $cuerpo 
     return is_array($r['datos']) ? $r['datos'] : [];
 }
 
-/** Una sola llamada HTTP (con límite por segundo y log sin token). */
+/** Una sola llamada HTTP (con el freno compartido de llamadas por segundo y log sin token). */
 function ml_llamar(int $cuenta_id, string $metodo, string $ruta, $cuerpo, string $token, array $extra = []): array
 {
     ml_esperar_turno();
@@ -270,26 +270,89 @@ function ml_llamar(int $cuenta_id, string $metodo, string $ruta, $cuerpo, string
     $err = $r['error'] ?? null;
     if ($err === null && ($r['http'] < 200 || $r['http'] >= 300) && is_array($datos)) $err = mb_substr((string)($datos['message'] ?? $datos['error'] ?? ''), 0, 300) ?: null;
     log_llamada('ml', $cuenta_id, null, $metodo, $ruta, $r['http'] ?: null, $ms, $err);
+    // Un 429 frena a toda la app (no solo a este proceso): Retry-After, o la espera del primer reintento si no viene.
+    if ((int)$r['http'] === 429) ml_pausar(espera_reintento(1, $r['encabezados']['retry-after'] ?? null));
     return ['http' => (int)$r['http'], 'datos' => $datos, 'error' => $r['error'] ?? null, 'retry_after' => $r['encabezados']['retry-after'] ?? null,
             'encabezados' => $r['encabezados'] ?? [], 'cuerpo' => (string)$r['cuerpo']];   // cuerpo crudo: PDF y ZPL de las guías
 }
 
-/**
- * Límite de N llamadas por segundo para TODA la app (ajuste ml_llamadas_por_segundo), dentro de este proceso.
- * Mercado Libre cuenta el límite por aplicación (Client ID), no por cuenta: con 11 cuentas a la vez, un límite
- * por cuenta llegaría a 55 por segundo. Ante un 429, ml_api() espera con backoff exponencial y jitter.
- */
-function ml_esperar_turno(): void
+/* ---------- Freno de llamadas compartido (012) ----------
+   Mercado Libre cuenta el límite por aplicación (Client ID) y por endpoint, no por cuenta: las 11 cuentas usan
+   la misma aplicación y varios crons corren a la vez. Por eso el freno vive en la base y lo comparten todos los
+   procesos: ml_cupo_llamadas lleva las llamadas de cada segundo y ajustes_app.ml_pausa_hasta la pausa global
+   que deja un 429. Cada llamada sigue saliendo con el token de su propia cuenta: esto solo ordena la velocidad. */
+
+const ML_PAUSA_MAX = 120.0;   // un 429 nunca frena a la app más de esto
+
+/** Conexión para el freno: la de siempre, salvo que esté en una transacción (así el contador no queda bloqueado). */
+function ml_cupo_pdo(): PDO
 {
-    static $ultimas = [];
-    $n = max(1, (int)ajuste_app('ml_llamadas_por_segundo', 5));
-    $ahora = microtime(true);
-    $ultimas = array_values(array_filter($ultimas, fn($t) => $t > $ahora - 1.0));
-    if (count($ultimas) >= $n) {
-        dormir(1.0 - ($ahora - $ultimas[0]));
-        $ahora = microtime(true);
+    if (!db()->inTransaction()) return db();
+    static $aparte = null;
+    if (!$aparte) {
+        $c = config('db');
+        $aparte = new PDO("mysql:host={$c['host']};dbname={$c['name']};charset=utf8mb4", $c['user'], $c['pass'],
+            [PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION, PDO::ATTR_DEFAULT_FETCH_MODE => PDO::FETCH_ASSOC, PDO::ATTR_EMULATE_PREPARES => false]);
     }
-    $ultimas[] = $ahora;
+    return $aparte;
+}
+
+/** Llamadas por segundo para toda la app (Ajustes, 1 a 20). */
+function ml_llamadas_por_segundo(): int
+{
+    return max(1, min(20, (int)ajuste_app('ml_llamadas_por_segundo', 5)));
+}
+
+/** Hasta cuándo está pausada la app por un 429 (Unix; 0 = sin pausa). Se lee fresco, sin caché. */
+function ml_pausa_hasta(?PDO $pdo = null): float
+{
+    $st = ($pdo ?? ml_cupo_pdo())->prepare("SELECT valor FROM ajustes_app WHERE clave = 'ml_pausa_hasta'");
+    $st->execute();
+    return (float)($st->fetchColumn() ?: 0);
+}
+
+/** Un 429: frena a TODA la app $segundos (Retry-After o la espera del backoff). Nunca acorta una pausa más larga. */
+function ml_pausar(float $segundos, ?PDO $pdo = null): void
+{
+    $hasta = sprintf('%.3f', ml_ahora() + max(0.5, min(ML_PAUSA_MAX, $segundos)));
+    ($pdo ?? ml_cupo_pdo())->prepare("INSERT INTO ajustes_app (clave, valor) VALUES ('ml_pausa_hasta', ?)
+        ON DUPLICATE KEY UPDATE valor = IF(CAST(valor AS DECIMAL(16,3)) < CAST(? AS DECIMAL(16,3)), ?, valor)")->execute([$hasta, $hasta, $hasta]);
+}
+
+/**
+ * Espera turno antes de cada llamada a ML: respeta la pausa global de un 429 y el cupo de N llamadas por segundo
+ * para toda la app. Atómico entre procesos: el INSERT … ON DUPLICATE KEY suma y LAST_INSERT_ID() regresa el
+ * valor que dejó ESTA conexión, sin transacciones. Si el segundo ya se llenó, espera al siguiente y vuelve a pedir.
+ */
+function ml_esperar_turno(?PDO $pdo = null): void
+{
+    $pdo = $pdo ?? ml_cupo_pdo();
+    $n = ml_llamadas_por_segundo();
+    $pedir = $pdo->prepare('INSERT INTO ml_cupo_llamadas (segundo, llamadas) VALUES (?, LAST_INSERT_ID(1)) ON DUPLICATE KEY UPDATE llamadas = LAST_INSERT_ID(llamadas + 1)');
+    for ($i = 0; $i < 1000; $i++) {
+        $pausa = ml_pausa_hasta($pdo) - ml_ahora();
+        if ($pausa > 0) { dormir(min($pausa, 5.0)); continue; }
+        $segundo = (int)floor(ml_ahora());
+        $pedir->execute([$segundo]);
+        if ((int)$pdo->query('SELECT LAST_INSERT_ID()')->fetchColumn() <= $n) return;
+        dormir(max(0.001, $segundo + 1 - ml_ahora() + 0.001));
+    }
+}
+
+/** Borra el conteo de más de 1 hora (cron/purgar_logs.php). */
+function ml_purgar_cupo(): int
+{
+    return q('DELETE FROM ml_cupo_llamadas WHERE segundo < ?', [(int)floor(ml_ahora()) - 3600])->rowCount();
+}
+
+/** Para Integraciones → Resumen: llamadas a ML en el último minuto y hora, 429 en 24 h y la pausa activa. */
+function ml_resumen_llamadas(): array
+{
+    $r = fila("SELECT SUM(creado >= NOW() - INTERVAL 1 MINUTE) minuto, SUM(creado >= NOW() - INTERVAL 1 HOUR) hora, SUM(http = 429) limite
+                 FROM log_integracion WHERE origen = 'ml' AND creado >= NOW() - INTERVAL 24 HOUR");
+    $pausa = ml_pausa_hasta();
+    return ['minuto' => (int)($r['minuto'] ?? 0), 'hora' => (int)($r['hora'] ?? 0), 'limite_24h' => (int)($r['limite'] ?? 0),
+            'pausa_hasta' => $pausa > ml_ahora() ? $pausa : null, 'por_segundo' => ml_llamadas_por_segundo()];
 }
 
 /* ---------- Importar publicaciones (7.4) ----------

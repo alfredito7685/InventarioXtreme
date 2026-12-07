@@ -310,6 +310,7 @@ function datos_resumen_integraciones(): array
         'por_revisar' => (int)valor("SELECT COUNT(*) FROM ventas WHERE requiere_revision = 1 AND estado <> 'cancelada'"),
         'avisos' => (int)valor('SELECT COUNT(*) FROM avisos_integracion WHERE atendido IS NULL'),
         'avisos_urgentes' => (int)valor('SELECT COUNT(*) FROM avisos_integracion WHERE atendido IS NULL AND urgente = 1'),
+        'llamadas_ml' => ml_resumen_llamadas(),
     ];
 }
 

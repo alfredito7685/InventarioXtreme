@@ -78,9 +78,19 @@ function espera_reintento(int $intento, ?string $retry_after = null): float
     return min(30.0, (2 ** max(0, $intento - 1)) * (0.75 + mt_rand() / mt_getrandmax() * 0.5));
 }
 
-/** Duerme (en pruebas se puede desactivar con $GLOBALS['__sin_esperas'] = true). */
+/**
+ * Duerme. En pruebas ($GLOBALS['__sin_esperas'] = true) no duerme: adelanta un reloj virtual (ml_ahora()),
+ * así el freno de llamadas se puede probar sin esperar de verdad.
+ */
 function dormir(float $segundos): void
 {
-    if (!empty($GLOBALS['__sin_esperas']) || $segundos <= 0) return;
+    if ($segundos <= 0) return;
+    if (!empty($GLOBALS['__sin_esperas'])) { $GLOBALS['__reloj_virtual'] = ($GLOBALS['__reloj_virtual'] ?? 0.0) + $segundos; return; }
     usleep((int)($segundos * 1_000_000));
+}
+
+/** La hora (Unix, con fracción) para el freno de llamadas: la real, más lo que se "durmió" en pruebas. */
+function ml_ahora(): float
+{
+    return microtime(true) + (float)($GLOBALS['__reloj_virtual'] ?? 0.0);
 }

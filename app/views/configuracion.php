@@ -107,6 +107,17 @@ $nombres_color = [
 </section>
 
 <section class="tarjeta">
+  <h2>Velocidad con Mercado Libre</h2>
+  <p class="sutil">Mercado Libre cuenta el límite por aplicación; este número es para toda la app, no por cuenta.</p>
+  <form method="post" class="form-grid">
+    <?= campo_csrf() ?><input type="hidden" name="accion" value="ml_velocidad">
+    <label>Llamadas por segundo a Mercado Libre <input type="number" name="ml_llamadas_por_segundo" min="1" max="20" value="<?= (int)$ml_por_segundo ?>" required inputmode="numeric">
+      <span class="sutil">De 1 a 20 (5 por defecto). Si en Integraciones aparecen muchos "más despacio" (429), bájalo.</span></label>
+    <div><button class="btn btn-primario">Guardar</button></div>
+  </form>
+</section>
+
+<section class="tarjeta">
   <h2>Nota de venta</h2>
   <p class="sutil">Lo que se imprime en el encabezado y el pie de cada nota de venta, junto con el nombre y el logo de la empresa.</p>
   <form method="post" class="form-grid">

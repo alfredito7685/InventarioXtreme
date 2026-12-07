@@ -5,6 +5,8 @@
 --       dos guías. Pedidos, Imprimir guías y la hora de despacho trabajan por envío.
 --   2 · Kits virtuales: ML crea una orden por componente; todas caen en una sola venta (como un carrito)
 --       y la venta guarda el título de la publicación del kit (ml_kit_titulo) para el distintivo "Kit de ML".
+--   3 · Freno de llamadas compartido: ML cuenta el límite por aplicación, no por cuenta. ml_cupo_llamadas
+--       lleva las llamadas de cada segundo para TODOS los procesos (crons y pantallas) a la vez.
 --
 -- Correr DESPUÉS de la 011. Se puede correr dos veces sin dañar nada.
 -- Cómo correrla en Hostinger:
@@ -41,3 +43,11 @@ CREATE TABLE IF NOT EXISTS ventas_envios_ml (
 SET @s = IF((SELECT COUNT(*) FROM information_schema.COLUMNS WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'ventas' AND COLUMN_NAME = 'ml_kit_titulo') = 0,
   'ALTER TABLE ventas ADD COLUMN ml_kit_titulo VARCHAR(255) NULL AFTER ml_split_desde', 'DO 0');
 PREPARE m FROM @s; EXECUTE m; DEALLOCATE PREPARE m;
+
+-- ---------- 3 · Freno de llamadas a ML compartido entre procesos ----------
+-- Una fila por segundo (marca de tiempo Unix) con las llamadas hechas en ese segundo. Se borra lo de más de 1 hora.
+CREATE TABLE IF NOT EXISTS ml_cupo_llamadas (
+  segundo INT UNSIGNED PRIMARY KEY,
+  llamadas INT UNSIGNED NOT NULL DEFAULT 0
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+INSERT IGNORE INTO ajustes_app (clave, valor) VALUES ('ml_pausa_hasta', '0');   -- un 429 frena a toda la app hasta esta hora (Unix)

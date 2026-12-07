@@ -421,6 +421,15 @@ function pagina_configuracion(string $metodo): void
                     flash($cambios ? 'Duración de las sesiones guardada.' : 'No cambiaste nada.');
                     break;
 
+                case 'ml_velocidad':
+                    $n = entero($_POST['ml_llamadas_por_segundo'] ?? 0);
+                    if ($n < 1 || $n > 20) throw new RuntimeException('Las llamadas por segundo deben ser de 1 a 20.');
+                    $antes = ml_llamadas_por_segundo();
+                    guardar_ajuste('ml_llamadas_por_segundo', (string)$n);
+                    if ($n !== $antes) bitacora('configuracion', $quien['nombre'] . ' cambió las llamadas por segundo a Mercado Libre ' . antes_despues((string)$antes, (string)$n), 'configuracion');
+                    flash($n !== $antes ? 'Velocidad de Mercado Libre guardada.' : 'No cambiaste nada.');
+                    break;
+
                 case 'full':
                     $reab = entero($_POST['dias_reabasto_full'] ?? 0);
                     $obj = entero($_POST['dias_objetivo_full'] ?? 0);
@@ -474,6 +483,7 @@ function pagina_configuracion(string $metodo): void
         'max_horas' => sesion_max_horas(),
         'reabasto_full' => (int)ajuste_app('dias_reabasto_full', 10),
         'objetivo_full' => (int)ajuste_app('dias_objetivo_full', 30),
+        'ml_por_segundo' => ml_llamadas_por_segundo(),
         'datos_nota' => datos_empresa_nota(),
     ]);
 }

@@ -38,6 +38,16 @@ $ESTADO_CONEXION = ['sin_conectar' => 'Sin conectar', 'conectada' => 'Conectada'
     <a class="cifra <?= $avisos_urgentes ? 'cifra-rojo' : ($avisos ? 'cifra-aviso' : '') ?>" href="?p=integraciones&amp;tab=avisos"><span class="num"><?= $avisos ?></span><span>avisos por atender<?= $avisos_urgentes ? ' · ' . $avisos_urgentes . ' urgentes' : '' ?></span></a>
   </div>
 
+  <?php $ll = $llamadas_ml; ?>
+  <h2>Llamadas a Mercado Libre <span class="sutil">· toda la app, máximo <?= (int)$ll['por_segundo'] ?> por segundo</span></h2>
+  <div class="cifras cifras-chicas">
+    <div class="cifra"><span class="num"><?= number_format($ll['minuto']) ?></span><span>en el último minuto</span></div>
+    <div class="cifra"><span class="num"><?= number_format($ll['hora']) ?></span><span>en la última hora</span></div>
+    <div class="cifra <?= $ll['limite_24h'] ? 'cifra-aviso' : '' ?>"><span class="num"><?= number_format($ll['limite_24h']) ?></span><span>"más despacio" (429) en 24 h</span></div>
+    <div class="cifra <?= $ll['pausa_hasta'] ? 'cifra-rojo' : '' ?>"><span class="num"><?= $ll['pausa_hasta'] ? e(date('H:i:s', (int)ceil($ll['pausa_hasta']))) : 'No' ?></span><span><?= $ll['pausa_hasta'] ? 'en pausa hasta esa hora' : 'hay pausa activa' ?></span></div>
+  </div>
+  <p class="sutil">Mercado Libre cuenta el límite por aplicación, no por cuenta: este freno es para toda la app (se cambia en Ajustes → Configuración). Cada llamada sigue saliendo con el token de su propia cuenta.</p>
+
   <h2>Cuentas de Mercado Libre</h2>
   <?php if (!$cuentas): ?>
     <?php parcial('vacio', ['titulo' => 'No hay cuentas de Mercado Libre.', 'texto' => 'Agrégalas en Listas → Cuentas de Mercado Libre. La conexión con ML se hace en la siguiente etapa.']); ?>

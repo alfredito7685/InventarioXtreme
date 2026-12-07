@@ -512,6 +512,7 @@ INSERT INTO ajustes_app (clave, valor) VALUES
  ('sesion_inactividad_min', '720'),  -- minutos sin usar la pantalla
  ('sesion_max_horas', '0'),           -- horas desde que entró (0 = sin máximo)
  ('ml_llamadas_por_segundo', '5'),
+ ('ml_pausa_hasta', '0'),                       -- 012: un 429 frena a toda la app hasta esta hora (Unix)
  ('ml_aviso_atraso_min', '60'),
  ('ml_app_id', ''),
  ('evidencias_dias_locales', '90'),     -- días que se guardan las copias locales de las fotos de evidencia (011)
@@ -765,6 +766,12 @@ CREATE TABLE cola_stock (
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 -- ---------- Registro de llamadas a las APIs externas (sin tokens ni llaves) ----------
+-- 012: freno de llamadas a ML para toda la app (ML cuenta el límite por aplicación): llamadas por segundo.
+CREATE TABLE ml_cupo_llamadas (
+  segundo INT UNSIGNED PRIMARY KEY,            -- marca de tiempo Unix en segundos
+  llamadas INT UNSIGNED NOT NULL DEFAULT 0
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
 CREATE TABLE log_integracion (
   id BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
   creado DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,

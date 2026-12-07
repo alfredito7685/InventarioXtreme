@@ -221,6 +221,15 @@ Un kit agrupa de 2 a 6 productos y Mercado Libre crea **una orden por componente
 - Si se cancelan todas las órdenes del kit, se cancela la venta; si solo una, llega el aviso de cancelación parcial.
 - Si Mercado Libre no responde las órdenes relacionadas, la venta se crea igual con la orden que llegó y el aviso "Venta de kit: revisar que no falten componentes"; la siguiente orden del mismo kit (mismo envío) se une a esa venta.
 
+### Freno de llamadas a Mercado Libre
+
+Mercado Libre cuenta el límite de llamadas **por aplicación**, no por cuenta: las 11 cuentas, el cron y los webhooks comparten el mismo cupo. La app lleva ese cupo en la base (tabla `ml_cupo_llamadas`), así que todos los procesos respetan juntos el máximo por segundo.
+
+- Si Mercado Libre responde *demasiadas llamadas* (429), **toda la app** hace una pausa (`ml_pausa_hasta`) antes de volver a llamar; cada llamada sigue con sus reintentos (hasta 5, cada vez más espaciados).
+- **Integraciones → Resumen:** llamadas en el último minuto y la última hora, avisos 429 en 24 h y si hay pausa activa.
+- **Ajustes → Configuración → Velocidad con Mercado Libre:** llamadas por segundo (1 a 20; 5 de fábrica). Es para toda la app, no por cuenta.
+- El cupo se limpia solo cada noche (`purgar_logs`): borra lo de más de 1 hora.
+
 ### Marcas y submarcas
 
 Una **marca** (UMAREX) puede tener **submarcas** (WALTHER, COLT…). La submarca es opcional: un producto puede ser solo de la marca o de una de sus submarcas. El tipo de producto (pistola, rifle…) sigue siendo el campo **Tipo**. Las marcas y productos que ya existían no cambian: quedan sin submarca.
@@ -281,7 +290,7 @@ Cada cambio de estructura viene en `sql/migraciones/`, numerado. Se corren **en 
 | `009_ml_actualizacion.sql` | **Mercado Libre al día con su documentación vigente.** Tres modos de stock por cuenta: por publicación, **User Products** (las publicaciones del mismo producto comparten stock: se manda una vez, con el menor valor) y **multiorigen** (al depósito de la bodega con `seller_warehouse`; `selling_address` solo vale en Argentina y Chile). Las cuentas que ya estaban como "User Products" pasan a multiorigen. Guarda las etiquetas de ML de cada cuenta y el depósito elegido, y marca los **kits virtuales de ML** (su stock lo calcula ML: nunca se les manda). Se puede correr dos veces |
 | `010_ml_funciones.sql` | **Funciones nuevas de Mercado Libre.** Despacho: estado del envío de ML, guía impresa y atraso en cada venta (botón **Imprimir guías** en Pedidos, "Sale hoy 14:00" y avisos antes y después de la hora de despacho). Posventa: **reclamos y devoluciones** (revisión OK o con falla, reingreso o merma, fotos de evidencia). Dinero: **comisión de ML y costo del envío** por venta (utilidad neta en Reportes). Métricas: **reputación por cuenta**, **preguntas** con respuesta desde la app, **visitas y conversión** por publicación y la **reposición de Full que sugiere ML**. Correr después de la 009; se puede correr dos veces |
 | `011_devoluciones_telegram_lineas.sql` | **Devoluciones de ML como pide su documentación vigente:** la revisión ante ML (OK, o con falla con el **motivo que da ML** y las fotos que se le suben) queda **separada** de lo que hace la bodega (vuelve al stock o merma). Guarda el subtipo, el estado del dinero, las órdenes y lo que dijo la revisión de ML de cada devolución. **Evidencias por Telegram:** fotos de cada paquete (solo la referencia de Telegram), sesiones del bot, códigos de un solo uso y chats desconocidos; la bandeja de eventos acepta las actualizaciones del bot. **Submarcas:** el catálogo acepta el grupo `submarca` con `padre_id` (su marca), llave única por grupo + padre + valor, y los productos ganan `submarca_id` (opcional). Las marcas y productos actuales no cambian. Correr después de la 010; se puede correr dos veces |
-| `012_split_y_kits_ml.sql` | **Paquetes divididos por ML (split):** la venta ya no se cancela cuando ML divide el envío en dos cajas; queda *en división* (`ml_split_desde`) y luego con sus envíos (`ventas_envios_ml`): una venta, varias guías. **Kits virtuales:** `ventas.ml_kit_titulo` (las órdenes de cada componente caen en una sola venta). Correr después de la 011; se puede correr dos veces |
+| `012_split_y_kits_ml.sql` | **Paquetes divididos por ML (split):** la venta ya no se cancela cuando ML divide el envío en dos cajas; queda *en división* (`ml_split_desde`) y luego con sus envíos (`ventas_envios_ml`): una venta, varias guías. **Kits virtuales:** `ventas.ml_kit_titulo` (las órdenes de cada componente caen en una sola venta). **Freno compartido:** tabla `ml_cupo_llamadas` y ajuste `ml_pausa_hasta`. Correr después de la 011; se puede correr dos veces |
 
 ## 8. Entorno para programar y probar
 

@@ -40,9 +40,9 @@ function ml_falso_orden(int $id, array $d = []): void
 }
 
 /** Las siguientes $veces llamadas que coincidan responden con $http (429, 500, 401…), después de dejar pasar $saltar. */
-function ml_falso_fallar(string $metodo, string $ruta, int $http, int $veces = 1, int $saltar = 0): void
+function ml_falso_fallar(string $metodo, string $ruta, int $http, int $veces = 1, int $saltar = 0, string $retry_after = '1'): void
 {
-    $GLOBALS['ml_falso']['fallas'][] = ['metodo' => $metodo, 'ruta' => $ruta, 'http' => $http, 'veces' => $veces, 'saltar' => $saltar];
+    $GLOBALS['ml_falso']['fallas'][] = ['metodo' => $metodo, 'ruta' => $ruta, 'http' => $http, 'veces' => $veces, 'saltar' => $saltar, 'retry_after' => $retry_after];
 }
 
 function ml_falso_transporte(string $metodo, string $url, array $enc, ?string $cuerpo): array
@@ -62,7 +62,7 @@ function ml_falso_transporte(string $metodo, string $url, array $enc, ?string $c
         if ($f['veces'] > 0 && $f['metodo'] === $metodo && $f['ruta'] === $ruta) {
             if (($f['saltar'] ?? 0) > 0) { $f['saltar']--; continue; }
             $f['veces']--;
-            return $res($f['http'], ['message' => 'falla simulada', 'error' => $f['http'] === 401 ? 'invalid_token' : 'simulada'], $f['http'] === 429 ? ['retry-after' => '1'] : []);
+            return $res($f['http'], ['message' => 'falla simulada', 'error' => $f['http'] === 401 ? 'invalid_token' : 'simulada'], $f['http'] === 429 ? ['retry-after' => $f['retry_after'] ?? '1'] : []);
         }
     }
     unset($f);

@@ -1,7 +1,7 @@
 -- Inventario Xtremechiwas · Estructura de la base de datos (MySQL 8 / MariaDB 10.6+)
 -- Solo para instalaciones NUEVAS: se importa una sola vez desde phpMyAdmin (pestaña "Importar").
 -- Una base que ya existe NO usa este archivo: se actualiza con sql/migraciones/ en orden.
--- Estado equivalente a: schema original + 002_fase2_etapa1.sql + 002_fase2_etapa2.sql + 002_fase2_etapa3.sql + 002_fase2_etapa7.sql + 002_fase2_etapa8.sql + 003_integraciones.sql + 004_ventas_ml.sql + 005_full.sql + 006_api.sql + 007_notas_y_mayusculas.sql.
+-- Estado equivalente a: schema original + 002_fase2_etapa1.sql + 002_fase2_etapa2.sql + 002_fase2_etapa3.sql + 002_fase2_etapa7.sql + 002_fase2_etapa8.sql + 003_integraciones.sql + 004_ventas_ml.sql + 005_full.sql + 006_api.sql + 007_notas_y_mayusculas.sql + 008_apartados_y_pagos.sql.
 -- El texto capturado a mano va en MAYÚSCULAS (la app lo guarda así; ver CAMPOS_MAYUSCULAS en app/helpers.php).
 
 SET NAMES utf8mb4;

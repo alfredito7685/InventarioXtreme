@@ -10,10 +10,6 @@
 --   - cuentas_pago.terminacion: últimos 4 dígitos de la tarjeta donde se recibe el pago.
 --     Cada nota guarda quién vendió (vendedor_id), en qué teléfono (linea_venta_id) y a qué
 --     tarjeta se pagó (cuenta_pago_id), para el resumen de ventas y pagos por vendedor.
---   - Apartados (ventas.es_apartado): notas que se pagan en varias fechas; el producto puede ser
---     sobre pedido. Sus piezas quedan apartadas y no se surten hasta que el saldo llega a 0.
---   - nota_pagos: cada pago de una nota (anticipo, abonos, liquidación) con fecha y tarjeta.
---     ventas.anticipo guarda la suma de los pagos vigentes (no anulados).
 --   - Todo el texto capturado a mano pasa a MAYÚSCULAS (desde ahora la app lo guarda así).
 --     No se tocan correos, usuarios de acceso, contraseñas, llaves, URLs, la bitácora (es historia)
 --     ni lo que llega de Mercado Libre o WooCommerce (títulos y números externos).
@@ -58,43 +54,19 @@ ALTER TABLE cuentas_pago ADD COLUMN terminacion CHAR(4) NULL AFTER nombre;
 
 ALTER TABLE ventas
   ADD COLUMN es_nota TINYINT(1) NOT NULL DEFAULT 0 AFTER es_full,
-  ADD COLUMN es_apartado TINYINT(1) NOT NULL DEFAULT 0 AFTER es_nota,
-  ADD COLUMN cliente_id INT UNSIGNED NULL AFTER es_apartado,
+  ADD COLUMN cliente_id INT UNSIGNED NULL AFTER es_nota,
   ADD COLUMN linea_venta_id INT UNSIGNED NULL AFTER cliente_id,     -- teléfono donde se vendió
   ADD COLUMN condiciones VARCHAR(40) NULL AFTER linea_venta_id,          -- CONTADO, CRÉDITO 15 DÍAS…
   ADD COLUMN envio_via VARCHAR(60) NULL AFTER condiciones,           -- paquetería o "RECOGE EN TIENDA"
   ADD COLUMN costo_envio DECIMAL(10,2) NOT NULL DEFAULT 0 AFTER envio_via,
   ADD COLUMN descuento DECIMAL(10,2) NOT NULL DEFAULT 0 AFTER costo_envio,
   ADD COLUMN iva_tasa DECIMAL(5,2) NOT NULL DEFAULT 0 AFTER descuento, -- 0 o 16
-  ADD COLUMN anticipo DECIMAL(10,2) NOT NULL DEFAULT 0 AFTER iva_tasa,  -- pagado: suma de nota_pagos vigentes
+  ADD COLUMN anticipo DECIMAL(10,2) NOT NULL DEFAULT 0 AFTER iva_tasa,
   ADD INDEX es_nota (es_nota, id),
   ADD INDEX cliente_id (cliente_id),
   ADD INDEX linea_venta_id (linea_venta_id),
   ADD CONSTRAINT fk_ventas_cliente FOREIGN KEY (cliente_id) REFERENCES clientes(id),
   ADD CONSTRAINT fk_ventas_linea FOREIGN KEY (linea_venta_id) REFERENCES lineas_venta(id);
-
--- Pagos de cada nota (anticipo, abonos y liquidación de los apartados).
-CREATE TABLE nota_pagos (
-  id BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
-  venta_id BIGINT UNSIGNED NOT NULL,
-  fecha DATE NOT NULL,                         -- día en que se recibió el pago
-  importe DECIMAL(10,2) NOT NULL,
-  cuenta_pago_id INT UNSIGNED NOT NULL,        -- tarjeta donde se recibió
-  nota VARCHAR(255) NULL,                      -- ANTICIPO, LIQUIDACIÓN…
-  registrado_por INT UNSIGNED NOT NULL,
-  creado DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
-  anulado DATETIME NULL,                       -- un pago capturado por error se anula (nunca se borra)
-  anulado_por INT UNSIGNED NULL,
-  motivo_anulado VARCHAR(255) NULL,
-  id_cliente CHAR(36) NULL,                    -- UUID del formulario contra dobles envíos
-  UNIQUE KEY id_cliente (id_cliente),
-  INDEX venta_id (venta_id),
-  INDEX fecha (fecha),
-  INDEX cuenta_fecha (cuenta_pago_id, fecha),
-  CONSTRAINT fk_pagos_venta FOREIGN KEY (venta_id) REFERENCES ventas(id),
-  CONSTRAINT fk_pagos_cuenta FOREIGN KEY (cuenta_pago_id) REFERENCES cuentas_pago(id),
-  CONSTRAINT fk_pagos_usuario FOREIGN KEY (registrado_por) REFERENCES usuarios(id)
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 -- Folio propio de las notas: N-00001, N-00002… (las demás ventas siguen con V-).
 INSERT INTO folios (clave, ultimo) VALUES ('nota', 0);

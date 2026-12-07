@@ -683,7 +683,7 @@ function cancelar_venta(int $venta_id, array $usuario, string $motivo): array
             if ($ops) $creados = registrar_movimientos($ops, (int)$usuario['id']);
         }
         cambiar_estado_venta($v, 'cancelada', (int)$usuario['id'], ['motivo_cancelacion' => $motivo]);
-        bitacora('venta_cancelada', $usuario['nombre'] . " canceló la venta {$v['folio']} (estaba " . mb_strtolower(etiqueta_estado_venta($v['estado'])) . "). Motivo: $motivo",
+        bitacora('venta_cancelada', $usuario['nombre'] . ' canceló ' . ($v['es_nota'] ? 'la nota' : 'la venta') . " {$v['folio']} (estaba " . mb_strtolower(etiqueta_estado_venta($v['estado'])) . "). Motivo: $motivo",
             'venta', $venta_id, (int)$usuario['id']);
         $pdo->commit();
     } catch (Throwable $ex) {

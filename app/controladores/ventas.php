@@ -278,6 +278,9 @@ function pagina_venta(string $metodo): void
         'totales_nota' => $v['es_nota'] ? totales_nota($v, filas('SELECT cantidad, precio_unitario FROM venta_partidas WHERE venta_id = ?', [$id])) : null,
         'cuentas_pago' => $v['es_nota'] ? opciones_cuentas_pago() : [],
         'sin_turno' => $v['estado'] === 'pendiente_surtir' ? piezas_sin_turno($id) : [],
+        // Historial (quién hizo cada cosa en esta venta): solo administradores.
+        'historial' => puede('seguridad') ? filas("SELECT b.creado, b.tipo, b.detalle, u.nombre FROM bitacora b LEFT JOIN usuarios u ON u.id = b.usuario_id
+                                                    WHERE b.entidad = 'venta' AND b.entidad_id = ? ORDER BY b.id DESC", [$id]) : [],
     ]);
 }
 

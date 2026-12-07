@@ -157,6 +157,55 @@ function pagina_cuenta(string $metodo): void
 }
 
 /* ---------- Seguridad, ruta ?p=seguridad ---------- */
+/* Pestañas: sesiones abiertas · bitácora (filtrable por usuario) · por usuario (cuántas acciones de cada
+   tipo hizo cada usuario en el periodo). Todo lo que hace un usuario queda con su nombre. */
+
+/** [id => nombre] de todos los usuarios (activos o no), para filtrar la bitácora. */
+function opciones_usuarios(): array
+{
+    $op = [];
+    foreach (filas('SELECT id, nombre, activo FROM usuarios ORDER BY activo DESC, nombre') as $u) $op[(int)$u['id']] = $u['nombre'] . ($u['activo'] ? '' : ' (inactivo)');
+    return $op;
+}
+
+/** Columnas del resumen por usuario: [etiqueta => tipos de la bitácora que cuenta]. */
+const ACTIVIDAD_COLUMNAS = [
+    'Entradas' => ['acceso'],
+    'Ventas y notas' => ['venta_alta'],
+    'Cambios a ventas' => ['venta_cambio'],
+    'Pagos' => ['nota_pago'],
+    'Surtidas' => ['venta_surtida', 'venta_forzada'],
+    'Empacadas / despachadas' => ['venta_estado'],
+    'Canceladas' => ['venta_cancelada'],
+    'Inventario' => ['correccion', 'conteo', 'producto_alta', 'producto_cambio', 'compra', 'full'],
+];
+
+/** Por usuario: cuántos registros de cada tipo hizo en el periodo, el total y su última acción. */
+function actividad_por_usuario(string $desde, string $hasta): array
+{
+    $out = [];
+    foreach (filas("SELECT u.id, u.nombre, u.rol, u.activo, b.tipo, COUNT(*) n, MAX(b.creado) ultima
+                      FROM bitacora b JOIN usuarios u ON u.id = b.usuario_id
+                     WHERE b.creado >= ? AND b.creado < ? + INTERVAL 1 DAY
+                     GROUP BY u.id, u.nombre, u.rol, u.activo, b.tipo", [$desde . ' 00:00:00', $hasta]) as $r) {
+        $id = (int)$r['id'];
+        $out[$id] ??= ['id' => $id, 'nombre' => $r['nombre'], 'rol' => $r['rol'], 'activo' => (int)$r['activo'], 'total' => 0, 'ultima' => null,
+                       'col' => array_fill_keys(array_keys(ACTIVIDAD_COLUMNAS), 0)];
+        $out[$id]['total'] += (int)$r['n'];
+        if ($out[$id]['ultima'] === null || $r['ultima'] > $out[$id]['ultima']) $out[$id]['ultima'] = $r['ultima'];
+        foreach (ACTIVIDAD_COLUMNAS as $col => $tipos) if (in_array($r['tipo'], $tipos, true)) $out[$id]['col'][$col] += (int)$r['n'];
+    }
+    uasort($out, fn($a, $b) => $b['total'] <=> $a['total']);
+    return array_values($out);
+}
+
+/** Liga a la ficha de lo que se cambió (venta, producto…), o null. */
+function liga_entidad_bitacora(?string $entidad, $id): ?string
+{
+    if (!$id) return null;
+    $rutas = ['venta' => 'venta', 'producto' => 'producto', 'orden_compra' => 'compras', 'envio_full' => 'full', 'conteo' => 'conteo'];
+    return isset($rutas[$entidad]) ? '?p=' . $rutas[$entidad] . '&id=' . (int)$id : null;
+}
 
 /** Filtros de la bitácora: [where, params, desde, hasta]. */
 function filtros_bitacora(): array
@@ -168,6 +217,8 @@ function filtros_bitacora(): array
     $par = [$desde . ' 00:00:00', $hasta];
     $tipo = (string)($_GET['tipo'] ?? '');
     if (isset(TIPOS_BITACORA[$tipo])) { $w[] = 'b.tipo = ?'; $par[] = $tipo; }
+    $uid = entero($_GET['usuario'] ?? 0);
+    if ($uid) { $w[] = 'b.usuario_id = ?'; $par[] = $uid; }
     $q = mb_substr(trim((string)($_GET['q'] ?? '')), 0, 100);
     if ($q !== '') {
         $w[] = '(u.nombre LIKE ? OR b.detalle LIKE ?)';
@@ -180,7 +231,7 @@ function pagina_seguridad(string $metodo): void
 {
     exigir('seguridad');
     $quien = usuario();
-    $pestana = ($_GET['pestana'] ?? 'sesiones') === 'bitacora' ? 'bitacora' : 'sesiones';
+    $pestana = in_array($_GET['pestana'] ?? '', ['bitacora', 'usuarios'], true) ? $_GET['pestana'] : 'sesiones';
 
     if ($metodo === 'POST') {
         $sid = (string)($_POST['sesion'] ?? '');
@@ -208,6 +259,15 @@ function pagina_seguridad(string $metodo): void
         return;
     }
 
+    if ($pestana === 'usuarios') {
+        $desde = fecha_get('desde', date('Y-m-01'));
+        $hasta = fecha_get('hasta', date('Y-m-d'));
+        if ($desde > $hasta) [$desde, $hasta] = [$hasta, $desde];
+        vista('seguridad', ['titulo' => 'Seguridad', 'pestana' => $pestana, 'desde' => $desde, 'hasta' => $hasta,
+                            'actividad' => actividad_por_usuario($desde, $hasta)]);
+        return;
+    }
+
     [$w, $par, $desde, $hasta] = filtros_bitacora();
     $base = "FROM bitacora b LEFT JOIN usuarios u ON u.id = b.usuario_id WHERE $w";
     if (($_GET['csv'] ?? '') === '1') {
@@ -218,10 +278,11 @@ function pagina_seguridad(string $metodo): void
         }
         exit;
     }
-    $pg = paginar("SELECT COUNT(*) $base", "SELECT b.id, b.creado, b.tipo, b.ip, b.detalle, u.nombre $base ORDER BY b.id DESC", $par, 50);
+    $pg = paginar("SELECT COUNT(*) $base", "SELECT b.id, b.creado, b.tipo, b.ip, b.detalle, b.entidad, b.entidad_id, b.usuario_id, u.nombre $base ORDER BY b.id DESC", $par, 50);
     $filtros = [
         ['nombre' => 'desde', 'etiqueta' => 'Desde', 'tipo' => 'fecha', 'valor' => $desde],
         ['nombre' => 'hasta', 'etiqueta' => 'Hasta', 'tipo' => 'fecha', 'valor' => $hasta],
+        ['nombre' => 'usuario', 'etiqueta' => 'Usuario', 'opciones' => opciones_usuarios()],
         ['nombre' => 'tipo', 'etiqueta' => 'Tipo de registro', 'opciones' => TIPOS_BITACORA],
     ];
     vista('seguridad', ['titulo' => 'Seguridad', 'pestana' => $pestana, 'pg' => $pg, 'filtros' => $filtros]);

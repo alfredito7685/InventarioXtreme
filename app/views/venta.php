@@ -221,6 +221,26 @@ $llego = !$sin_turno;
 </section>
 <?php endif; ?>
 
+<?php if ($historial): ?>
+<section class="tarjeta">
+  <h2>Historial <span class="sutil">(quién hizo cada cosa · solo administradores)</span></h2>
+  <div class="tabla-scroll">
+  <table class="tabla tabla-responsiva">
+    <thead><tr><th>Fecha y hora</th><th>Usuario</th><th>Qué hizo</th></tr></thead>
+    <tbody>
+    <?php foreach ($historial as $h): ?>
+      <tr>
+        <td class="celda-principal mono"><?= e(date('d/m/y H:i', strtotime($h['creado']))) ?></td>
+        <td data-etiqueta="Usuario"><?= e($h['nombre'] ?? '—') ?><div class="mov-sub"><?= e(TIPOS_BITACORA[$h['tipo']] ?? $h['tipo']) ?></div></td>
+        <td data-etiqueta="Qué hizo" class="bitacora-detalle"><?= e($h['detalle']) ?></td>
+      </tr>
+    <?php endforeach; ?>
+    </tbody>
+  </table>
+  </div>
+</section>
+<?php endif; ?>
+
 <?php if (puede('ventas_cancelar') && in_array($estado, ['pendiente_surtir', 'surtida', 'empacada'], true)): ?>
 <section class="tarjeta zona-peligro">
   <details>

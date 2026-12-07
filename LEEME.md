@@ -135,6 +135,17 @@ Ejemplo: Rodrigo aparta unos AUDÍFONOS 1 de $2,500 con $1,000 → nota N-00012 
 
 Cuentas: subtotal = cantidad × precio; IVA = (subtotal − descuento) × 16 %; total = subtotal − descuento + IVA + envío; saldo = total − pagado (anticipo + abonos). Con IVA, los precios se capturan **sin** IVA. Los datos del cliente se corrigen en **Clientes** (o con "Editar datos del cliente" desde la nota) y la nota sale con los datos corregidos. La nota es el comprobante de la venta; la factura se hace fuera del sistema.
 
+### Qué hace cada usuario (solo administradores)
+
+Todo lo que se hace en el sistema queda en la **bitácora** con el nombre del usuario que lo hizo: notas y ventas registradas, cambios, pagos y anulaciones, salidas de bodega, cancelaciones, correcciones de existencia, cambios a productos, listas y configuración, entradas al sistema. Pueden ser varios administradores (por ejemplo 5) y todos lo ven igual.
+
+- **Seguridad → Por usuario:** por periodo, cuántas notas registró cada usuario, cuántos pagos, salidas, cancelaciones, etc. Al tocar un usuario o un número se abre su detalle.
+- **Seguridad → Bitácora:** filtro **Usuario** y tipo de registro (por ejemplo "Venta cancelada"); cada renglón tiene "Ver" para abrir la nota o el producto.
+- **En cada nota o venta**, abajo, el **Historial**: quién la registró, la cambió, recibió pagos, la surtió o la canceló.
+- **Notas de venta:** filtro **Registró (usuario)**; cada nota dice quién la registró y, si se canceló, quién la canceló.
+
+Los perfiles y permisos de cada tipo de usuario (qué puede hacer cada quien) todavía están por definirse; hoy la bitácora la ven solo los administradores.
+
 ## 6. Para que siga funcionando a futuro
 
 1. **Una sola fuente de verdad.** Todo movimiento se registra en la app. Si alguien vuelve a "corregir" en Excel o en Sheets, el inventario deja de servir.

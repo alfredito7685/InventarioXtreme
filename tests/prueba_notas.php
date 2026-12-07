@@ -284,3 +284,26 @@ prueba('38 · Turno: si llega menos de lo que se espera, la pieza es de la venta
     confirmar_salida_venta($segundo, como('bodega'));
     igual('surtida', venta($segundo)['estado'], 'El segundo la recibe');
 });
+
+prueba('39 · Actividad por usuario: cada acción queda con quién la hizo y el admin la ve por usuario', function () {
+    $a = producto_prueba('AU1', 10, ['precio' => 100.0]);
+    $t = tarjeta_prueba();
+    q("INSERT INTO usuarios (id, nombre, usuario, pass_hash, rol, activo) VALUES (6, 'Admin Dos', 'admin2', 'x', 'admin', 1)");
+    // Usuario 1 registra la nota; el admin 6 recibe un pago y la cancela.
+    $c = cliente_prueba();
+    $n = datos_nota_de_formulario(['linea_venta_id' => linea_prueba(), 'precios' => [$a => '100'], 'iva_tasa' => '0', 'anticipo' => '50'], [$a => 1], $c);
+    $id = registrar_venta(['cuenta_pago_id' => $t] + datos_venta_nota(), [$a => 1], 1, null, 'manual', $n);
+    registrar_pago_nota($id, '20', $t, date('Y-m-d'), 6);
+    $admin2 = fila('SELECT id, nombre, usuario, email, rol FROM usuarios WHERE id = 6');
+    cancelar_venta($id, $admin2, 'EL CLIENTE YA NO QUISO');
+
+    $act = array_column(actividad_por_usuario(date('Y-m-d'), date('Y-m-d')), null, 'id');
+    igual(1, $act[1]['col']['Ventas y notas'], 'El usuario 1 registró una nota');
+    igual(1, $act[6]['col']['Pagos'], 'Admin Dos registró un pago');
+    igual(1, $act[6]['col']['Canceladas'], 'Admin Dos canceló una');
+    $h = filas("SELECT tipo, usuario_id, detalle FROM bitacora WHERE entidad = 'venta' AND entidad_id = ? ORDER BY id", [$id]);
+    igual(['venta_alta', 'nota_pago', 'venta_cancelada'], array_column($h, 'tipo'), 'Historial de la nota en orden');
+    igual([1, 6, 6], array_map('intval', array_column($h, 'usuario_id')), 'Cada acción con su usuario');
+    afirmar(str_contains($h[2]['detalle'], 'Admin Dos canceló la nota'), 'El detalle dice quién canceló la nota');
+    igual('?p=venta&id=' . $id, liga_entidad_bitacora('venta', $id), 'Liga a la nota desde la bitácora');
+});

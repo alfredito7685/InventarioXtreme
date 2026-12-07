@@ -19,7 +19,7 @@ $q = is_scalar($_GET['q'] ?? null) ? (string)$_GET['q'] : '';
 <div class="barra-herramientas">
   <form method="get" class="buscador-escaneo" role="search">
     <input type="hidden" name="p" value="notas">
-    <?php foreach (['estado', 'cliente'] as $k): if (!is_scalar($_GET[$k] ?? null) || (string)$_GET[$k] === '') continue; ?>
+    <?php foreach (['estado', 'cliente', 'registro'] as $k): if (!is_scalar($_GET[$k] ?? null) || (string)$_GET[$k] === '') continue; ?>
       <input type="hidden" name="<?= $k ?>" value="<?= e((string)$_GET[$k]) ?>">
     <?php endforeach; ?>
     <input type="search" name="q" value="<?= e($q) ?>" placeholder="Folio, cliente o RFC" autocomplete="off">
@@ -38,7 +38,8 @@ $q = is_scalar($_GET['q'] ?? null) ? (string)$_GET['q'] : '';
     <tr data-href="?p=venta&amp;id=<?= $id ?>" class="<?= $n['estado'] === 'cancelada' ? 'fila-inactiva' : '' ?>">
       <td class="celda-principal"><a href="?p=venta&amp;id=<?= $id ?>" class="mono fuerte"><?= e($n['folio']) ?></a>
         <?php if ($n['condiciones']): ?><div class="mov-sub"><?= e($n['condiciones']) ?></div><?php endif; ?></td>
-      <td data-etiqueta="Cliente"><?= e($n['cliente'] ?? '—') ?><?php if ($n['vendedor']): ?><div class="mov-sub">Vendió: <?= e($n['vendedor']) ?></div><?php endif; ?></td>
+      <td data-etiqueta="Cliente"><?= e($n['cliente'] ?? '—') ?><?php if ($n['vendedor']): ?><div class="mov-sub">Vendió: <?= e($n['vendedor']) ?></div><?php endif; ?>
+        <div class="mov-sub">Registró: <?= e($n['registro'] ?? '—') ?><?php if ($n['cancelo']): ?> · <span class="rojo">Canceló: <?= e($n['cancelo']) ?></span><?php endif; ?></div></td>
       <td data-etiqueta="Día"><?= e(date('d/m/Y', strtotime($n['fecha_venta']))) ?></td>
       <td data-etiqueta="Estado"><span class="chip chip-mini chip-estado-<?= e($n['estado']) ?>"><?= e(etiqueta_estado_venta($n['estado'])) ?></span><?php if ($n['es_apartado']): ?> <span class="chip chip-mini chip-apartado">Apartado</span><?php endif; ?></td>
       <td data-etiqueta="Piezas" class="num"><?= (int)$n['piezas'] ?></td>

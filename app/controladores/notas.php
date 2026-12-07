@@ -26,6 +26,8 @@ function pagina_notas(string $metodo): void
     if ($estado !== '') { $w[] = 'v.estado = ?'; $par[] = $estado; }
     $cli = entero($_GET['cliente'] ?? 0);
     if ($cli) { $w[] = 'v.cliente_id = ?'; $par[] = $cli; }
+    $reg = entero($_GET['registro'] ?? 0);
+    if ($reg) { $w[] = 'v.registrada_por = ?'; $par[] = $reg; }
     $q = is_string($_GET['q'] ?? null) ? trim($_GET['q']) : '';
     if ($q !== '') {
         $w[] = '(v.folio LIKE ? OR c.nombre LIKE ? OR c.rfc LIKE ?)';
@@ -35,10 +37,11 @@ function pagina_notas(string $metodo): void
     $pg = paginar(
         "SELECT COUNT(*) FROM ventas v LEFT JOIN clientes c ON c.id = v.cliente_id WHERE $where",
         "SELECT v.id, v.folio, v.estado, v.es_apartado, v.fecha_venta, v.condiciones, v.costo_envio, v.descuento, v.iva_tasa, v.anticipo,
-                c.nombre cliente, tv.nombre vendedor,
+                c.nombre cliente, tv.nombre vendedor, ur.nombre registro, uc.nombre cancelo,
                 (SELECT COALESCE(SUM(vp.cantidad * COALESCE(vp.precio_unitario, 0)), 0) FROM venta_partidas vp WHERE vp.venta_id = v.id) subtotal,
                 (SELECT COALESCE(SUM(vp.cantidad), 0) FROM venta_partidas vp WHERE vp.venta_id = v.id) piezas
            FROM ventas v LEFT JOIN clientes c ON c.id = v.cliente_id LEFT JOIN trabajadores tv ON tv.id = v.vendedor_id
+                LEFT JOIN usuarios ur ON ur.id = v.registrada_por LEFT JOIN usuarios uc ON uc.id = v.cancelada_por
           WHERE $where ORDER BY v.id DESC",
         $par, 25
     );
@@ -48,6 +51,7 @@ function pagina_notas(string $metodo): void
         'filtros' => [
             ['nombre' => 'estado', 'etiqueta' => 'Estado', 'opciones' => ESTADOS_VENTA],
             ['nombre' => 'cliente', 'etiqueta' => 'Cliente', 'opciones' => todos_lista('cliente')],
+            ['nombre' => 'registro', 'etiqueta' => 'Registró (usuario)', 'opciones' => array_column(filas('SELECT id, nombre FROM usuarios ORDER BY nombre'), 'nombre', 'id')],
         ],
     ]);
 }

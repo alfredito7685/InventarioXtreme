@@ -38,8 +38,7 @@ $q = is_scalar($_GET['q'] ?? null) ? (string)$_GET['q'] : '';
     <ul>
       <li><strong>Administrador:</strong> todo, incluso cuentas, seguridad, configuración, cancelar ventas, deshacer movimientos, corregir existencias y aprobar conteos físicos.</li>
       <li><strong>Compras:</strong> panel, productos con costo y precio, entradas, registrar ventas, listas, por resurtir, órdenes de compra, alertas y mínimos sugeridos.</li>
-      <li><strong>Bodega:</strong> panel con sus números, entradas, salidas, devoluciones, dañados, registrar y validar ventas y conteo físico (lo aprueba un administrador).</li>
-      <li><strong>Paquetería:</strong> validar ventas en la puerta, empacar y despachar.</li>
+      <li><strong>Bodega y Paquetería (vista operativa):</strong> solo Pedidos (escanear y validar, empacar y despachar) y Conteo físico (las diferencias las aprueba un administrador).</li>
     </ul>
   </details>
 </section>

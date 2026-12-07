@@ -3,10 +3,11 @@ $info = [
     'entrada' => ['Entrada', 'Llega mercancía: suma al stock.'],
     'salida' => ['Salida', 'Se vende o se surte: resta del stock. Un kit descuenta cada pieza.'],
     'devolucion' => ['Devolución', 'Regresa un producto vendido: suma al stock.'],
-    'ajuste' => ['Corrección (conteo)','Escanea y escribe cuántas hay físicamente. La app corrige la diferencia.'],
+    'ajuste' => ['Corregir existencia', 'Solo administrador: escanea un producto y escribe cuántas hay; la app corrige la diferencia al momento. Para revisar un pasillo o sección completa usa Conteo físico.'],
     'chequeo' => ['Chequeo', 'Solo revisa si el producto es el correcto. No cambia el stock.'],
 ];
 ?>
+<?php parcial('pestanas_grupo', ['grupo' => 'escanear', 'actual' => 'escanear']); ?>
 <div id="escaner" data-puede-crear="<?= puede('editar_producto') ? '1' : '0' ?>" data-puede-deshacer="<?= puede('deshacer') ? '1' : '0' ?>">
   <div class="modos" role="tablist">
     <?php foreach ($modos as $i => $m): ?>

@@ -2,9 +2,15 @@
 declare(strict_types=1);
 
 // Qué puede hacer cada rol. Para cambiar permisos, edita solo esta lista.
+// Por ahora hay dos vistas (los perfiles definitivos están por decidirse):
+//   - Administrador: todo, incluido dinero, utilidad, seguridad y corrección de existencias.
+//   - Operativa (bodega y paquetería): solo escanear pedidos (validar, empacar, despachar) y conteo físico.
+//   Compras se queda como estaba mientras se decide su perfil.
 // Matriz de la sección 4 (fase 2). 'ajuste' (Corrección) es solo de admin: bodega usa Conteo físico,
 // que propone correcciones y las deja pendientes hasta que un admin las aprueba ('conteo_aprobar').
 // 'costos' = ver y editar costo y precio, y las cifras en dinero del panel.
+const VISTA_OPERATIVA = ['ver', 'chequeo', 'ventas_validar', 'ventas_empacar_despachar', 'conteo'];
+
 const PERMISOS = [
     'admin' => ['ver', 'entrada', 'salida', 'devolucion', 'ajuste', 'chequeo', 'editar_producto',
                 'alertas', 'reglas', 'sugeridos', 'historial', 'importar', 'usuarios', 'deshacer', 'listas', 'danado',
@@ -13,9 +19,8 @@ const PERMISOS = [
                 'full_planear', 'full_preparar', 'costos', 'conteo', 'conteo_aprobar', 'compras', 'resurtir'],
     'compras' => ['ver', 'entrada', 'chequeo', 'editar_producto', 'alertas', 'reglas', 'sugeridos', 'historial', 'listas', 'resurtir',
                   'dashboard', 'ventas_registrar', 'ligar_publicaciones', 'full_planear', 'costos', 'compras'],
-    'bodega' => ['ver', 'entrada', 'salida', 'devolucion', 'chequeo', 'alertas', 'historial', 'deshacer', 'danado',
-                 'dashboard', 'ventas_registrar', 'ventas_validar', 'ventas_empacar_despachar', 'full_preparar', 'conteo', 'resurtir'],
-    'paqueteria' => ['ver', 'salida', 'chequeo', 'ventas_validar', 'ventas_empacar_despachar'],
+    'bodega' => VISTA_OPERATIVA,
+    'paqueteria' => VISTA_OPERATIVA,
 ];
 
 /** ¿Tiene al menos uno de estos permisos? */

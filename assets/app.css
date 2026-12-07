@@ -619,3 +619,7 @@ textarea[name="nota_leyenda"]::placeholder,
 .nota-apartado input { margin-top: .2rem; }
 .chip.chip-verde { background: var(--verde-claro); color: var(--verde); }
 .lista-turno { margin: .3rem 0 0 1.1rem; }
+
+/* Campanita de alertas (arriba, junto al usuario) y pestañas de secciones agrupadas */
+.campana { position: relative; text-decoration: none; font-size: 1.1rem; margin-right: .5rem; }
+.campana .chip-rojo { position: absolute; top: -.45rem; right: -.7rem; font-size: .68rem; padding: 0 .35rem; }

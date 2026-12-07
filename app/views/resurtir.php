@@ -2,6 +2,7 @@
 /** Por resurtir: productos en su mínimo o agotados. */
 $puede_editar = puede('editar_producto');
 ?>
+<?php parcial('pestanas_grupo', ['grupo' => 'resurtir', 'actual' => 'resurtir']); ?>
 <div class="titulo-fila">
   <h1>Por resurtir</h1>
   <div class="acciones">

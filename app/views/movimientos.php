@@ -21,6 +21,7 @@ $campos_motivo = function (string $nombre_grupo) { ?>
   </div>
 <?php };
 ?>
+<?php parcial('pestanas_grupo', ['grupo' => 'escanear', 'actual' => $clave]); ?>
 <div class="titulo-fila">
   <h1><?= e($cfg['titulo']) ?></h1>
 </div>

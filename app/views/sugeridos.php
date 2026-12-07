@@ -1,3 +1,4 @@
+<?php parcial('pestanas_grupo', ['grupo' => 'resurtir', 'actual' => 'sugeridos']); ?>
 <h1>Stock mínimo sugerido</h1>
 <p class="sutil">Calculado con la venta real de los últimos <?= (int)$dias ?> días × <?= (int)$reab ?> días de reabasto + 20% de seguridad.
 Solo aparecen productos con ventas cuyo mínimo actual es distinto del sugerido. Revisa y aplica los que te convenzan.</p>

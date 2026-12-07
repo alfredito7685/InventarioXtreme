@@ -107,12 +107,22 @@ Pónganla en un **subdominio propio**, por ejemplo `inventario.xtremechiwas.com`
 
 ## 5. Roles
 
+Por ahora hay **dos vistas** (los perfiles definitivos se deciden después):
+
+- **Administrador:** todo, incluido el dinero (costos, precios, utilidad), seguridad y bitácora, y corregir existencias.
+- **Operativa (Bodega y Paquetería):** en el menú solo ven **Pedidos** (escanear y validar, empacar y despachar) y **Conteo físico**. Al entrar van directo a Pedidos.
+
+Cómo está organizado el menú:
+
+- **Escanear** tiene adentro sus pestañas: Escanear, Entradas, Devoluciones y Dañados (ya no están sueltas en el menú). En Escanear, "Corregir existencia" es solo del administrador y corrige un producto al momento; para revisar un pasillo o sección completa se usa **Conteo físico**, que deja las correcciones pendientes de aprobar.
+- **Por resurtir** tiene adentro la pestaña **Mínimos sugeridos**.
+- **Alertas** es la **campanita** de arriba, con el número de alertas abiertas.
+
 | Rol | Puede |
 |---|---|
 | Administrador | Todo: correcciones, aprobar conteos, cancelar ventas, usuarios, seguridad, configuración, integraciones y llaves de la API, importar, deshacer cualquier movimiento |
 | Compras | Ver, entradas, chequeo, crear y editar productos, costos, alertas y reglas, mínimos sugeridos, por resurtir, compras, registrar ventas y notas de venta (y sus clientes), ligar publicaciones, planear envíos a Full, panel |
-| Bodega | Entradas, salidas, devoluciones, dañados, conteo físico, chequeo, ver alertas, deshacer lo propio (15 min), registrar ventas y notas de venta (y sus clientes), validar, empacar y despachar ventas, preparar envíos a Full y retornos, por resurtir, panel |
-| Paquetería | Salidas, chequeo, validar, empacar y despachar ventas |
+| Bodega y Paquetería (vista operativa) | Pedidos: validar (escanear), empacar y despachar; conteo físico (las diferencias las aprueba un administrador) |
 
 Para cambiar permisos, editen solo la lista `PERMISOS` en `app/permisos.php`.
 

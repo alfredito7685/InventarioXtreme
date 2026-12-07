@@ -6,9 +6,9 @@
 --   2 · Evidencias por Telegram: 6 fotos por paquete (3 al bajar el pedido, 3 al empacar) y las de
 --       las devoluciones. Solo se guarda el file_id de Telegram; la foto se descarga al abrirla.
 --       Sesiones del bot, códigos de un solo uso (ligar cuenta / mandar evidencia) y chats desconocidos.
---   3 · Líneas: una línea (HUMAREX, AIRVENTURE…) agrupa varias marcas. catalogo acepta el grupo 'linea' y
---       cada marca puede apuntar a su línea (padre_id). El producto sigue guardando solo marca_id: la línea
---       sale de la marca. Las marcas actuales quedan sin línea (el administrador las asigna).
+--   3 · Submarcas: cada marca puede tener submarcas (UMAREX → WALTHER, COLT…). catalogo acepta el grupo
+--       'submarca', que apunta a su marca con padre_id, y el producto guarda su submarca (opcional) en
+--       submarca_id. Las marcas y productos actuales no cambian: quedan sin submarca.
 --
 -- Correr DESPUÉS de la 010. Se puede correr dos veces sin dañar nada.
 -- Cómo correrla en Hostinger:
@@ -129,9 +129,9 @@ INSERT IGNORE INTO ajustes_app (clave, valor) VALUES
  ('evidencias_dias_locales', '90'),            -- días que se guardan las copias locales de las fotos
  ('exigir_evidencia_empaque', '0');            -- 1: no se marca entregado sin las 3 fotos de empaque
 
--- ---------- 3 · Líneas de marcas ----------
-SET @s = IF((SELECT COLUMN_TYPE FROM information_schema.COLUMNS WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'catalogo' AND COLUMN_NAME = 'grupo') NOT LIKE '%linea%',
-  'ALTER TABLE catalogo MODIFY grupo ENUM(''marca'',''color'',''tipo'',''linea'') NOT NULL', 'DO 0');
+-- ---------- 3 · Submarcas ----------
+SET @s = IF((SELECT COLUMN_TYPE FROM information_schema.COLUMNS WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'catalogo' AND COLUMN_NAME = 'grupo') NOT LIKE '%submarca%',
+  'ALTER TABLE catalogo MODIFY grupo ENUM(''marca'',''color'',''tipo'',''submarca'') NOT NULL', 'DO 0');
 PREPARE m FROM @s; EXECUTE m; DEALLOCATE PREPARE m;
 SET @s = IF((SELECT COUNT(*) FROM information_schema.COLUMNS WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'catalogo' AND COLUMN_NAME = 'padre_id') = 0,
   'ALTER TABLE catalogo ADD COLUMN padre_id INT UNSIGNED NULL AFTER grupo', 'DO 0');
@@ -142,8 +142,8 @@ PREPARE m FROM @s; EXECUTE m; DEALLOCATE PREPARE m;
 SET @s = IF((SELECT COUNT(*) FROM information_schema.TABLE_CONSTRAINTS WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'catalogo' AND CONSTRAINT_NAME = 'fk_catalogo_padre') = 0,
   'ALTER TABLE catalogo ADD CONSTRAINT fk_catalogo_padre FOREIGN KEY (padre_id) REFERENCES catalogo(id)', 'DO 0');
 PREPARE m FROM @s; EXECUTE m; DEALLOCATE PREPARE m;
--- La llave única pasa de (grupo, valor) a (grupo, padre_id, valor): COLT puede estar en dos líneas.
--- (Varias marcas sin línea con el mismo nombre las impide el código, porque la llave acepta varios NULL.)
+-- La llave única pasa de (grupo, valor) a (grupo, padre_id, valor): la misma submarca puede estar en dos marcas.
+-- (Dos marcas con el mismo nombre, que tienen padre NULL, las impide el código: la llave acepta varios NULL.)
 SET @s = IF((SELECT COUNT(*) FROM information_schema.STATISTICS WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'catalogo' AND INDEX_NAME = 'grupo_padre_valor') = 0,
   'ALTER TABLE catalogo ADD UNIQUE KEY grupo_padre_valor (grupo, padre_id, valor)', 'DO 0');
 PREPARE m FROM @s; EXECUTE m; DEALLOCATE PREPARE m;
@@ -151,8 +151,10 @@ SET @s = IF((SELECT COUNT(*) FROM information_schema.STATISTICS WHERE TABLE_SCHE
   'ALTER TABLE catalogo DROP INDEX grupo_valor', 'DO 0');
 PREPARE m FROM @s; EXECUTE m; DEALLOCATE PREPARE m;
 
--- Alertas: el alcance acepta "linea" (todas las marcas de una línea).
-SET @s = IF((SELECT COLUMN_TYPE FROM information_schema.COLUMNS WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'reglas_alerta' AND COLUMN_NAME = 'alcance') LIKE 'enum%'
-            AND (SELECT COLUMN_TYPE FROM information_schema.COLUMNS WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'reglas_alerta' AND COLUMN_NAME = 'alcance') NOT LIKE '%linea%',
-  'ALTER TABLE reglas_alerta MODIFY alcance ENUM(''todos'',''marca'',''sku'',''linea'') NOT NULL DEFAULT ''todos''', 'DO 0');
+-- Producto: submarca opcional (siempre de su marca; lo valida la app).
+SET @s = IF((SELECT COUNT(*) FROM information_schema.COLUMNS WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'productos' AND COLUMN_NAME = 'submarca_id') = 0,
+  'ALTER TABLE productos ADD COLUMN submarca_id INT UNSIGNED NULL AFTER marca_id, ADD INDEX submarca_id (submarca_id)', 'DO 0');
+PREPARE m FROM @s; EXECUTE m; DEALLOCATE PREPARE m;
+SET @s = IF((SELECT COUNT(*) FROM information_schema.TABLE_CONSTRAINTS WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'productos' AND CONSTRAINT_NAME = 'fk_productos_submarca') = 0,
+  'ALTER TABLE productos ADD CONSTRAINT fk_productos_submarca FOREIGN KEY (submarca_id) REFERENCES catalogo(id)', 'DO 0');
 PREPARE m FROM @s; EXECUTE m; DEALLOCATE PREPARE m;

@@ -30,11 +30,11 @@ CREATE TABLE intentos_login (
   INDEX (usuario, creado)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
--- Catálogos que se eligen de una lista (marca, color, tipo). No se borra lo que ya se usa: se desactiva.
+-- Catálogos que se eligen de una lista (marca, submarca, color, tipo). No se borra lo que ya se usa: se desactiva.
 CREATE TABLE catalogo (
   id INT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
-  grupo ENUM('marca','color','tipo','linea') NOT NULL,
-  padre_id INT UNSIGNED NULL,                  -- marca: su línea (011). NULL = marca sin línea
+  grupo ENUM('marca','color','tipo','submarca') NOT NULL,
+  padre_id INT UNSIGNED NULL,                  -- submarca: su marca (011). NULL en los demás grupos
   valor VARCHAR(100) NOT NULL,
   activo TINYINT(1) NOT NULL DEFAULT 1,
   UNIQUE KEY grupo_padre_valor (grupo, padre_id, valor),   -- el código impide repetir nombre con padre NULL
@@ -70,6 +70,7 @@ CREATE TABLE productos (
   sku VARCHAR(80) NULL UNIQUE,              -- opcional; único cuando existe (conviene el mismo SKU que en Mercado Libre)
   nombre VARCHAR(255) NOT NULL DEFAULT '',
   marca_id INT UNSIGNED NULL,
+  submarca_id INT UNSIGNED NULL,               -- opcional; siempre una submarca de su marca (011)
   color_id INT UNSIGNED NULL,
   tipo_id INT UNSIGNED NULL,
   ubicacion_id INT UNSIGNED NULL,
@@ -88,11 +89,13 @@ CREATE TABLE productos (
   INDEX nombre (nombre(60)),
   INDEX (stock),
   INDEX marca_id (marca_id),
+  INDEX submarca_id (submarca_id),
   INDEX color_id (color_id),
   INDEX tipo_id (tipo_id),
   INDEX ubicacion_id (ubicacion_id),
   INDEX proveedor_id (proveedor_id),
   CONSTRAINT fk_productos_marca FOREIGN KEY (marca_id) REFERENCES catalogo(id),
+  CONSTRAINT fk_productos_submarca FOREIGN KEY (submarca_id) REFERENCES catalogo(id),
   CONSTRAINT fk_productos_color FOREIGN KEY (color_id) REFERENCES catalogo(id),
   CONSTRAINT fk_productos_tipo FOREIGN KEY (tipo_id) REFERENCES catalogo(id),
   CONSTRAINT fk_productos_ubicacion FOREIGN KEY (ubicacion_id) REFERENCES ubicaciones(id),
@@ -461,7 +464,7 @@ CREATE TABLE reglas_alerta (
   nombre VARCHAR(120) NOT NULL,
   tipo ENUM('stock_minimo','agotado','stock_menor_a','ajuste_grande','baja_acelerada','sin_movimiento',
             'full_cobertura_baja','full_minimo','full_agotado','full_no_disponible','full_diferencia_recepcion','full_sin_stock_bodega') NOT NULL,
-  alcance ENUM('todos','marca','sku','linea') NOT NULL DEFAULT 'todos',
+  alcance ENUM('todos','marca','sku') NOT NULL DEFAULT 'todos',
   alcance_valor VARCHAR(120) NULL,
   umbral DECIMAL(10,2) NULL,
   roles VARCHAR(100) NOT NULL DEFAULT 'admin,compras',

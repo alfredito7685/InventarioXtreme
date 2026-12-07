@@ -27,12 +27,12 @@ $pisos_form = array_values(array_unique(array_column($opciones['ubicaciones'], '
     <input name="nombre" value="<?= e($v('nombre')) ?>" required maxlength="255" placeholder="Ej. Audífonos inalámbricos" autofocus>
   </label>
 
-  <?php foreach (['linea' => 'Línea', 'marca' => 'Marca', 'color' => 'Color', 'tipo' => 'Tipo'] as $g => $txt): ?>
+  <?php foreach (['marca' => 'Marca', 'submarca' => 'Submarca', 'color' => 'Color', 'tipo' => 'Tipo'] as $g => $txt): ?>
     <label><?= e($txt) ?> <span class="sutil">(opcional)</span>
       <select name="<?= $g ?>_id" data-catalogo="<?= $g ?>">
         <option value="">Sin <?= e(mb_strtolower($txt)) ?></option>
         <?php foreach ($opciones[$g] as $id => $t): ?>
-          <option value="<?= (int)$id ?>" <?= $v($g . '_id') === (string)$id ? 'selected' : '' ?> <?= $g === 'marca' ? 'data-linea="' . (int)($opciones['marca_linea'][$id] ?? 0) . '"' : '' ?>><?= e($t) ?></option>
+          <option value="<?= (int)$id ?>" <?= $v($g . '_id') === (string)$id ? 'selected' : '' ?><?= $g === 'submarca' ? ' data-marca="' . (int)($opciones['marca_de_submarca'][$id] ?? 0) . '"' : '' ?>><?= e($t) ?></option>
         <?php endforeach; ?>
         <?php if ($puede_listas): ?><option value="__nueva">+ Agregar nueva…</option><?php endif; ?>
       </select>

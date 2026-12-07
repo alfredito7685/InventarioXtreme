@@ -3,8 +3,9 @@
 $es_ubic = $tab === 'ubicacion';
 $singular = $es_ubic ? 'ubicación' : mb_strtolower(GRUPOS_CATALOGO[$tab][0]);
 $es_marca = $tab === 'marca';
-$es_linea = $tab === 'linea';
-$extra_col = $es_marca || $es_linea ? 1 : 0;
+$es_sub = $tab === 'submarca';
+$marca_get = entero($_GET['marca'] ?? 0);
+$extra_col = $es_marca || $es_sub ? 1 : 0;
 ?>
 <h1>Listas</h1>
 <p class="sutil">Lo que se elige al capturar, sin tener que teclearlo. Lo que ya se usa no se borra: se desactiva y deja de salir al capturar, pero se conserva en los productos y en el historial.</p>
@@ -24,8 +25,8 @@ $extra_col = $es_marca || $es_linea ? 1 : 0;
       <datalist id="lista-pisos"><?php foreach ($pisos as $piso): ?><option value="<?= e($piso) ?>"><?php endforeach; ?></datalist>
       <label>Anaquel o sección <input name="seccion" maxlength="40" placeholder="A1 (opcional)"></label>
     <?php else: ?>
-      <?php if ($es_marca): ?>
-        <label>Línea <select name="padre_id"><option value="">Sin línea</option><?php foreach ($lineas as $lid => $lt): ?><option value="<?= (int)$lid ?>" <?= (string)($_GET['linea'] ?? '') === (string)$lid ? 'selected' : '' ?>><?= e($lt) ?></option><?php endforeach; ?></select></label>
+      <?php if ($es_sub): ?>
+        <label>Marca <select name="padre_id" required><option value="">Elige la marca</option><?php foreach ($marcas as $mid => $mt): ?><option value="<?= (int)$mid ?>" <?= $marca_get === (int)$mid ? 'selected' : '' ?>><?= e($mt) ?></option><?php endforeach; ?></select></label>
       <?php endif; ?>
       <label class="campo-crece"><?= e(GRUPOS_CATALOGO[$tab][0]) ?> <input name="valor" required maxlength="100" placeholder="Nombre"></label>
     <?php endif; ?>
@@ -37,9 +38,9 @@ $extra_col = $es_marca || $es_linea ? 1 : 0;
   <form method="get" class="buscador-escaneo" role="search">
     <input type="hidden" name="p" value="listas"><input type="hidden" name="tab" value="<?= e($tab) ?>">
     <input type="search" name="q" value="<?= e(is_scalar($_GET['q'] ?? null) ? $_GET['q'] : '') ?>" placeholder="Buscar en <?= e(mb_strtolower(PESTANAS_LISTAS[$tab])) ?>">
-    <?php if ($es_marca): $lf = (string)($_GET['linea'] ?? ''); ?>
-      <select name="linea" aria-label="Línea" onchange="this.form.submit()"><option value="">Todas las líneas</option><option value="sin" <?= $lf === 'sin' ? 'selected' : '' ?>>Sin línea</option>
-        <?php foreach ($lineas as $lid => $lt): ?><option value="<?= (int)$lid ?>" <?= $lf === (string)$lid ? 'selected' : '' ?>><?= e($lt) ?></option><?php endforeach; ?></select>
+    <?php if ($es_sub): ?>
+      <select name="marca" aria-label="Marca" onchange="this.form.submit()"><option value="">Todas las marcas</option>
+        <?php foreach ($marcas as $mid => $mt): ?><option value="<?= (int)$mid ?>" <?= $marca_get === (int)$mid ? 'selected' : '' ?>><?= e($mt) ?></option><?php endforeach; ?></select>
     <?php endif; ?>
     <button class="btn">Buscar</button>
   </form>
@@ -49,7 +50,7 @@ $extra_col = $es_marca || $es_linea ? 1 : 0;
 <table class="tabla tabla-responsiva">
   <thead><tr>
     <?php if ($es_ubic): ?><th>Piso</th><th>Anaquel o sección</th><?php else: ?><th><?= e(GRUPOS_CATALOGO[$tab][0]) ?></th><?php endif; ?>
-    <?php if ($es_marca): ?><th>Línea</th><?php elseif ($es_linea): ?><th class="num">Marcas</th><?php endif; ?>
+    <?php if ($es_sub): ?><th>Marca</th><?php elseif ($es_marca): ?><th class="num">Submarcas</th><?php endif; ?>
     <th class="num">Productos</th><th>Estado</th><th></th>
   </tr></thead>
   <tbody>
@@ -78,17 +79,16 @@ $extra_col = $es_marca || $es_linea ? 1 : 0;
       <?php else: ?>
         <td data-etiqueta="Nombre" class="celda-principal"><strong><?= e($r['valor']) ?></strong></td>
       <?php endif; ?>
-      <?php if ($es_marca): ?>
-        <td data-etiqueta="Línea">
-          <form method="post" action="?p=listas&amp;tab=marca" class="en-linea"><?= campo_csrf() ?><input type="hidden" name="accion" value="mover"><input type="hidden" name="id" value="<?= $id ?>">
-            <select name="padre_id" aria-label="Línea de <?= e($r['valor']) ?>" onchange="this.form.submit()">
-              <option value="">Sin línea</option>
-              <?php foreach ($lineas as $lid => $lt): ?><option value="<?= (int)$lid ?>" <?= (int)$r['padre_id'] === (int)$lid ? 'selected' : '' ?>><?= e($lt) ?></option><?php endforeach; ?>
+      <?php if ($es_sub): ?>
+        <td data-etiqueta="Marca">
+          <form method="post" action="?p=listas&amp;tab=submarca" class="en-linea"><?= campo_csrf() ?><input type="hidden" name="accion" value="mover"><input type="hidden" name="id" value="<?= $id ?>">
+            <select name="padre_id" aria-label="Marca de <?= e($r['valor']) ?>" onchange="if (confirm('¿Pasar la submarca a otra marca? Sus productos se van con ella.')) this.form.submit(); else this.value = this.dataset.antes;" data-antes="<?= (int)$r['padre_id'] ?>">
+              <?php foreach ($marcas as $mid => $mt): ?><option value="<?= (int)$mid ?>" <?= (int)$r['padre_id'] === (int)$mid ? 'selected' : '' ?>><?= e($mt) ?></option><?php endforeach; ?>
             </select><noscript><button class="btn btn-chico">Mover</button></noscript>
           </form>
         </td>
-      <?php elseif ($es_linea): ?>
-        <td data-etiqueta="Marcas" class="num"><a href="?p=listas&amp;tab=marca&amp;linea=<?= $id ?>"><?= (int)$r['marcas'] ?></a></td>
+      <?php elseif ($es_marca): ?>
+        <td data-etiqueta="Submarcas" class="num"><a href="?p=listas&amp;tab=submarca&amp;marca=<?= $id ?>"><?= (int)$r['submarcas'] ?></a></td>
       <?php endif; ?>
       <td data-etiqueta="Productos" class="num">
         <?php if ((int)$r['usos'] > 0): ?>

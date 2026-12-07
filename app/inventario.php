@@ -3,21 +3,21 @@ declare(strict_types=1);
 
 /* ---------- Lectura de productos ---------- */
 
-// Campos y uniones para leer un producto con sus catálogos. 'linea' (de la marca), 'marca', 'color', 'tipo_producto',
+// Campos y uniones para leer un producto con sus catálogos. 'marca', 'submarca', 'color', 'tipo_producto',
 // 'piso' y 'seccion' salen de las listas; el producto solo guarda los id.
-const SQL_PRODUCTO_CAMPOS = 'p.*, li.valor linea, mc.padre_id linea_id, mc.valor marca, co.valor color, ti.valor tipo_producto, ub.piso, ub.seccion';
+const SQL_PRODUCTO_CAMPOS = 'p.*, mc.valor marca, sm.valor submarca, co.valor color, ti.valor tipo_producto, ub.piso, ub.seccion';
 const SQL_PRODUCTO_UNIONES = ' LEFT JOIN catalogo mc ON mc.id = p.marca_id'
-    . ' LEFT JOIN catalogo li ON li.id = mc.padre_id'
+    . ' LEFT JOIN catalogo sm ON sm.id = p.submarca_id'
     . ' LEFT JOIN catalogo co ON co.id = p.color_id'
     . ' LEFT JOIN catalogo ti ON ti.id = p.tipo_id'
     . ' LEFT JOIN ubicaciones ub ON ub.id = p.ubicacion_id';
 // Código principal que se muestra en las listas: el primer UPC; si no hay, el interno; si no, otro.
 const SQL_CODIGO_PRINCIPAL = "(SELECT c.codigo FROM codigos c WHERE c.producto_id = p.id ORDER BY FIELD(c.tipo, 'upc', 'interno', 'otro'), c.id LIMIT 1)";
 
-/** "línea · marca · color · tipo" (lo que exista). */
+/** "marca · submarca · color · tipo" (lo que exista). */
 function descripcion_producto(array $p): string
 {
-    return implode(' · ', array_filter([$p['linea'] ?? null, $p['marca'] ?? null, $p['color'] ?? null, $p['tipo_producto'] ?? null],
+    return implode(' · ', array_filter([$p['marca'] ?? null, $p['submarca'] ?? null, $p['color'] ?? null, $p['tipo_producto'] ?? null],
         fn($x) => $x !== null && $x !== ''));
 }
 
@@ -68,7 +68,7 @@ function buscar_productos(string $texto, int $limite = 20): array
     $like = patron_like($texto);
     return filas(
         'SELECT ' . SQL_PRODUCTO_CAMPOS . ' FROM productos p' . SQL_PRODUCTO_UNIONES . '
-          WHERE p.activo = 1 AND (p.nombre LIKE ? OR mc.valor LIKE ? OR li.valor LIKE ? OR p.sku LIKE ?
+          WHERE p.activo = 1 AND (p.nombre LIKE ? OR mc.valor LIKE ? OR sm.valor LIKE ? OR p.sku LIKE ?
                 OR EXISTS (SELECT 1 FROM codigos c WHERE c.producto_id = p.id AND c.codigo LIKE ?))
           ORDER BY p.nombre
           LIMIT ' . max(1, min(100, $limite)),
@@ -246,17 +246,15 @@ function datos_producto_de_formulario(array $post, ?array $actual): array
     $min_txt = trim((string)($post['stock_min'] ?? ''));
     if ($min_txt !== '' && (!is_numeric($min_txt) || (int)$min_txt < 0)) throw new RuntimeException('El aviso de mínimo debe ser un número de 0 en adelante.');
     $min = $min_txt === '' ? null : (int)$min_txt;
-    $marca_id = id_catalogo_valido($post['marca_id'] ?? '', 'marca', $actual ? (int)$actual['marca_id'] : null);
-    // La línea no se guarda en el producto: sale de la marca. Si se eligió una, la marca debe ser de esa línea.
-    $linea_id = entero($post['linea_id'] ?? 0);
-    if ($linea_id > 0) {
-        if (!$marca_id) throw new RuntimeException('Elige la marca dentro de la línea (la línea se guarda a través de su marca).');
-        if ((int)valor('SELECT padre_id FROM catalogo WHERE id = ?', [$marca_id]) !== $linea_id) throw new RuntimeException('Esa marca no es de la línea elegida.');
-    }
+    // La submarca es opcional y siempre de su marca; si solo se eligió la submarca, la marca sale de ella.
+    [$marca_id, $submarca_id] = cuadrar_marca_submarca(
+        id_catalogo_valido($post['marca_id'] ?? '', 'marca', $actual ? (int)$actual['marca_id'] : null),
+        id_catalogo_valido($post['submarca_id'] ?? '', 'submarca', $actual ? (int)($actual['submarca_id'] ?? 0) : null));
     return [
         'nombre' => $nombre,
         'sku' => $sku === '' ? null : $sku,
         'marca_id' => $marca_id,
+        'submarca_id' => $submarca_id,
         'color_id' => id_catalogo_valido($post['color_id'] ?? '', 'color', $actual ? (int)$actual['color_id'] : null),
         'tipo_id' => id_catalogo_valido($post['tipo_id'] ?? '', 'tipo', $actual ? (int)$actual['tipo_id'] : null),
         'ubicacion_id' => id_ubicacion_valido($post['ubicacion_id'] ?? '', $actual ? (int)$actual['ubicacion_id'] : null),
@@ -291,8 +289,9 @@ function alta_producto(array $d, array $codigos): int
     $pdo->beginTransaction();
     try {
         validar_sku($d['sku'], null);
-        q('INSERT INTO productos (sku, nombre, marca_id, color_id, tipo_id, ubicacion_id, proveedor_id, stock_min, costo, precio, colchon_global, es_kit, activo) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,1)',
-            [$d['sku'], $d['nombre'], $d['marca_id'], $d['color_id'], $d['tipo_id'], $d['ubicacion_id'], $d['proveedor_id'], $d['stock_min'], $d['costo'], $d['precio'], $d['colchon_global'], $d['es_kit']]);
+        [$d['marca_id'], $d['submarca_id']] = cuadrar_marca_submarca($d['marca_id'] ? (int)$d['marca_id'] : null, !empty($d['submarca_id']) ? (int)$d['submarca_id'] : null);
+        q('INSERT INTO productos (sku, nombre, marca_id, submarca_id, color_id, tipo_id, ubicacion_id, proveedor_id, stock_min, costo, precio, colchon_global, es_kit, activo) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,1)',
+            [$d['sku'], $d['nombre'], $d['marca_id'], $d['submarca_id'], $d['color_id'], $d['tipo_id'], $d['ubicacion_id'], $d['proveedor_id'], $d['stock_min'], $d['costo'], $d['precio'], $d['colchon_global'], $d['es_kit']]);
         $id = (int)$pdo->lastInsertId();
         $agregados = [];
         $upc = normalizar_upc($codigos['upc'] ?? '');
@@ -324,10 +323,13 @@ function editar_producto(array $p, array $d): void
     if ($d['es_kit'] && !$p['es_kit'] && (int)$p['stock'] !== 0) {
         throw new RuntimeException('No se puede convertir en kit: tiene ' . (int)$p['stock'] . ' piezas en existencia. Un kit no tiene stock propio.');
     }
+    // Quien no manda la submarca (la API, por ejemplo) la conserva, salvo que cambie la marca: entonces se quita.
+    if (!array_key_exists('submarca_id', $d)) $d['submarca_id'] = (int)$d['marca_id'] === (int)$p['marca_id'] ? ($p['submarca_id'] ? (int)$p['submarca_id'] : null) : null;
+    [$d['marca_id'], $d['submarca_id']] = cuadrar_marca_submarca($d['marca_id'] ? (int)$d['marca_id'] : null, $d['submarca_id'] ? (int)$d['submarca_id'] : null);
     $cambios = [];
     if ($p['nombre'] !== $d['nombre']) $cambios[] = 'nombre ' . antes_despues($p['nombre'], $d['nombre']);
     if ((string)$p['sku'] !== (string)$d['sku']) $cambios[] = 'SKU ' . antes_despues($p['sku'], $d['sku']);
-    foreach (['marca_id' => 'marca', 'color_id' => 'color', 'tipo_id' => 'tipo'] as $col => $txt) {
+    foreach (['marca_id' => 'marca', 'submarca_id' => 'submarca', 'color_id' => 'color', 'tipo_id' => 'tipo'] as $col => $txt) {
         if ((int)$p[$col] !== (int)$d[$col]) $cambios[] = "$txt " . antes_despues(nombre_catalogo((int)$p[$col] ?: null), nombre_catalogo($d[$col]));
     }
     if ((int)$p['ubicacion_id'] !== (int)$d['ubicacion_id']) {
@@ -347,8 +349,8 @@ function editar_producto(array $p, array $d): void
     $pdo->beginTransaction();
     try {
         validar_sku($d['sku'], $id);
-        q('UPDATE productos SET sku=?, nombre=?, marca_id=?, color_id=?, tipo_id=?, ubicacion_id=?, proveedor_id=?, stock_min=?, costo=?, precio=?, colchon_global=?, es_kit=?, activo=? WHERE id=?',
-            [$d['sku'], $d['nombre'], $d['marca_id'], $d['color_id'], $d['tipo_id'], $d['ubicacion_id'], $d['proveedor_id'], $d['stock_min'], $d['costo'], $d['precio'], $d['colchon_global'], $d['es_kit'], $d['activo'], $id]);
+        q('UPDATE productos SET sku=?, nombre=?, marca_id=?, submarca_id=?, color_id=?, tipo_id=?, ubicacion_id=?, proveedor_id=?, stock_min=?, costo=?, precio=?, colchon_global=?, es_kit=?, activo=? WHERE id=?',
+            [$d['sku'], $d['nombre'], $d['marca_id'], $d['submarca_id'], $d['color_id'], $d['tipo_id'], $d['ubicacion_id'], $d['proveedor_id'], $d['stock_min'], $d['costo'], $d['precio'], $d['colchon_global'], $d['es_kit'], $d['activo'], $id]);
         encolar_stock([$id]);
         bitacora('producto_cambio', usuario()['nombre'] . ' cambió "' . $p['nombre'] . '": ' . implode('; ', $cambios), 'producto', $id);
         $pdo->commit();

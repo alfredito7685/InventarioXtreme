@@ -3,8 +3,8 @@
  * Panel de filtros plegable. Los filtros viven en la URL (GET).
  *   $filtros   lista de ['nombre' => 'marca', 'etiqueta' => 'Marca', 'opciones' => [valor => texto]]
  *              o ['nombre' => 'desde', 'etiqueta' => 'Desde', 'tipo' => 'fecha', 'valor' => '2026-12-01']
- *              Un select puede depender de otro: 'depende' => 'linea', 'padres' => [valor => valor del otro (0 = ninguno)]
- *              (la Marca solo muestra las de la Línea elegida; con "sin" solo las que no tienen línea).
+ *              Un select puede depender de otro: 'depende' => 'marca', 'padres' => [valor => valor del otro]
+ *              (la Submarca solo muestra las de la Marca elegida; la opción "sin" se ve siempre).
  *   $conservar claves GET que se mantienen (por ejemplo la búsqueda 'q')
  * "Todos" (valor vacío) es el valor por defecto de cada select. El botón se resalta si hay filtros activos.
  */
@@ -48,7 +48,7 @@ foreach ($filtros as $f) {
           var p = padre.value, quieto = hijo.options[hijo.selectedIndex];
           Array.prototype.forEach.call(hijo.options, function (op) {
             if (!op.value) return;
-            var ver = p === '' || (p === 'sin' ? op.dataset.padre === '0' : op.dataset.padre === p);
+            var ver = p === '' || op.value === 'sin' || op.dataset.padre === p;
             op.hidden = !ver; op.disabled = !ver;
           });
           if (quieto && quieto.disabled) hijo.value = '';

@@ -1,13 +1,13 @@
 <?php
 declare(strict_types=1);
 
-// Catálogos que se eligen de una lista: línea, marca, color y tipo (tabla catalogo) y ubicaciones.
-// Una línea (HUMAREX, AIRVENTURE…) agrupa marcas: la marca apunta a su línea con padre_id (011).
-// El producto guarda solo marca_id; su línea sale de la marca (así no se pueden contradecir).
+// Catálogos que se eligen de una lista: marca, submarca, color y tipo (tabla catalogo) y ubicaciones.
+// Una submarca (WALTHER, COLT…) pertenece a una marca (UMAREX): apunta a ella con padre_id (011).
+// El producto guarda marca_id y, si tiene, submarca_id; la app cuida que la submarca sea de esa marca.
 
 const GRUPOS_CATALOGO = [
-    'linea' => ['Línea', 'Líneas'],
     'marca' => ['Marca', 'Marcas'],
+    'submarca' => ['Submarca', 'Submarcas'],
     'color' => ['Color', 'Colores'],
     'tipo' => ['Tipo', 'Tipos'],
 ];
@@ -24,27 +24,18 @@ function opciones_catalogo(string $grupo, ?int $incluir_id = null, bool $con_ina
     return $op;
 }
 
-/** Línea de cada marca [marca_id => linea_id (0 = sin línea)], para filtrar el select de Marca según la Línea. */
-function lineas_de_marcas(): array
+/** Marca de cada submarca [submarca_id => marca_id], para filtrar el select de Submarca según la Marca. */
+function marcas_de_submarcas(): array
 {
     $out = [];
-    foreach (filas("SELECT id, padre_id FROM catalogo WHERE grupo = 'marca'") as $r) $out[(int)$r['id']] = (int)$r['padre_id'];
+    foreach (filas("SELECT id, padre_id FROM catalogo WHERE grupo = 'submarca'") as $r) $out[(int)$r['id']] = (int)$r['padre_id'];
     return $out;
 }
 
-/** Marcas [id => "HUMAREX · COLT"] para los filtros (todas, ordenadas por línea y marca). */
-function opciones_marcas_con_linea(): array
+/** "UMAREX · WALTHER", o solo la marca si no tiene submarca. */
+function texto_marca(?string $marca, ?string $submarca): string
 {
-    $op = [];
-    foreach (filas("SELECT m.id, m.valor, l.valor linea FROM catalogo m LEFT JOIN catalogo l ON l.id = m.padre_id
-                     WHERE m.grupo = 'marca' ORDER BY l.valor IS NOT NULL, l.valor, m.valor") as $r) $op[(int)$r['id']] = texto_marca($r['linea'], $r['valor']);
-    return $op;
-}
-
-/** "HUMAREX · COLT", o solo la marca si no tiene línea. */
-function texto_marca(?string $linea, ?string $marca): string
-{
-    return implode(' · ', array_filter([$linea, $marca], fn($x) => $x !== null && $x !== ''));
+    return implode(' · ', array_filter([$marca, $submarca], fn($x) => $x !== null && $x !== ''));
 }
 
 /** Valida que un id pertenezca al grupo (y esté activo, salvo que sea el valor que ya tenía). */
@@ -58,8 +49,21 @@ function id_catalogo_valido($id, string $grupo, ?int $actual = null): ?int
 }
 
 /**
+ * Marca y submarca de un producto, ya cuadradas: si solo viene la submarca, la marca sale de ella;
+ * si vienen las dos, la submarca debe ser de esa marca. Regresa [marca_id, submarca_id].
+ */
+function cuadrar_marca_submarca(?int $marca_id, ?int $submarca_id): array
+{
+    if (!$submarca_id) return [$marca_id, null];
+    $padre = (int)valor("SELECT padre_id FROM catalogo WHERE id = ? AND grupo = 'submarca'", [$submarca_id]);
+    if (!$padre) throw new RuntimeException('Esa submarca no existe.');
+    if ($marca_id && $marca_id !== $padre) throw new RuntimeException('Esa submarca no es de la marca elegida.');
+    return [$padre, $submarca_id];
+}
+
+/**
  * Agrega un valor al catálogo, o regresa el que ya existe (sin distinguir mayúsculas).
- * $padre_id: para una marca, su línea (null = sin línea). La misma marca puede estar en dos líneas.
+ * Una submarca necesita su marca ($padre_id); la misma submarca puede estar en dos marcas.
  */
 function agregar_a_catalogo(string $grupo, string $valor, ?int $padre_id = null): array
 {
@@ -67,11 +71,17 @@ function agregar_a_catalogo(string $grupo, string $valor, ?int $padre_id = null)
     $valor = mayus(trim(preg_replace('/\s+/u', ' ', $valor)));
     if ($valor === '') throw new RuntimeException('Escribe el nombre.');
     if (mb_strlen($valor) > 100) throw new RuntimeException('Máximo 100 caracteres.');
-    $padre_id = $grupo === 'marca' && $padre_id ? $padre_id : null;
-    if ($padre_id && !valor("SELECT id FROM catalogo WHERE id = ? AND grupo = 'linea'", [$padre_id])) throw new RuntimeException('Esa línea no existe.');
+    $marca = null;
+    if ($grupo === 'submarca') {
+        if (!$padre_id) throw new RuntimeException('Elige primero la marca de la submarca.');
+        $marca = valor("SELECT valor FROM catalogo WHERE id = ? AND grupo = 'marca'", [$padre_id]);
+        if ($marca === null) throw new RuntimeException('Esa marca no existe.');
+    } else {
+        $padre_id = null;
+    }
+    $txt = mb_strtolower(GRUPOS_CATALOGO[$grupo][0]);
     // <=> compara también NULL: la llave única de la base acepta varios NULL, así que aquí se evita el duplicado.
     $existe = fila('SELECT id, valor, activo FROM catalogo WHERE grupo = ? AND valor = ? AND padre_id <=> ?', [$grupo, $valor, $padre_id]);
-    $txt = mb_strtolower(GRUPOS_CATALOGO[$grupo][0]);
     if ($existe) {
         if (!$existe['activo']) {
             q('UPDATE catalogo SET activo = 1 WHERE id = ?', [$existe['id']]);
@@ -81,26 +91,26 @@ function agregar_a_catalogo(string $grupo, string $valor, ?int $padre_id = null)
     }
     q('INSERT INTO catalogo (grupo, padre_id, valor) VALUES (?,?,?)', [$grupo, $padre_id, $valor]);
     $id = (int)db()->lastInsertId();
-    $linea = $padre_id ? (string)valor('SELECT valor FROM catalogo WHERE id = ?', [$padre_id]) : '';
-    bitacora('listas', 'Agregó ' . $txt . ' "' . $valor . '"' . ($linea !== '' ? " en la línea \"$linea\"" : ''), 'catalogo', $id);
+    bitacora('listas', 'Agregó ' . $txt . ' "' . $valor . '"' . ($marca !== null ? " en la marca \"$marca\"" : ''), 'catalogo', $id);
     return ['id' => $id, 'valor' => $valor, 'nuevo' => true, 'padre_id' => $padre_id];
 }
 
-/** Mueve una marca a otra línea (o la deja sin línea). */
-function mover_marca_de_linea(int $marca_id, ?int $linea_id): void
+/** Pasa una submarca a otra marca; sus productos se van con ella (marca y submarca siempre cuadran). */
+function mover_submarca(int $submarca_id, int $marca_id): void
 {
-    $m = fila("SELECT * FROM catalogo WHERE id = ? AND grupo = 'marca'", [$marca_id]);
-    if (!$m) throw new RuntimeException('Esa marca no existe.');
-    $linea_id = $linea_id ?: null;
-    if ((int)$m['padre_id'] === (int)$linea_id) return;
-    $linea = $linea_id ? fila("SELECT valor FROM catalogo WHERE id = ? AND grupo = 'linea'", [$linea_id]) : null;
-    if ($linea_id && !$linea) throw new RuntimeException('Esa línea no existe.');
-    if (valor("SELECT id FROM catalogo WHERE grupo = 'marca' AND valor = ? AND padre_id <=> ? AND id <> ?", [$m['valor'], $linea_id, $marca_id])) {
-        throw new RuntimeException('Ya existe la marca "' . $m['valor'] . '" ' . ($linea ? 'en la línea "' . $linea['valor'] . '"' : 'sin línea') . '.');
+    $s = fila("SELECT * FROM catalogo WHERE id = ? AND grupo = 'submarca'", [$submarca_id]);
+    if (!$s) throw new RuntimeException('Esa submarca no existe.');
+    if ((int)$s['padre_id'] === $marca_id) return;
+    $marca = valor("SELECT valor FROM catalogo WHERE id = ? AND grupo = 'marca'", [$marca_id]);
+    if ($marca === null) throw new RuntimeException('Esa marca no existe.');
+    if (valor("SELECT id FROM catalogo WHERE grupo = 'submarca' AND valor = ? AND padre_id = ? AND id <> ?", [$s['valor'], $marca_id, $submarca_id])) {
+        throw new RuntimeException('La marca "' . $marca . '" ya tiene la submarca "' . $s['valor'] . '".');
     }
-    $antes = $m['padre_id'] ? (string)valor('SELECT valor FROM catalogo WHERE id = ?', [(int)$m['padre_id']]) : 'sin línea';
-    q('UPDATE catalogo SET padre_id = ? WHERE id = ?', [$linea_id, $marca_id]);
-    bitacora('listas', usuario()['nombre'] . ' movió la marca "' . $m['valor'] . '" ' . antes_despues($antes, $linea ? $linea['valor'] : 'sin línea'), 'catalogo', $marca_id);
+    $antes = (string)valor('SELECT valor FROM catalogo WHERE id = ?', [(int)$s['padre_id']]);
+    q('UPDATE catalogo SET padre_id = ? WHERE id = ?', [$marca_id, $submarca_id]);
+    $n = q('UPDATE productos SET marca_id = ? WHERE submarca_id = ?', [$marca_id, $submarca_id])->rowCount();
+    bitacora('listas', usuario()['nombre'] . ' movió la submarca "' . $s['valor'] . '" ' . antes_despues($antes, $marca)
+        . ($n ? " ($n producto" . ($n === 1 ? '' : 's') . ')' : ''), 'catalogo', $submarca_id);
 }
 
 /* ---------- Ubicaciones ---------- */
@@ -287,12 +297,4 @@ function trabajador_de_usuario(int $usuario_id): ?int
 {
     $id = valor('SELECT id FROM trabajadores WHERE usuario_id = ? AND activo = 1', [$usuario_id]);
     return $id ? (int)$id : null;
-}
-
-/** Nombre de la línea a la que pertenece una marca (null si no tiene). */
-function linea_de_marca(?int $marca_id): ?string
-{
-    if (!$marca_id) return null;
-    $v = valor('SELECT l.valor FROM catalogo m JOIN catalogo l ON l.id = m.padre_id WHERE m.id = ?', [$marca_id]);
-    return $v === false ? null : $v;
 }

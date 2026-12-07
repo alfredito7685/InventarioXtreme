@@ -1,6 +1,6 @@
 /* Formulario de producto (alta y edición):
-   - "Agregar nueva…" en línea, marca, color y tipo (una marca nueva queda dentro de la línea elegida)
-   - Línea filtra el select de Marca (con "Sin línea", solo las marcas sin línea)
+   - "Agregar nueva…" en marca, submarca, color y tipo (una submarca nueva queda dentro de la marca elegida)
+   - Marca filtra el select de Submarca; elegir una submarca elige su marca
    - Piso filtra el select de Anaquel o sección
    - "Otros códigos" como chips (Enter para agregar)
    - Escaneo con lector o cámara en los campos de código
@@ -15,20 +15,26 @@
     sel.addEventListener('focus', function () { anterior = sel.value; });
     sel.addEventListener('change', function () {
       if (sel.value !== '__nueva') { anterior = sel.value; return; }
+      var selMarca = sel.form && sel.form.querySelector('select[data-catalogo="marca"]');
+      var esSub = sel.dataset.catalogo === 'submarca';
+      if (esSub && !(selMarca && /^\d+$/.test(selMarca.value))) {
+        alert('Elige primero la marca: la submarca nueva queda dentro de ella.');
+        sel.value = anterior;
+        return;
+      }
       var etiqueta = sel.closest('label') ? sel.closest('label').firstChild.textContent.trim() : 'valor';
       var valor = window.prompt('Nuevo valor para ' + etiqueta.toLowerCase() + ':');
       if (!valor || !valor.trim()) { sel.value = anterior; return; }
       sel.disabled = true;
       var datos = { grupo: sel.dataset.catalogo, valor: valor.trim() };
-      var selLinea = sel.form && sel.form.querySelector('select[data-catalogo="linea"]');
-      if (sel.dataset.catalogo === 'marca' && selLinea && /^\d+$/.test(selLinea.value)) datos.padre = selLinea.value;
+      if (esSub) datos.padre = selMarca.value;
       App.api('api_catalogo', datos).then(function (j) {
         var op = sel.querySelector('option[value="' + j.id + '"]');
         if (!op) {
           op = document.createElement('option');
           op.value = j.id;
           op.textContent = j.valor;
-          if (sel.dataset.catalogo === 'marca') op.dataset.linea = String(j.padre_id || 0);
+          if (esSub) op.dataset.marca = String(j.padre_id || 0);
           sel.insertBefore(op, sel.querySelector('option[value="__nueva"]'));
         }
         sel.value = String(j.id);
@@ -41,27 +47,24 @@
     });
   });
 
-  /* ---------- Línea → Marca ---------- */
-  document.querySelectorAll('select[data-catalogo="linea"]').forEach(function (lin) {
-    var marca = lin.form && lin.form.querySelector('select[data-catalogo="marca"]');
-    if (!marca) return;
+  /* ---------- Marca → Submarca ---------- */
+  document.querySelectorAll('select[data-catalogo="marca"]').forEach(function (marca) {
+    var sub = marca.form && marca.form.querySelector('select[data-catalogo="submarca"]');
+    if (!sub) return;
     function filtrar() {
-      var l = /^\d+$/.test(lin.value) ? lin.value : '0';
-      Array.prototype.forEach.call(marca.options, function (op) {
+      var m = /^\d+$/.test(marca.value) ? marca.value : '';
+      Array.prototype.forEach.call(sub.options, function (op) {
         if (!op.value || op.value === '__nueva') return;
-        var ver = op.dataset.linea === l;
+        var ver = m !== '' && op.dataset.marca === m;
         op.hidden = !ver; op.disabled = !ver && !op.selected;
       });
-      var actual = marca.options[marca.selectedIndex];
-      if (actual && actual.value && actual.dataset.linea !== l) marca.value = '';
+      var actual = sub.options[sub.selectedIndex];
+      if (actual && actual.value && actual.value !== '__nueva' && actual.dataset.marca !== m) sub.value = '';
     }
-    // Al abrir: si la marca tiene línea, se elige la línea.
-    var elegida = marca.options[marca.selectedIndex];
-    if (elegida && elegida.value && elegida.dataset.linea && elegida.dataset.linea !== '0' && !lin.value) lin.value = elegida.dataset.linea;
-    lin.addEventListener('change', function () { if (lin.value !== '__nueva') filtrar(); });
-    marca.addEventListener('change', function () {
-      var op = marca.options[marca.selectedIndex];
-      if (op && op.value && op.value !== '__nueva' && op.dataset.linea && op.dataset.linea !== '0' && lin.value !== op.dataset.linea) { lin.value = op.dataset.linea; filtrar(); }
+    marca.addEventListener('change', function () { if (marca.value !== '__nueva') filtrar(); });
+    sub.addEventListener('change', function () {
+      var op = sub.options[sub.selectedIndex];
+      if (op && op.dataset.marca && op.dataset.marca !== '0' && marca.value !== op.dataset.marca) { marca.value = op.dataset.marca; filtrar(); }
     });
     filtrar();
   });

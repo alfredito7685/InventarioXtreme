@@ -3,7 +3,7 @@ $r = $editar ?: ['id' => 0, 'nombre' => '', 'tipo' => 'stock_minimo', 'alcance' 
 $roles_sel = array_map('trim', explode(',', $r['roles']));
 $canales_sel = array_map('trim', explode(',', (string)($r['canales'] ?? 'correo')));
 $alc = function ($x) {
-    return match ($x['alcance']) { 'linea' => 'Línea: ' . $x['alcance_valor'], 'marca' => 'Marca: ' . $x['alcance_valor'], 'sku' => 'SKU: ' . $x['alcance_valor'], default => 'Todos los productos' };
+    return match ($x['alcance']) { 'marca' => 'Marca: ' . $x['alcance_valor'], 'sku' => 'SKU: ' . $x['alcance_valor'], default => 'Todos los productos' };
 };
 ?>
 <p><a href="?p=alertas">← Alertas</a></p>
@@ -28,12 +28,11 @@ $alc = function ($x) {
     <label>¿A qué productos?
       <select name="alcance" id="alcance">
         <option value="todos" <?= $r['alcance'] === 'todos' ? 'selected' : '' ?>>Todos</option>
-        <option value="linea" <?= $r['alcance'] === 'linea' ? 'selected' : '' ?>>Una línea (todas sus marcas)</option>
         <option value="marca" <?= $r['alcance'] === 'marca' ? 'selected' : '' ?>>Una marca</option>
         <option value="sku" <?= $r['alcance'] === 'sku' ? 'selected' : '' ?>>Un SKU</option>
       </select>
     </label>
-    <label id="lbl-alcance">Línea, marca o SKU <input name="alcance_valor" value="<?= e($r['alcance_valor']) ?>"></label>
+    <label id="lbl-alcance">Marca o SKU <input name="alcance_valor" value="<?= e($r['alcance_valor']) ?>"></label>
     <fieldset><legend>¿A quién le llega?</legend>
       <?php foreach (NOMBRES_ROL as $k => $t): ?>
         <label class="check"><input type="checkbox" name="roles[]" value="<?= $k ?>" <?= in_array($k, $roles_sel, true) ? 'checked' : '' ?>> <?= e($t) ?></label>

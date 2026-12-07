@@ -4,10 +4,10 @@
   <h2>Subir CSV</h2>
   <p>La primera fila debe tener los encabezados. La app reconoce estos nombres (en cualquier orden):</p>
   <ul>
-    <li><strong>Línea</strong> · <strong>Marca</strong> · <strong>Modelo</strong> · <strong>SKU</strong> · <strong>UPC</strong> (o "Código de barras")</li>
+    <li><strong>Marca</strong> · <strong>Submarca</strong> · <strong>Modelo</strong> · <strong>SKU</strong> · <strong>UPC</strong> (o "Código de barras")</li>
     <li><strong>Stock</strong> (o "Cantidad", "Unid", "Existencias") · <strong>Stock mínimo</strong> (o "Mínimo")</li>
   </ul>
-  <p class="sutil">Si un SKU ya existe, se actualizan sus datos. Si falta el SKU, el UPC se usa como SKU. Un UPC de 11 dígitos recupera su cero inicial. La línea y la marca se crean si no existen y la marca queda dentro de esa línea.</p>
+  <p class="sutil">Si un SKU ya existe, se actualizan sus datos. Si falta el SKU, el UPC se usa como SKU. Un UPC de 11 dígitos recupera su cero inicial. La marca y la submarca se crean si no existen, y la submarca queda dentro de su marca.</p>
   <form method="post" enctype="multipart/form-data" class="form-grid">
     <?= campo_csrf() ?>
     <label>Archivo CSV <input type="file" name="archivo" accept=".csv,text/csv" required></label>

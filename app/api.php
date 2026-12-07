@@ -237,8 +237,8 @@ function api_producto_json(array $p, bool $detalle = false): array
         'id' => (int)$p['id'], 'sku' => $p['sku'], 'nombre' => $p['nombre'],
         'existencia' => (int)$p['stock'], 'apartado' => (int)$p['reservado'], 'disponible' => disponible_producto($p),
         'minimo' => $p['stock_min'] !== null ? (int)$p['stock_min'] : null, 'es_kit' => (bool)$p['es_kit'], 'activo' => (bool)$p['activo'],
-        'linea' => array_key_exists('linea', $p) ? $p['linea'] : linea_de_marca($p['marca_id'] ? (int)$p['marca_id'] : null),
-        'marca' => nombre_catalogo($p['marca_id'] ? (int)$p['marca_id'] : null), 'color' => nombre_catalogo($p['color_id'] ? (int)$p['color_id'] : null),
+        'marca' => nombre_catalogo($p['marca_id'] ? (int)$p['marca_id'] : null),
+        'submarca' => nombre_catalogo(!empty($p['submarca_id']) ? (int)$p['submarca_id'] : null), 'color' => nombre_catalogo($p['color_id'] ? (int)$p['color_id'] : null),
         'tipo' => nombre_catalogo($p['tipo_id'] ? (int)$p['tipo_id'] : null), 'ubicacion' => nombre_ubicacion($p['ubicacion_id'] ? (int)$p['ubicacion_id'] : null),
     ];
     if (puede('costos')) $x += ['costo' => $p['costo'] !== null ? (float)$p['costo'] : null, 'precio' => $p['precio'] !== null ? (float)$p['precio'] : null];
@@ -257,18 +257,13 @@ function api_productos_lista(): array
     if ($q !== '') return [200, ['productos' => array_map('api_producto_json', buscar_productos($q, $por))]];
     $cond = []; $par = [];
     if (isset($_GET['activo'])) $cond[] = 'activo = ' . (($_GET['activo'] === '0') ? 0 : 1);
-    // ?linea= acepta el id o el nombre de la línea; "sin" da los que no tienen línea.
-    $linea = trim((string)($_GET['linea'] ?? ''));
-    if ($linea !== '') {
-        if (mb_strtolower($linea) === 'sin') {
-            $cond[] = '(marca_id IS NULL OR marca_id IN (SELECT id FROM catalogo WHERE grupo = \'marca\' AND padre_id IS NULL))';
-        } else {
-            $lid = ctype_digit($linea) ? (int)$linea
-                : (int)valor("SELECT id FROM catalogo WHERE grupo = 'linea' AND valor = ?", [mayus($linea)]);
-            if (!$lid || !valor("SELECT 1 FROM catalogo WHERE id = ? AND grupo = 'linea'", [$lid])) throw new ErrorApi(404, 'linea_no_existe', 'No existe esa línea.');
-            $cond[] = "marca_id IN (SELECT id FROM catalogo WHERE grupo = 'marca' AND padre_id = ?)";
-            $par[] = $lid;
-        }
+    // ?marca= y ?submarca= aceptan el id o el nombre (la submarca por nombre: la de cualquier marca).
+    foreach (['marca' => 'marca_id', 'submarca' => 'submarca_id'] as $grupo => $col) {
+        $v = trim((string)($_GET[$grupo] ?? ''));
+        if ($v === '') continue;
+        $ids = array_map('intval', array_column(filas('SELECT id FROM catalogo WHERE grupo = ? AND ' . (ctype_digit($v) ? 'id = ?' : 'valor = ?'), [$grupo, ctype_digit($v) ? (int)$v : mayus($v)]), 'id'));
+        if (!$ids) throw new ErrorApi(404, $grupo . '_no_existe', 'No existe esa ' . $grupo . '.');
+        $cond[] = "$col IN (" . implode(',', $ids) . ')';
     }
     $w = $cond ? ' WHERE ' . implode(' AND ', $cond) : '';
     $total = (int)valor("SELECT COUNT(*) FROM productos$w", $par);
@@ -310,14 +305,16 @@ function api_disponible(int $id): array
 function api_formulario_producto(array $b, ?array $actual): array
 {
     $f = $actual ? [
-        'nombre' => $actual['nombre'], 'sku' => $actual['sku'], 'marca_id' => $actual['marca_id'], 'color_id' => $actual['color_id'],
+        'nombre' => $actual['nombre'], 'sku' => $actual['sku'], 'marca_id' => $actual['marca_id'], 'submarca_id' => $actual['submarca_id'] ?? null, 'color_id' => $actual['color_id'],
         'tipo_id' => $actual['tipo_id'], 'ubicacion_id' => $actual['ubicacion_id'], 'stock_min' => $actual['stock_min'],
         'es_kit' => $actual['es_kit'], 'activo' => $actual['activo'],
         'costo' => $actual['costo'], 'precio' => $actual['precio'], 'colchon_global' => $actual['colchon_global'],
     ] : [];
-    foreach (['nombre', 'sku', 'marca_id', 'color_id', 'tipo_id', 'ubicacion_id', 'stock_min', 'es_kit', 'activo', 'costo', 'precio', 'colchon_global'] as $k) {
+    foreach (['nombre', 'sku', 'marca_id', 'submarca_id', 'color_id', 'tipo_id', 'ubicacion_id', 'stock_min', 'es_kit', 'activo', 'costo', 'precio', 'colchon_global'] as $k) {
         if (array_key_exists($k, $b)) $f[$k] = is_bool($b[$k]) ? ($b[$k] ? '1' : '') : (is_scalar($b[$k]) || $b[$k] === null ? (string)$b[$k] : '');
     }
+    // Si cambia la marca y no manda submarca, la submarca anterior (de la otra marca) se quita.
+    if ($actual && array_key_exists('marca_id', $b) && !array_key_exists('submarca_id', $b) && (int)$b['marca_id'] !== (int)$actual['marca_id']) $f['submarca_id'] = '';
     return $f;
 }
 

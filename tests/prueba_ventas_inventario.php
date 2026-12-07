@@ -110,6 +110,7 @@ prueba('08 · Un rol sin permiso recibe 403 en cada pantalla, probado directo po
         ['notas', 'GET', ['ventas_registrar']], ['nota_nueva', 'GET', ['ventas_registrar']], ['clientes', 'GET', ['ventas_registrar']],
         ['guias', 'GET', ['ventas_empacar_despachar']], ['posventa', 'GET', ['posventa']], ['evidencia', 'GET', ['posventa']],
         ['preguntas', 'GET', ['preguntas']], ['cuentas_ml', 'GET', ['dashboard']], ['conversion', 'GET', ['dashboard']],
+        ['telegram', 'GET', ['integraciones']], ['telegram', 'POST', ['integraciones'], ['accion=ajustes', 'dias=5']],
         ['integraciones', 'POST', ['integraciones'], ['accion=llave_crear', 'nombre=x', 'permisos[]=consultar']],
     ];
     $trabajos = [];

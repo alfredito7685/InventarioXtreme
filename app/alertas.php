@@ -327,14 +327,14 @@ function contar_alertas_abiertas(): int
  * Aviso urgente de integraciones (cuenta por reautorizar, venta cancelada ya armada…) a los admins
  * activos con correo. No depende de reglas ni de productos. Nunca incluye tokens ni llaves.
  */
-function avisar_admins(string $asunto, string $texto): void
+function avisar_admins(string $asunto, string $texto, string $ruta = '?p=integraciones'): void
 {
     $remitente = config('correo_remitente');
     $url = rtrim((string)config('url'), '/');
     $cab = "From: Inventario Xtremechiwas <$remitente>\r\nContent-Type: text/plain; charset=UTF-8\r\n";
     $asunto_mime = '=?UTF-8?B?' . base64_encode('Inventario: ' . $asunto) . '?=';
     foreach (filas("SELECT email FROM usuarios WHERE activo = 1 AND rol = 'admin' AND email IS NOT NULL AND email <> ''") as $u) {
-        if (!@mail($u['email'], $asunto_mime, $texto . "\n\nIntegraciones: $url/?p=integraciones\n", $cab)) error_log('No se pudo mandar el aviso de integraciones a un admin');
+        if (!@mail($u['email'], $asunto_mime, $texto . "\n\nVer: $url/$ruta\n", $cab)) error_log('No se pudo mandar el aviso de integraciones a un admin');
     }
-    foreach (chats_telegram_admins() as $chat) enviar_telegram($chat, "⚠️ Inventario: $asunto\n\n$texto\n\nIntegraciones: $url/?p=integraciones");
+    foreach (chats_telegram_admins() as $chat) enviar_telegram($chat, "⚠️ Inventario: $asunto\n\n$texto\n\nVer: $url/$ruta");
 }

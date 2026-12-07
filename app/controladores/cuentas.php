@@ -171,11 +171,16 @@ function usuario_sigue_siendo_admin(int $id): bool
 function pagina_cuenta(string $metodo): void
 {
     $u = usuario();
-    // Telegram (solo administradores): ligar, probar o quitar.
+    // Telegram (cualquier rol: avisos a los administradores y fotos de evidencia para todos): ligar, probar o quitar.
     $tg = (string)($_POST['telegram'] ?? '');
-    if ($metodo === 'POST' && $tg !== '' && $u['rol'] === 'admin') {
+    if ($metodo === 'POST' && $tg !== '') {
         try {
-            if ($tg === 'ligar') { telegram_ligar($u, telegram_codigo_ligar()); flash('Telegram ligado: te mandamos un mensaje de prueba.'); }
+            if ($tg === 'ligar') {
+                if (!telegram_activo()) throw new RuntimeException('El bot de Telegram no está configurado.');
+                $url = telegram_enlace('LIGAR_' . telegram_crear_codigo((int)$u['id'], 'ligar'));
+                header('Location: ' . $url, true, 303);   // abre el bot; al tocar "Iniciar" queda ligado
+                exit;
+            }
             elseif ($tg === 'probar') {
                 $chat = telegram_chat_de((int)$u['id']);
                 if (!$chat || !enviar_telegram($chat, 'Prueba: los avisos del inventario sí te llegan.')) throw new RuntimeException('No se pudo mandar el mensaje. Revisa que no hayas bloqueado al bot.');

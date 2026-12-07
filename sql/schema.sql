@@ -506,6 +506,8 @@ INSERT INTO ajustes_app (clave, valor) VALUES
  ('ml_llamadas_por_segundo', '5'),
  ('ml_aviso_atraso_min', '60'),
  ('ml_app_id', ''),
+ ('evidencias_dias_locales', '90'),     -- días que se guardan las copias locales de las fotos de evidencia (011)
+ ('exigir_evidencia_empaque', '0'),     -- 1: no se marca entregado sin las 3 fotos de empaque (011)
  ('stock_lote', '50');
 
 -- Reglas que vienen listas. Se pueden editar o desactivar desde la app.
@@ -724,7 +726,7 @@ CREATE TABLE full_reposicion_ml (
 -- ---------- Bandeja de entrada: todo lo que llega de afuera ----------
 CREATE TABLE eventos_entrantes (
   id BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
-  origen ENUM('ml','woo') NOT NULL,
+  origen ENUM('ml','woo','telegram') NOT NULL,   -- telegram: actualizaciones del bot (011)
   cuenta_ml_id INT UNSIGNED NULL,
   tienda_woo_id INT UNSIGNED NULL,
   tema VARCHAR(40) NOT NULL,                   -- orders_v2, items, shipments / order.created…
@@ -920,3 +922,55 @@ CREATE TABLE api_uso (
   peticiones INT UNSIGNED NOT NULL DEFAULT 0,
   PRIMARY KEY (llave_id, minuto)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+-- ---------- Evidencias por Telegram (011) ----------
+CREATE TABLE evidencias (
+  id BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+  venta_id BIGINT UNSIGNED NULL,               -- NULL si es de una devolución sin venta
+  devolucion_id BIGINT UNSIGNED NULL,          -- devoluciones_ml.id (etapa devolución)
+  etapa ENUM('bajada','empaque','devolucion') NOT NULL,
+  paso ENUM('publicacion','descripcion','productos','otra') NOT NULL,
+  usuario_id INT UNSIGNED NULL,
+  telegram_file_id VARCHAR(255) NOT NULL,
+  telegram_file_unique_id VARCHAR(64) NULL,
+  ancho INT UNSIGNED NULL,
+  alto INT UNSIGNED NULL,
+  bytes INT UNSIGNED NULL,
+  ruta_local VARCHAR(255) NULL,                -- copia en datos/evidencias (solo ventas con reclamo o devolución)
+  tg_ruta VARCHAR(255) NULL,                   -- file_path de getFile (dura ~1 hora)
+  tg_ruta_vence DATETIME NULL,
+  creado DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  UNIQUE KEY venta_etapa_paso (venta_id, etapa, paso),   -- "Rehacer" reemplaza la anterior
+  INDEX devolucion_id (devolucion_id),
+  INDEX creado (creado)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+CREATE TABLE telegram_sesiones (
+  chat_id VARCHAR(32) NOT NULL PRIMARY KEY,
+  usuario_id INT UNSIGNED NOT NULL,
+  venta_id BIGINT UNSIGNED NULL,
+  devolucion_id BIGINT UNSIGNED NULL,
+  etapa ENUM('bajada','empaque','devolucion') NULL,               -- NULL: esperando que elija la etapa
+  paso ENUM('publicacion','descripcion','productos','otra') NULL,
+  vence DATETIME NOT NULL                                         -- 30 minutos sin actividad
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+CREATE TABLE telegram_codigos (
+  codigo VARCHAR(40) NOT NULL PRIMARY KEY,
+  usuario_id INT UNSIGNED NOT NULL,
+  tipo ENUM('ligar','evidencia') NOT NULL,
+  datos TEXT NULL,                             -- JSON: venta, etapa…
+  vence DATETIME NOT NULL,
+  usado DATETIME NULL,
+  creado DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  INDEX vence (vence)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+-- Chats que escribieron al bot sin estar ligados: se les contesta una sola vez.
+CREATE TABLE telegram_desconocidos (
+  chat_id VARCHAR(32) NOT NULL PRIMARY KEY,
+  intentos INT UNSIGNED NOT NULL DEFAULT 1,
+  primero DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  ultimo DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+

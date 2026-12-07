@@ -13,6 +13,7 @@ require __DIR__ . '/controladores/compras.php';
 require __DIR__ . '/controladores/conteo.php';
 require __DIR__ . '/controladores/integraciones.php';
 require __DIR__ . '/controladores/ml.php';
+require __DIR__ . '/controladores/telegram.php';
 require __DIR__ . '/controladores/full.php';
 require __DIR__ . '/controladores/guia.php';
 require __DIR__ . '/controladores/secciones.php';

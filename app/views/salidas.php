@@ -44,7 +44,7 @@ $paso_n = 0;
 <p class="etapas-extra"><a class="<?= $estado === 'cancelada' ? 'fuerte' : '' ?>" href="<?= e(url_pagina(['estado' => 'cancelada', 'pag' => null])) ?>">Ver cancelados</a></p>
 
 <div class="barra-herramientas">
-  <?php parcial('buscador_escaneo', ['conservar' => ['estado', 'canal', 'cuenta_ml', 'vendedor', 'surtidor', 'desde', 'hasta'],
+  <?php parcial('buscador_escaneo', ['conservar' => ['estado', 'canal', 'cuenta_ml', 'vendedor', 'surtidor', 'desde', 'hasta', 'evidencia'],
       'placeholder' => 'Folio, número de venta o producto']); ?>
   <?php parcial('filtros', ['conservar' => ['estado', 'q'], 'filtros' => $filtros]); ?>
 </div>
@@ -78,6 +78,9 @@ $paso_n = 0;
           <?php if ($v['es_full']): ?><span class="chip chip-mini">Full</span><?php endif; ?>
           <?php if (!empty($v['es_apartado']) && $v['estado'] === 'pendiente_surtir'): ?><span class="chip chip-mini chip-apartado">Apartado</span><?php endif; ?>
           <?php if ($v['origen'] !== 'manual'): ?><span class="chip chip-mini">Entró sola</span><?php endif; ?>
+          <?php $ne = $evidencia[$vid] ?? 0; if (!$v['es_full'] && ($ne || (telegram_activo() && in_array($v['estado'], ['empacada', 'despachada'], true)))): ?>
+            <span class="chip chip-mini <?= $ne >= 6 ? 'verde' : ($ne ? 'chip-aviso' : 'chip-rojo') ?>" title="Fotos de bajada y empaque">Evidencia <?= $ne ?>/6</span>
+          <?php endif; ?>
           <span class="tv-piezas"><?= array_sum(array_map(fn($r) => (int)$r['cantidad'], $renglones)) ?> pz</span>
         </div>
         <div class="sutil"><?= e(texto_canal_venta($v)) ?><?= $v['ml_pack_id'] && (string)$v['ml_pack_id'] !== (string)$v['numero_venta'] ? ' · carrito ' . e((string)$v['ml_pack_id']) : '' ?></div>

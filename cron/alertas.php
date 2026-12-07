@@ -20,5 +20,7 @@ if (PHP_SAPI !== 'cli') {
 $inicio = microtime(true);
 $r = evaluar_todas_las_alertas();
 $enviadas = notificar_alertas_pendientes();
+// Una vez al día: pedidos entregados ayer sin las 6 fotos de evidencia (solo con el bot de Telegram configurado).
+try { avisar_evidencia_incompleta(); } catch (Throwable $ex) { error_log('Aviso de evidencias: ' . $ex->getMessage()); }
 q('DELETE FROM intentos_login WHERE creado < NOW() - INTERVAL 1 DAY');
 printf("Alertas revisadas: %d · notificadas por correo: %d · %.1f s\n", $r['revisadas'], $enviadas, microtime(true) - $inicio);

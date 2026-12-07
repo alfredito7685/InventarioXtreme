@@ -64,6 +64,7 @@ function guardar_reclamo_ml(int $cuenta_id, array $c): int
          $acciones ? mb_substr(implode(', ', array_unique(array_filter($acciones))), 0, 120) : null,
          ml_fecha_local($c['date_created'] ?? null), ml_fecha_local($c['last_updated'] ?? null)]);
     $id = $antes ? (int)$antes['id'] : (int)db()->lastInsertId();
+    if (!$antes && $venta && function_exists('copiar_evidencias_venta')) copiar_evidencias_venta((int)$venta['id']);   // prueba para ML
     if (!$antes && ($c['status'] ?? '') === 'opened') {
         crear_aviso('reclamo_ml', "claim:$cuenta_id:$claim",
             'Nuevo reclamo en Mercado Libre' . ($venta ? " (pedido {$venta['folio']})" : " ($recurso $recurso_id)") . ': ' . texto_motivo_reclamo((string)($c['reason_id'] ?? ''))

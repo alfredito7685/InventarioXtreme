@@ -169,14 +169,30 @@ Ejemplo: Rodrigo aparta unos AUDÍFONOS 1 de $2,500 con $1,000 → nota N-00012 
 
 Cuentas: subtotal = cantidad × precio; IVA = (subtotal − descuento) × 16 %; total = subtotal − descuento + IVA + envío; saldo = total − pagado (anticipo + abonos). Con IVA, los precios se capturan **sin** IVA. Los datos del cliente se corrigen en **Clientes** (o con "Editar datos del cliente" desde la nota) y la nota sale con los datos corregidos. La nota es el comprobante de la venta; la factura se hace fuera del sistema.
 
-### Avisos por Telegram (administradores)
+### Telegram: avisos y fotos de evidencia
 
-Las alertas y los avisos urgentes de integraciones pueden llegar por Telegram a **cada administrador** que lo ligue.
+Un bot de Telegram manda las alertas y los avisos urgentes a los **administradores** ligados y recibe las **fotos de evidencia** de los pedidos de **cualquier rol** (bodega, paquetería, Full, compras). Sin token todo esto queda apagado: no aparecen los botones y la app funciona igual.
 
-1. **Una sola vez, crear el bot:** en Telegram busquen **@BotFather**, manden `/newbot`, pónganle nombre (por ejemplo "Inventario Xtremechiwas") y copien el **token** que les da.
-2. Pongan ese token en `config.php` en `'telegram_bot_token' => '…'` (es secreto: solo ahí, nunca en GitHub ni en el chat).
-3. **Cada administrador:** Mi cuenta → Avisos por Telegram → "Abrir el bot en Telegram" → Iniciar → "Ya lo mandé". Le llega un mensaje de prueba.
-4. En **Ajustes → Alertas → Reglas**, marquen el canal **Telegram** en las reglas que quieran recibir así.
+**Configuración (una sola vez):**
+1. En Telegram busquen **@BotFather** → `/newbot` → nombre (por ejemplo "Inventario Xtremechiwas") y un usuario que termine en `bot`. Copien el **token**.
+2. En `config.php` (en Hostinger, nunca en GitHub ni en el chat):
+   - `'telegram_bot_token' => '…'` (el token de BotFather).
+   - `'telegram_webhook_secret' => '…'`: una cadena aleatoria. Genérenla con `php -r "echo bin2hex(random_bytes(24));"`.
+   - `'url'` debe ser la dirección pública con **https**.
+3. En la app: **Ajustes → Telegram → Conectar webhook**. Ahí se ve el bot, si el webhook está conectado, el último error de Telegram y cuántas fotos llegaron hoy.
+4. **Cada persona:** Mi cuenta → **Ligar Telegram** → se abre el bot → **Iniciar**. El enlace es de un solo uso y vence en 15 minutos.
+5. En **Ajustes → Alertas → Reglas**, marquen el canal **Telegram** en las reglas que quieran recibir así (solo administradores).
+
+**Fotos de cada paquete (6):** 3 de quien baja el pedido y 3 de quien empaca, en este orden: la publicación, la descripción y los productos.
+- Desde la app: en la ficha del pedido, **Enviar evidencia (bajada)** o **(empaque)** abre el bot ya en ese pedido.
+- Desde el bot: escriban o escaneen el **folio**, la **guía** o el **número de venta de ML** y elijan **Bajada** o **Empaque**.
+- El bot pide Foto 1, 2 y 3 con botones **Saltar**, **Rehacer la anterior** y **Cancelar**. Acepta foto normal o imagen como archivo. Al terminar contesta "Listo: pedido N-123, empaque, 3 fotos". Sin actividad, la sesión vence a los 30 minutos.
+- **Devolución:** con la guía del envío de regreso (o el botón en la ficha de la devolución) se fotografía el paquete devuelto; esas fotos salen preseleccionadas al revisar la devolución y se mandan a ML.
+- El bot solo atiende a usuarios activos ligados; a un desconocido le contesta una vez "Este bot es privado" y queda en la bitácora.
+
+**Dónde quedan:** Telegram guarda las fotos; la app solo guarda su referencia y las trae al abrirlas. Se guarda copia en el servidor (`datos/evidencias`, protegida) solo de los pedidos con reclamo o devolución, para mandarlas a ML; se borra a los **90 días** (Ajustes → Telegram; la limpieza la hace la tarea nocturna `purgar_logs.php`). Las fotos traen nombre y dirección del comprador: solo las abre quien puede ver pedidos.
+
+**Control:** en Pedidos cada tarjeta muestra **Evidencia 6/6, 3/6…** y en Entregados hay el filtro **Sin evidencia completa**. Opcional: Ajustes → Telegram → **Exigir las 3 fotos de empaque** para marcar un pedido como entregado (apagado de inicio). Cada mañana los administradores reciben la lista de pedidos entregados el día anterior sin las 6 fotos (lo manda la tarea de alertas).
 
 ### Devoluciones de Mercado Libre
 
@@ -236,7 +252,7 @@ Cada cambio de estructura viene en `sql/migraciones/`, numerado. Se corren **en 
 | `008_apartados_y_pagos.sql` | **Apartados** y **pagos de cada nota** (anticipo, abonos y liquidación con día y tarjeta). Las notas que ya existían con anticipo y tarjeta reciben ese anticipo como su primer pago. Revisa antes cada tabla, columna y llave: completa lo que le haya faltado a la 007 (aunque haya quedado a medias o se haya modificado) y se puede correr dos veces sin dañar nada. También permite el rol **Full**, agrega a las cuentas el **chat de Telegram** y la **última revisión de actividad** del administrador principal, y pasa ahí lo que ya estaba guardado. Al final muestra las notas con anticipo pero sin tarjeta, que se quedan sin pago registrado |
 | `009_ml_actualizacion.sql` | **Mercado Libre al día con su documentación vigente.** Tres modos de stock por cuenta: por publicación, **User Products** (las publicaciones del mismo producto comparten stock: se manda una vez, con el menor valor) y **multiorigen** (al depósito de la bodega con `seller_warehouse`; `selling_address` solo vale en Argentina y Chile). Las cuentas que ya estaban como "User Products" pasan a multiorigen. Guarda las etiquetas de ML de cada cuenta y el depósito elegido, y marca los **kits virtuales de ML** (su stock lo calcula ML: nunca se les manda). Se puede correr dos veces |
 | `010_ml_funciones.sql` | **Funciones nuevas de Mercado Libre.** Despacho: estado del envío de ML, guía impresa y atraso en cada venta (botón **Imprimir guías** en Pedidos, "Sale hoy 14:00" y avisos antes y después de la hora de despacho). Posventa: **reclamos y devoluciones** (revisión OK o con falla, reingreso o merma, fotos de evidencia). Dinero: **comisión de ML y costo del envío** por venta (utilidad neta en Reportes). Métricas: **reputación por cuenta**, **preguntas** con respuesta desde la app, **visitas y conversión** por publicación y la **reposición de Full que sugiere ML**. Correr después de la 009; se puede correr dos veces |
-| `011_devoluciones_telegram_lineas.sql` | **Devoluciones de ML como pide su documentación vigente:** la revisión ante ML (OK, o con falla con el **motivo que da ML** y las fotos que se le suben) queda **separada** de lo que hace la bodega (vuelve al stock o merma). Guarda el subtipo, el estado del dinero, las órdenes y lo que dijo la revisión de ML de cada devolución. Correr después de la 010; se puede correr dos veces |
+| `011_devoluciones_telegram_lineas.sql` | **Devoluciones de ML como pide su documentación vigente:** la revisión ante ML (OK, o con falla con el **motivo que da ML** y las fotos que se le suben) queda **separada** de lo que hace la bodega (vuelve al stock o merma). Guarda el subtipo, el estado del dinero, las órdenes y lo que dijo la revisión de ML de cada devolución. **Evidencias por Telegram:** fotos de cada paquete (solo la referencia de Telegram), sesiones del bot, códigos de un solo uso y chats desconocidos; la bandeja de eventos acepta las actualizaciones del bot. Correr después de la 010; se puede correr dos veces |
 
 ## 8. Entorno para programar y probar
 
@@ -326,7 +342,7 @@ app/                     Lógica (no accesible desde internet)
                          publicaciones, mercadolibre (OAuth, importación), ml_ventas, ml_stock, ml_full,
                          ventas_externas (ventas que entran solas y avisos), woocommerce
   views/                 Pantallas; las que empiezan con _ son componentes (parcial())
-integraciones/           Puntos públicos: ml_notificaciones.php, ml_callback.php y woo_webhook.php
+integraciones/           Puntos públicos: ml_notificaciones.php, ml_callback.php, woo_webhook.php y telegram_webhook.php
 cron/                    Tareas programadas (sección 2): alertas, procesar_eventos, sincronizar_stock, renovar_tokens_ml,
                          importar_publicaciones_ml, reconciliar_ordenes, reconciliar_stock, stock_full, purgar_logs
 assets/                  Estilos y scripts (escaner.js: lector USB/Bluetooth y cámara para cualquier pantalla)

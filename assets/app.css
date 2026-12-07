@@ -863,6 +863,12 @@ textarea[name="nota_leyenda"]::placeholder,
 .fotos-evidencia img { width: 120px; height: 120px; object-fit: cover; border-radius: 8px; border: 1px solid var(--borde, #ddd); }
 .foto-elegible { display: grid; gap: .2rem; justify-items: start; cursor: pointer; }
 .foto-elegible input { margin: 0; }
+.evidencia-rejilla { display: grid; gap: .8rem; }
+.evidencia-fila { display: flex; flex-wrap: wrap; align-items: center; gap: .6rem; }
+.evidencia-fila > strong { min-width: 5.5rem; }
+.evidencia-casilla { display: grid; gap: .2rem; justify-items: center; width: 110px; text-align: center; }
+.evidencia-casilla img, .evidencia-casilla.vacia > span:first-child { width: 110px; height: 110px; object-fit: cover; border-radius: 8px; border: 1px solid var(--borde, #ddd); }
+.evidencia-casilla.vacia > span:first-child { display: grid; place-items: center; border-style: dashed; color: var(--sutil, #888); }
 fieldset.sin-borde { border: 0; padding: 0; margin: 0; min-width: 0; }
 fieldset.sin-borde[disabled] { opacity: .55; }
 .lista-preguntas { display: grid; gap: .6rem; }

@@ -11,7 +11,7 @@ const SECCIONES = [
         'pestanas' => []], // Escanear usa su propia barra de botones grandes (_modos_escanear.php)
     'pedidos' => ['texto' => 'Pedidos',
         'paginas' => ['salidas', 'venta', 'venta_nueva', 'venta_editar', 'venta_validar', 'nota_venta', 'notas', 'nota_nueva', 'nota_editar', 'clientes',
-                      'guias', 'posventa', 'evidencia', 'preguntas', 'factura_ml'],
+                      'guias', 'posventa', 'evidencia', 'preguntas', 'factura_ml', 'evidencia_tg', 'evidencia_enlace'],
         'pestanas' => [
             ['salidas', 'Pedidos', ['ventas_registrar', 'ventas_validar', 'ventas_empacar_despachar', 'ventas_cancelar']],
             ['notas', 'Notas de venta', ['ventas_registrar']],
@@ -39,7 +39,7 @@ const SECCIONES = [
             ['historial', 'Historial', ['historial']],
         ]],
     'ajustes' => ['texto' => 'Ajustes',
-        'paginas' => ['ajustes', 'integraciones', 'listas', 'importar', 'usuarios', 'seguridad', 'configuracion', 'alertas', 'reglas'],
+        'paginas' => ['ajustes', 'integraciones', 'telegram', 'listas', 'importar', 'usuarios', 'seguridad', 'configuracion', 'alertas', 'reglas'],
         'pestanas' => [
             ['ajustes', 'Todo', []],
             ['alertas', 'Alertas', ['alertas']],
@@ -92,12 +92,13 @@ function opciones_ajustes(): array
     $todas = [
         ['alertas', 'Alertas', 'Todas las alertas y las reglas que las disparan.', ['alertas']],
         ['integraciones', 'Integraciones', 'Mercado Libre, WooCommerce y llaves de la API.', ['integraciones', 'ligar_publicaciones']],
+        ['telegram', 'Telegram', telegram_activo() ? 'Bot, webhook y fotos de evidencia de los pedidos.' : 'Sin configurar.', ['integraciones']],
         ['listas', 'Listas', 'Marcas, colores, canales, trabajadores, paqueterías…', ['listas']],
         ['importar', 'Importar', 'Subir productos desde un CSV o Google Sheets.', ['importar']],
         ['usuarios', 'Cuentas', 'Quién entra al sistema y con qué rol.', ['cuentas']],
         ['seguridad', 'Seguridad', 'Sesiones abiertas, actividad por usuario y bitácora.', ['seguridad']],
         ['configuracion', 'Configuración', 'Nombre, logo, colores y reglas del negocio.', ['configuracion']],
-        ['cuenta', 'Mi cuenta', 'Tu contraseña y avisos por Telegram.', []],
+        ['cuenta', 'Mi cuenta', 'Tu contraseña y tu Telegram.', []],
     ];
     return array_values(array_filter($todas, fn($o) => !$o[3] || puede_alguno(...$o[3])));
 }

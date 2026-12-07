@@ -41,19 +41,11 @@ prueba('42 · Telegram: las alertas y avisos llegan solo a los administradores l
     usar_transporte(function ($m, $url, $enc, $cuerpo) use (&$enviados) {
         $metodo = substr($url, strrpos($url, '/') + 1);
         $d = json_decode((string)$cuerpo, true) ?: [];
-        if ($metodo === 'getUpdates') {
-            return ['http' => 200, 'cuerpo' => json_encode(['ok' => true, 'result' => [
-                ['update_id' => 1, 'message' => ['text' => '/start OTRO', 'chat' => ['id' => 111]]],
-                ['update_id' => 2, 'message' => ['text' => '/start INVCODIGO1', 'chat' => ['id' => 555]]],
-            ]])];
-        }
         if ($metodo === 'sendMessage') $enviados[] = $d;
         return ['http' => 200, 'cuerpo' => json_encode(['ok' => true, 'result' => ['username' => 'bot_prueba']])];
     });
     try {
-        falla(fn() => telegram_ligar(como('admin'), 'INVNOEXISTE'), 'Sin el código no se liga', 'Todavía no llega');
-        telegram_ligar(como('admin'), 'INVCODIGO1');
-        igual('555', telegram_chat_de(1), 'Se ligó el chat que mandó el código');
+        q("UPDATE usuarios SET telegram_chat_id = '555' WHERE id = 1");
         q("UPDATE usuarios SET telegram_chat_id = '999' WHERE id = 3");   // un usuario de bodega con chat: no recibe
         igual(['555'], chats_telegram_admins(), 'Solo administradores');
 

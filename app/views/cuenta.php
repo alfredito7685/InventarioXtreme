@@ -7,21 +7,16 @@
   <div><button class="btn btn-primario">Cambiar contraseña</button></div>
 </form>
 
-<?php if ($u['rol'] === 'admin'): $chat = telegram_chat_de((int)$u['id']); ?>
+<?php if (telegram_activo()): $chat = telegram_chat_de((int)$u['id']); $es_admin = $u['rol'] === 'admin'; ?>
 <section class="tarjeta" id="telegram" style="max-width:640px">
-  <h2>Avisos por Telegram</h2>
-  <?php if (!telegram_activo()): ?>
-    <p class="sutil">Todavía no hay bot de Telegram. Se crea una vez con @BotFather y su token se pone en <code>config.php</code> (<code>telegram_bot_token</code>); ver LEEME → Avisos por Telegram.</p>
-  <?php elseif ($chat): ?>
-    <p>✓ Tu Telegram está ligado: aquí te llegan las alertas (de las reglas con el canal Telegram) y los avisos urgentes de integraciones.</p>
+  <h2>Telegram</h2>
+  <?php if ($chat): ?>
+    <p>✓ Tu Telegram está ligado. <?= $es_admin ? 'Te llegan las alertas (de las reglas con el canal Telegram) y los avisos urgentes de integraciones, y ' : '' ?>puedes mandar las fotos de evidencia de los pedidos.</p>
     <form method="post" class="en-linea"><?= campo_csrf() ?><input type="hidden" name="telegram" value="probar"><button class="btn">Mandar prueba</button></form>
-    <form method="post" class="en-linea" onsubmit="return confirm('¿Dejar de recibir avisos por Telegram?')"><?= campo_csrf() ?><input type="hidden" name="telegram" value="quitar"><button class="btn">Quitar</button></form>
-  <?php else: $codigo = telegram_codigo_ligar(); $bot = telegram_bot_usuario(); ?>
-    <ol>
-      <li><?php if ($bot !== ''): ?><a class="btn btn-primario" href="https://t.me/<?= e($bot) ?>?start=<?= e($codigo) ?>" target="_blank" rel="noopener">Abrir el bot en Telegram</a> y toca <strong>Iniciar</strong>.<?php else: ?>Abre el bot de la empresa en Telegram.<?php endif; ?>
-        <div class="sutil">Si no aparece el botón Iniciar, mándale este código: <strong class="mono"><?= e($codigo) ?></strong></div></li>
-      <li><form method="post" class="en-linea"><?= campo_csrf() ?><input type="hidden" name="telegram" value="ligar"><button class="btn">Ya lo mandé</button></form></li>
-    </ol>
+    <form method="post" class="en-linea" onsubmit="return confirm('¿Quitar tu Telegram?')"><?= campo_csrf() ?><input type="hidden" name="telegram" value="quitar"><button class="btn">Quitar</button></form>
+  <?php else: ?>
+    <p class="sutil">Para mandar las fotos de evidencia de los pedidos<?= $es_admin ? ' y recibir las alertas' : '' ?>. Se abre el bot de la empresa: toca <strong>Iniciar</strong> y queda ligado. El enlace sirve una sola vez y vence en <?= TG_CODIGO_MIN ?> minutos.</p>
+    <form method="post" target="_blank"><?= campo_csrf() ?><input type="hidden" name="telegram" value="ligar"><button class="btn btn-primario">Ligar Telegram</button></form>
   <?php endif; ?>
 </section>
 <?php endif; ?>

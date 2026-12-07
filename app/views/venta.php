@@ -146,6 +146,33 @@ $llego = !$sin_turno;
   </section>
 </div>
 
+<?php $evid = evidencias_de_venta((int)$v['id']); $n_evid = array_sum(array_map(fn($pasos) => count(array_filter($pasos)), $evid));
+if ((telegram_activo() && !$v['es_full'] && $v['estado'] !== 'cancelada') || $n_evid): $mi_chat = telegram_chat_de((int)usuario()['id']); ?>
+<section class="tarjeta" id="evidencia">
+  <h2>Evidencia · <?= $n_evid ?> de 6 fotos</h2>
+  <div class="evidencia-rejilla">
+    <?php foreach ($evid as $etapa => $pasos): ?>
+      <div class="evidencia-fila">
+        <strong><?= e(ETAPAS_EVIDENCIA[$etapa]) ?></strong>
+        <?php foreach ($pasos as $paso => $ev): ?>
+          <?php if ($ev): ?>
+            <a class="evidencia-casilla" href="?p=evidencia_tg&amp;id=<?= (int)$ev['id'] ?>" target="_blank" rel="noopener"><img src="?p=evidencia_tg&amp;id=<?= (int)$ev['id'] ?>" alt="<?= e(texto_evidencia($ev)) ?>" loading="lazy"><span class="mov-sub"><?= e(TEXTOS_PASO[$etapa][$paso]) ?></span></a>
+          <?php else: ?>
+            <span class="evidencia-casilla vacia"><span>Falta</span><span class="mov-sub"><?= e(TEXTOS_PASO[$etapa][$paso]) ?></span></span>
+          <?php endif; ?>
+        <?php endforeach; ?>
+        <?php if (telegram_activo() && $mi_chat && $v['estado'] !== 'cancelada'): ?>
+          <form method="post" action="?p=evidencia_enlace" target="_blank" class="en-linea"><?= campo_csrf() ?>
+            <input type="hidden" name="venta" value="<?= (int)$v['id'] ?>"><input type="hidden" name="etapa" value="<?= e($etapa) ?>">
+            <button class="btn btn-chico">Enviar evidencia (<?= e(mb_strtolower(ETAPAS_EVIDENCIA[$etapa])) ?>)</button></form>
+        <?php endif; ?>
+      </div>
+    <?php endforeach; ?>
+  </div>
+  <?php if (telegram_activo() && !$mi_chat): ?><p class="sutil">Para mandar fotos desde aquí, liga tu Telegram en <a href="?p=cuenta#telegram">Mi cuenta</a>. También puedes escribirle al bot el folio <span class="mono"><?= e($v['folio']) ?></span>.</p><?php endif; ?>
+</section>
+<?php endif; ?>
+
 <?php if ($es_nota): $hay_tarjetas = (bool)$cuentas_pago; ?>
 <section class="tarjeta" id="pagos">
   <h2>Pagos · pagado <?= e(texto_dinero($tn['anticipo'])) ?> de <?= e(texto_dinero($tn['total'])) ?></h2>

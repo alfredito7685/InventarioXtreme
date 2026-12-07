@@ -26,6 +26,11 @@ $fotos_tg = $evidencias ?? [];
     <?php if ($d['costo'] !== null && puede('costos')): ?><dt>Costo del regreso</dt><dd><?= e(texto_dinero($d['costo'])) ?></dd><?php endif; ?>
     <?php foreach ($triage as $k => $v): ?><dt><?= e(TEXTOS_TRIAGE[$k] ?? $k) ?></dt><dd><?= e((string)$v) ?></dd><?php endforeach; ?>
   </dl>
+  <?php if (telegram_activo() && telegram_chat_de((int)usuario()['id'])): ?>
+    <form method="post" action="?p=evidencia_enlace" target="_blank" class="en-linea"><?= campo_csrf() ?>
+      <input type="hidden" name="devolucion" value="<?= (int)$d['id'] ?>"><input type="hidden" name="etapa" value="devolucion">
+      <button class="btn btn-chico">Enviar evidencia (devolución) por Telegram</button></form>
+  <?php endif; ?>
 </section>
 
 <?php if ($fotos): ?>

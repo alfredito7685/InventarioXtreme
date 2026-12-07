@@ -15,3 +15,5 @@ printf("Registro de llamadas: %d renglones borrados\n", $n);
 // Conteo por minuto de la API: solo sirve para el límite de 60 por minuto.
 $m = q('DELETE FROM api_uso WHERE minuto < NOW() - INTERVAL 1 DAY')->rowCount();
 printf("Uso de la API: %d renglones borrados\n", $m);
+// Copias locales de las fotos de evidencia de más de N días (Ajustes → Telegram), códigos y sesiones vencidas del bot.
+printf("Copias locales de evidencias borradas: %d\n", purgar_copias_evidencias());

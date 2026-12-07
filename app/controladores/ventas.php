@@ -37,6 +37,8 @@ function filtros_ventas(string $estado): array
         $id = entero($_GET[$k] ?? 0);
         if ($id > 0) { $w[] = "$col = ?"; $par[] = $id; }
     }
+    // Entregados sin las 6 fotos de evidencia (bajada + empaque). Full no se empaca aquí.
+    if (($_GET['evidencia'] ?? '') === 'incompleta') $w[] = 'v.es_full = 0 AND ' . SQL_EVIDENCIA_INCOMPLETA;
     $desde = fecha_get('desde', '');
     $hasta = fecha_get('hasta', '');
     if ($desde !== '') { $w[] = 'v.fecha_venta >= ?'; $par[] = $desde; }
@@ -88,18 +90,19 @@ function pagina_salidas(string $metodo): void
         'estado' => $estado,
         'pg' => $pg,
         'partidas' => $partidas,
+        'evidencia' => conteo_evidencias(array_column($pg['filas'], 'id')),
         'contadores' => $contadores,
         'guias_listas' => puede('ventas_empacar_despachar') ? count(ventas_con_guia(['solo_nuevas' => true], 999)) : 0,
         'desde' => $desde,
         'hasta' => $hasta,
-        'filtros' => [
+        'filtros' => array_merge([
             ['nombre' => 'canal', 'etiqueta' => 'Canal', 'opciones' => todos_lista('canal')],
             ['nombre' => 'cuenta_ml', 'etiqueta' => 'Cuenta de Mercado Libre', 'opciones' => todos_lista('cuenta_ml')],
             ['nombre' => 'vendedor', 'etiqueta' => 'Vendedor', 'opciones' => todos_lista('trabajador')],
             ['nombre' => 'surtidor', 'etiqueta' => 'Quién saca', 'opciones' => todos_lista('trabajador')],
             ['nombre' => 'desde', 'etiqueta' => 'Desde', 'tipo' => 'fecha', 'valor' => $desde],
             ['nombre' => 'hasta', 'etiqueta' => 'Hasta', 'tipo' => 'fecha', 'valor' => $hasta],
-        ],
+        ], $estado === 'despachada' ? [['nombre' => 'evidencia', 'etiqueta' => 'Evidencia', 'opciones' => ['incompleta' => 'Sin evidencia completa']]] : []),
     ]);
 }
 

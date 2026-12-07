@@ -3,6 +3,9 @@
 --   1 · Devoluciones: la revisión ante Mercado Libre (OK o con falla, con el motivo y las fotos que pide ML)
 --       queda separada de la decisión de la bodega (reingreso o merma). Se guarda lo que ML dice de la
 --       devolución (subtipo, dinero, triage) y la caché de motivos de falla de cada reclamo.
+--   2 · Evidencias por Telegram: 6 fotos por paquete (3 al bajar el pedido, 3 al empacar) y las de
+--       las devoluciones. Solo se guarda el file_id de Telegram; la foto se descarga al abrirla.
+--       Sesiones del bot, códigos de un solo uso (ligar cuenta / mandar evidencia) y chats desconocidos.
 --
 -- Correr DESPUÉS de la 010. Se puede correr dos veces sin dañar nada.
 -- Cómo correrla en Hostinger:
@@ -62,3 +65,63 @@ SET @s = IF((SELECT COUNT(*) FROM information_schema.COLUMNS WHERE TABLE_SCHEMA 
 PREPARE m FROM @s; EXECUTE m; DEALLOCATE PREPARE m;
 -- Revisiones de la 010 que ML ya aceptó (sin error): quedan como enviadas.
 UPDATE devoluciones_ml SET revisado_ml = revisado WHERE revision <> 'pendiente' AND error_ml IS NULL AND revisado_ml IS NULL AND revisado IS NOT NULL;
+
+-- ---------- 2 · Evidencias por Telegram ----------
+-- La bandeja de eventos recibe también las actualizaciones del bot.
+SET @s = IF((SELECT COLUMN_TYPE FROM information_schema.COLUMNS WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'eventos_entrantes' AND COLUMN_NAME = 'origen') NOT LIKE '%telegram%',
+  'ALTER TABLE eventos_entrantes MODIFY origen ENUM(''ml'',''woo'',''telegram'') NOT NULL', 'DO 0');
+PREPARE m FROM @s; EXECUTE m; DEALLOCATE PREPARE m;
+
+CREATE TABLE IF NOT EXISTS evidencias (
+  id BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+  venta_id BIGINT UNSIGNED NULL,               -- NULL si es de una devolución sin venta
+  devolucion_id BIGINT UNSIGNED NULL,          -- devoluciones_ml.id (etapa devolución)
+  etapa ENUM('bajada','empaque','devolucion') NOT NULL,
+  paso ENUM('publicacion','descripcion','productos','otra') NOT NULL,
+  usuario_id INT UNSIGNED NULL,
+  telegram_file_id VARCHAR(255) NOT NULL,
+  telegram_file_unique_id VARCHAR(64) NULL,
+  ancho INT UNSIGNED NULL,
+  alto INT UNSIGNED NULL,
+  bytes INT UNSIGNED NULL,
+  ruta_local VARCHAR(255) NULL,                -- copia en datos/evidencias (solo ventas con reclamo o devolución)
+  tg_ruta VARCHAR(255) NULL,                   -- file_path de getFile (dura ~1 hora)
+  tg_ruta_vence DATETIME NULL,
+  creado DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  UNIQUE KEY venta_etapa_paso (venta_id, etapa, paso),   -- "Rehacer" reemplaza la anterior
+  INDEX devolucion_id (devolucion_id),
+  INDEX creado (creado)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+CREATE TABLE IF NOT EXISTS telegram_sesiones (
+  chat_id VARCHAR(32) NOT NULL PRIMARY KEY,
+  usuario_id INT UNSIGNED NOT NULL,
+  venta_id BIGINT UNSIGNED NULL,
+  devolucion_id BIGINT UNSIGNED NULL,
+  etapa ENUM('bajada','empaque','devolucion') NULL,               -- NULL: esperando que elija la etapa
+  paso ENUM('publicacion','descripcion','productos','otra') NULL,
+  vence DATETIME NOT NULL                                         -- 30 minutos sin actividad
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+CREATE TABLE IF NOT EXISTS telegram_codigos (
+  codigo VARCHAR(40) NOT NULL PRIMARY KEY,
+  usuario_id INT UNSIGNED NOT NULL,
+  tipo ENUM('ligar','evidencia') NOT NULL,
+  datos TEXT NULL,                             -- JSON: venta, etapa…
+  vence DATETIME NOT NULL,
+  usado DATETIME NULL,
+  creado DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  INDEX vence (vence)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+-- Chats que escribieron al bot sin estar ligados: se les contesta una sola vez.
+CREATE TABLE IF NOT EXISTS telegram_desconocidos (
+  chat_id VARCHAR(32) NOT NULL PRIMARY KEY,
+  intentos INT UNSIGNED NOT NULL DEFAULT 1,
+  primero DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  ultimo DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+INSERT IGNORE INTO ajustes_app (clave, valor) VALUES
+ ('evidencias_dias_locales', '90'),            -- días que se guardan las copias locales de las fotos
+ ('exigir_evidencia_empaque', '0');            -- 1: no se marca entregado sin las 3 fotos de empaque

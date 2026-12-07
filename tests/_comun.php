@@ -15,6 +15,7 @@ require dirname(__DIR__) . '/app/bootstrap.php';
 require APP_DIR . '/controladores.php';
 require __DIR__ . '/simuladores/ml_falso.php';
 require __DIR__ . '/simuladores/woo_falso.php';
+require __DIR__ . '/simuladores/telegram_falso.php';
 
 if (!preg_match('/prueba|test/i', (string)config('db')['name'])) {
     fwrite(STDERR, "La base de config.pruebas.php debe llamarse con \"prueba\" o \"test\" (las pruebas la borran).\n");

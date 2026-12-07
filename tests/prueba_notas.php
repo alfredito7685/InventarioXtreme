@@ -56,6 +56,7 @@ prueba('30 · Mayúsculas: el texto libre se guarda en mayúsculas; correos, usu
 });
 
 prueba('31 · Nota de venta: folio N- propio, aparta piezas, guarda precios capturados, cliente al día y calcula IVA, envío, descuento y saldo', function () {
+    $tarjeta = tarjeta_prueba();
     $a = producto_prueba('NA1', 10, ['precio' => 500.0]);
     $b = producto_prueba('NB1', 4, ['precio' => 80.0]);
     $c = cliente_prueba('FERRETERÍA EL CLAVO', ['direccion_envio' => 'BODEGA NORTE 5']);
@@ -64,8 +65,12 @@ prueba('31 · Nota de venta: folio N- propio, aparta piezas, guarda precios capt
     $post = ['linea_venta_id' => (string)$linea, 'precios' => [$a => '450.00', $b => '80'], 'condiciones' => 'CONTADO', 'envio_via' => 'RECOGE EN TIENDA',
              'costo_envio' => '150', 'descuento' => '100', 'iva_tasa' => '16', 'anticipo' => '500'];
     $nota = datos_nota_de_formulario($post, $partidas, $c);
-    $id = registrar_venta(datos_venta_nota(), $partidas, 1, null, 'manual', $nota);
+    // Con anticipo hay que decir en qué tarjeta se recibió (008: el anticipo es el primer pago de la nota).
+    falla(fn() => registrar_venta(datos_venta_nota(), $partidas, 1, null, 'manual', $nota), 'Anticipo sin tarjeta', 'tarjeta');
+    $id = registrar_venta(['cuenta_pago_id' => $tarjeta] + datos_venta_nota(), $partidas, 1, null, 'manual', $nota);
     $v = venta($id);
+    $pagos = pagos_nota($id);
+    igual([1, 500.0, $tarjeta, 'ANTICIPO'], [count($pagos), (float)$pagos[0]['importe'], (int)$pagos[0]['cuenta_pago_id'], $pagos[0]['nota']], 'El anticipo queda como primer pago, con su tarjeta');
     igual([1, (int)$c['id'], 'CONTADO', '16.00'], [(int)$v['es_nota'], (int)$v['cliente_id'], $v['condiciones'], $v['iva_tasa']], 'Datos de la nota');
     igual('N-00001', $v['folio'], 'La nota lleva su propio folio');
     igual('V-00001', venta(venta_prueba([$b => 1]))['folio'], 'Las demás ventas siguen con V- y su propia numeración');
@@ -83,9 +88,10 @@ prueba('31 · Nota de venta: folio N- propio, aparta piezas, guarda precios capt
     q("UPDATE clientes SET direccion = 'OTRA DIRECCIÓN' WHERE id = ?", [$c['id']]);
     afirmar(str_contains(texto_vendido_a(cliente((int)venta($id)['cliente_id'])), 'OTRA DIRECCIÓN'), 'La nota muestra al cliente corregido');
 
-    // Editar: cambia precio y cantidad; lo apartado se ajusta y queda en la bitácora.
+    // Editar: cambia precio y cantidad; lo apartado se ajusta y queda en la bitácora. Lo pagado no se cambia al editar.
     $nuevas = [$a => 1, $b => 3];
-    $nota2 = datos_nota_de_formulario(['precios' => [$a => '470', $b => '80'], 'iva_tasa' => '0'] + $post, $nuevas, cliente((int)$c['id']));
+    $nota2 = datos_nota_de_formulario(['precios' => [$a => '470', $b => '80'], 'iva_tasa' => '0', 'anticipo' => '999'] + $post, $nuevas, cliente((int)$c['id']), venta($id));
+    igual('500.00', $nota2['anticipo'], 'Al editar, lo pagado sale de los pagos');
     editar_venta($id, datos_venta_nota(), $nuevas, 1, $nota2);
     igual('470.00', (string)valor('SELECT precio_unitario FROM venta_partidas WHERE venta_id = ? AND producto_id = ?', [$id, $a]), 'Precio editado');
     igual(1, (int)stock_de($a)['reservado'], 'Apartado ajustado');

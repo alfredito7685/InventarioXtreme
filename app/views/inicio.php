@@ -1,8 +1,9 @@
 <?php
 $u = usuario();
 $nombre = explode(' ', trim($u['nombre']))[0];
-$fmt = class_exists('IntlDateFormatter') ? new IntlDateFormatter('es_MX', IntlDateFormatter::FULL, IntlDateFormatter::NONE, null, null, "EEEE d 'de' MMMM") : null;
-$fecha = $fmt ? $fmt->format(time()) : date('d/m/Y');
+$dias = ['domingo', 'lunes', 'martes', 'miércoles', 'jueves', 'viernes', 'sábado'];
+$meses = ['enero', 'febrero', 'marzo', 'abril', 'mayo', 'junio', 'julio', 'agosto', 'septiembre', 'octubre', 'noviembre', 'diciembre'];
+$fecha = $dias[(int)date('w')] . ' ' . date('j') . ' de ' . $meses[(int)date('n') - 1];
 $colores = ['entrada' => 'var(--m-entrada)', 'salida' => 'var(--m-salida)', 'devolucion' => 'var(--m-devolucion)', 'ajuste' => 'var(--m-ajuste)'];
 $max = max(1, ...array_map(fn($h) => (int)$h['piezas'], $hoy ?: [['piezas' => 1]]));
 ?>

@@ -7,7 +7,7 @@ const PERMISOS = [
                 'alertas', 'reglas', 'sugeridos', 'historial', 'importar', 'usuarios', 'deshacer'],
     'compras' => ['ver', 'entrada', 'chequeo', 'editar_producto', 'alertas', 'reglas', 'sugeridos', 'historial'],
     'bodega' => ['ver', 'entrada', 'salida', 'devolucion', 'ajuste', 'chequeo', 'alertas', 'historial', 'deshacer'],
-    'paqueteria' => ['ver', 'salida', 'chequeo'],
+    'paqueteria' => ['ver', 'salida', 'chequeo', 'deshacer'],
 ];
 
 const NOMBRES_ROL = [
@@ -21,7 +21,7 @@ const TIPOS_MOVIMIENTO = [
     'entrada' => 'Entrada',
     'salida' => 'Salida',
     'devolucion' => 'Devolución',
-    'ajuste' => 'Ajuste (conteo)',
+    'ajuste' => 'Conteo',
 ];
 
 function usuario(): ?array

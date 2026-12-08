@@ -1,4 +1,4 @@
-<h1>Importar inventario</h1>
+<div class="encabezado"><div><h1>Importar</h1><p class="bajada">Carga o actualiza muchos productos a la vez desde un CSV.</p></div></div>
 <div class="dos-col">
 <section class="tarjeta">
   <h2>Subir CSV</h2>
@@ -12,7 +12,7 @@
     <?= campo_csrf() ?>
     <label>Archivo CSV <input type="file" name="archivo" accept=".csv,text/csv" required></label>
     <label class="check"><input type="checkbox" name="actualizar_stock" checked> Actualizar el stock con la columna Stock (queda registrado como ajuste "Importación")</label>
-    <div><button class="btn btn-primario" onclick="this.textContent='Importando… no cierres la página'">Importar</button></div>
+    <div><button class="btn btn-primario btn-grande" onclick="var b=this;setTimeout(function(){b.disabled=true;b.textContent='Importando… no cierres la página'},0)"><?= icono('importar') ?> Importar</button></div>
   </form>
 </section>
 <section class="tarjeta">
@@ -39,6 +39,8 @@
   <?php if ($resultado['avisos']): ?>
     <h3>Revisar</h3>
     <ul class="sutil"><?php foreach ($resultado['avisos'] as $a): ?><li><?= e($a) ?></li><?php endforeach; ?></ul>
+  <?php else: ?>
+    <p class="sutil" style="margin-top:1rem">Sin avisos: todas las filas se leyeron bien.</p>
   <?php endif; ?>
 </section>
 <?php endif; ?>

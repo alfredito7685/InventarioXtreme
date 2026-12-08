@@ -1,17 +1,19 @@
-<div class="titulo-fila">
-  <h1>Alertas</h1>
-  <div class="acciones">
-    <?php if (puede('reglas')): ?><a class="btn btn-primario" href="?p=reglas">Crear y editar alertas</a><?php endif; ?>
-  </div>
-</div>
+<?php $seg = function ($act) { ?>
+<nav class="segmentos" aria-label="Alertas">
+  <a href="?p=alertas" class="<?= $act === 'alertas' ? 'activo' : '' ?>">Alertas</a>
+  <?php if (puede('reglas')): ?><a href="?p=reglas" class="<?= $act === 'reglas' ? 'activo' : '' ?>">Reglas de aviso</a><?php endif; ?>
+</nav>
+<?php }; ?>
+<div class="encabezado"><div><h1>Alertas</h1><p class="bajada">Las de stock se cierran solas cuando entra mercancía o se corrige el conteo.</p></div></div>
+<?php $seg('alertas'); ?>
 
 <form class="filtros" method="get">
   <input type="hidden" name="p" value="alertas">
-  <select name="estado" onchange="this.form.submit()">
+  <select name="estado" onchange="this.form.submit()" aria-label="Estado">
     <option value="abierta" <?= $estado === 'abierta' ? 'selected' : '' ?>>Abiertas</option>
     <option value="resuelta" <?= $estado === 'resuelta' ? 'selected' : '' ?>>Atendidas o resueltas</option>
   </select>
-  <select name="regla" onchange="this.form.submit()">
+  <select name="regla" onchange="this.form.submit()" aria-label="Regla">
     <option value="">Todas las alertas</option>
     <?php foreach ($reglas as $r): ?>
       <option value="<?= (int)$r['id'] ?>" <?= ($_GET['regla'] ?? '') == $r['id'] ? 'selected' : '' ?>><?= e($r['nombre']) ?></option>
@@ -24,28 +26,27 @@
   <div class="tabla-scroll">
   <table class="tabla">
     <thead><tr>
-      <?php if ($estado === 'abierta'): ?><th><input type="checkbox" data-todos="ids[]" aria-label="Seleccionar todas"></th><?php endif; ?>
+      <?php if ($estado === 'abierta'): ?><th style="width:1%"><input type="checkbox" data-todos="ids[]" aria-label="Seleccionar todas"></th><?php endif; ?>
       <th>Fecha</th><th>Alerta</th><th>Producto</th><th>SKU</th><th class="num">Stock</th><th class="num">Mínimo</th><th>Detalle</th>
     </tr></thead>
     <tbody>
-    <?php if (!$rows): ?><tr><td colspan="8" class="sutil">No hay alertas <?= $estado === 'abierta' ? 'abiertas' : 'resueltas' ?>.</td></tr><?php endif; ?>
+    <?php if (!$rows): ?><tr><td colspan="8" class="vacio"><?= $estado === 'abierta' ? 'Todo en orden: no hay alertas abiertas.' : 'No hay alertas resueltas.' ?></td></tr><?php endif; ?>
     <?php foreach ($rows as $a): ?>
-      <tr class="<?= $a['tipo'] === 'agotado' ? 'fila-rojo' : '' ?>">
-        <?php if ($estado === 'abierta'): ?><td><input type="checkbox" name="ids[]" value="<?= (int)$a['id'] ?>"></td><?php endif; ?>
-        <td><?= e(fecha_corta($a['creada'])) ?></td>
-        <td><?= e($a['regla']) ?></td>
+      <tr>
+        <?php if ($estado === 'abierta'): ?><td><input type="checkbox" name="ids[]" value="<?= (int)$a['id'] ?>" aria-label="Seleccionar"></td><?php endif; ?>
+        <td class="fecha"><?= e(fecha_corta($a['creada'])) ?></td>
+        <td><span style="display:inline-flex;align-items:center;gap:.5rem"><span class="punto <?= $a['tipo'] === 'agotado' ? 'punto-rojo' : 'punto-ambar' ?>"></span><?= e($a['regla']) ?></span></td>
         <td><a href="?p=producto&id=<?= (int)$a['pid'] ?>"><?= e($a['marca'] . ' ' . $a['modelo']) ?></a></td>
         <td class="mono"><?= e($a['sku']) ?></td>
-        <td class="num"><?= (int)$a['stock'] ?></td>
+        <td class="num"><span class="stock <?= (int)$a['stock'] <= 0 ? 'stock-rojo' : 'stock-ambar' ?>"><?= (int)$a['stock'] ?></span></td>
         <td class="num"><?= (int)$a['stock_min'] ?></td>
-        <td><?= e($a['mensaje']) ?></td>
+        <td class="sutil"><?= e($a['mensaje']) ?></td>
       </tr>
     <?php endforeach; ?>
     </tbody>
   </table>
   </div>
   <?php if ($estado === 'abierta' && $rows): ?>
-    <p><button class="btn">Marcar seleccionadas como atendidas</button>
-    <span class="sutil">Las de stock se cierran solas cuando entra mercancía.</span></p>
+    <p style="margin-top:1rem"><button class="btn btn-oscuro"><?= icono('ok') ?> Marcar seleccionadas como atendidas</button></p>
   <?php endif; ?>
 </form>

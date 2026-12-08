@@ -53,6 +53,8 @@ function pagina_login(string $metodo): void
 
 function pagina_salir(string $metodo): void
 {
+    // Solo por POST (con token): un enlace en otra página no puede cerrar la sesión.
+    if ($metodo !== 'POST') redirigir('?p=inicio');
     $_SESSION = [];
     session_destroy();
     redirigir('?p=login');
@@ -183,6 +185,9 @@ function pagina_producto(string $metodo): void
                 case 'agregar_codigo':
                     $c = normalizar_upc($_POST['codigo'] ?? '');
                     if ($c === '') throw new RuntimeException('Escribe o escanea el código.');
+                    if (valor('SELECT id FROM codigos WHERE codigo = ? AND producto_id = ?', [$c, $id]) || valor('SELECT id FROM productos WHERE id = ? AND sku = ?', [$id, $c])) {
+                        throw new RuntimeException('Este producto ya tiene ese código.');
+                    }
                     $otros = filas('SELECT p.sku FROM codigos c JOIN productos p ON p.id = c.producto_id WHERE c.codigo = ? AND c.producto_id <> ?', [$c, $id]);
                     q('INSERT IGNORE INTO codigos (producto_id, codigo, tipo) VALUES (?,?,?)', [$id, $c, in_array($_POST['tipo'] ?? '', ['upc', 'otro'], true) ? $_POST['tipo'] : 'upc']);
                     flash($otros ? 'Código agregado. Ojo: también lo tiene ' . implode(', ', array_column($otros, 'sku')) . '; al escanearlo la app preguntará cuál es.' : 'Código agregado.', $otros ? 'aviso' : 'ok');
@@ -210,9 +215,15 @@ function pagina_producto(string $metodo): void
                     break;
             }
         } catch (Throwable $ex) {
-            flash($ex->getMessage(), 'error');
+            if ($ex instanceof PDOException) { error_log('producto: ' . $ex->getMessage()); $msg = 'No se pudo guardar. Revisa los datos e intenta otra vez.'; }
+            else $msg = $ex->getMessage();
+            flash($msg, 'error');
+            if (!$id) {
+                // Conserva lo que se escribió para no volver a capturarlo
+                $_SESSION['viejo_producto'] = array_intersect_key($_POST, array_flip(['marca', 'modelo', 'sku', 'upc', 'stock_inicial', 'stock_min', 'es_kit']));
+            }
         }
-        redirigir('?p=producto&id=' . $id . ($id ? '' : '&nuevo=1'));
+        redirigir($id ? '?p=producto&id=' . $id : '?p=producto');
     }
 
     $datos = ['titulo' => $p ? ($p['marca'] . ' ' . $p['modelo']) : 'Nuevo producto', 'p' => $p];
@@ -227,6 +238,8 @@ function pagina_producto(string $metodo): void
         $datos['alertas'] = filas("SELECT a.mensaje, a.creada, r.nombre regla FROM alertas a JOIN reglas_alerta r ON r.id = a.regla_id WHERE a.producto_id = ? AND a.estado = 'abierta'", [$id]);
     } else {
         $datos['nuevo_codigo'] = normalizar_upc($_GET['codigo'] ?? '');
+        $datos['viejo'] = $_SESSION['viejo_producto'] ?? [];
+        unset($_SESSION['viejo_producto']);
     }
     vista('producto', $datos);
 }
@@ -273,12 +286,14 @@ function pagina_api_mover(string $metodo): void
     if ($metodo !== 'POST') json_respuesta(['error' => 'Método no permitido'], 405);
     $tipo = (string)($_POST['tipo'] ?? '');
     if (!isset(TIPOS_MOVIMIENTO[$tipo]) || !puede($tipo)) json_respuesta(['error' => 'Tu rol no puede hacer este movimiento.'], 403);
+    $confirmado = ($_POST['confirmar_sin_stock'] ?? '') === '1';
+    $nota = mb_substr(trim((string)($_POST['nota'] ?? '')), 0, 255);
+    if ($confirmado) $nota = trim('Salida sin stock suficiente, confirmada. ' . $nota);
     try {
         $movs = registrar_movimiento(
             entero($_POST['producto_id'] ?? 0), $tipo, entero($_POST['cantidad'] ?? 1, 1),
             mb_substr(trim((string)($_POST['referencia'] ?? '')), 0, 120),
-            mb_substr(trim((string)($_POST['nota'] ?? '')), 0, 255),
-            (int)usuario()['id']
+            $nota, (int)usuario()['id'], $confirmado
         );
         $out = [];
         foreach ($movs as $m) {
@@ -286,6 +301,11 @@ function pagina_api_mover(string $metodo): void
             $out[] = $m + ['producto' => api_producto($p)];
         }
         json_respuesta(['ok' => true, 'movimientos' => $out]);
+    } catch (StockInsuficiente $ex) {
+        json_respuesta(['error' => $ex->getMessage(), 'confirmar' => true, 'faltantes' => $ex->faltantes], 409);
+    } catch (PDOException $ex) {
+        error_log('api_mover: ' . $ex->getMessage());
+        json_respuesta(['error' => 'No se pudo guardar el movimiento. Revisa la cantidad e intenta otra vez.'], 500);
     } catch (Throwable $ex) {
         json_respuesta(['error' => $ex->getMessage()], 422);
     }
@@ -327,6 +347,9 @@ function pagina_api_deshacer(string $metodo): void
     try {
         $r = deshacer_movimiento(entero($_POST['id'] ?? 0), usuario());
         json_respuesta(['ok' => true] + $r);
+    } catch (PDOException $ex) {
+        error_log('api_deshacer: ' . $ex->getMessage());
+        json_respuesta(['error' => 'No se pudo deshacer. Intenta otra vez.'], 500);
     } catch (Throwable $ex) {
         json_respuesta(['error' => $ex->getMessage()], 422);
     }
@@ -378,6 +401,10 @@ function pagina_reglas(string $metodo): void
                 if ($alcance !== 'todos' && $valor === '') throw new RuntimeException('Escribe la marca o el SKU al que aplica.');
                 $umbral = trim((string)($_POST['umbral'] ?? ''));
                 if (in_array($tipo, ['stock_menor_a', 'ajuste_grande', 'sin_movimiento'], true) && !is_numeric($umbral)) throw new RuntimeException('Esta alerta necesita un número.');
+                $correos = array_values(array_filter(preg_split('/[\s,;]+/', trim((string)($_POST['correos'] ?? '')))));
+                $malos = array_filter($correos, fn($c) => !filter_var($c, FILTER_VALIDATE_EMAIL));
+                if ($malos) throw new RuntimeException('Revisa estos correos: ' . implode(', ', $malos) . '. Sepáralos con coma.');
+                $_POST['correos'] = implode(', ', $correos);
                 $roles = array_intersect((array)($_POST['roles'] ?? []), array_keys(NOMBRES_ROL));
                 if (!$roles) $roles = ['admin'];
                 $nombre = trim((string)($_POST['nombre'] ?? '')) ?: TIPOS_ALERTA[$tipo][0];
@@ -428,7 +455,8 @@ function pagina_sugeridos(string $metodo): void
         redirigir('?p=sugeridos');
     }
     $base = filas(
-        "SELECT p.id, p.marca, p.modelo, p.sku, p.stock, p.stock_min, -SUM(m.cantidad) vendidas
+        "SELECT p.id, p.marca, p.modelo, p.sku, p.stock, p.stock_min, -SUM(m.cantidad) vendidas,
+                (SELECT MIN(m2.creado) FROM movimientos m2 WHERE m2.producto_id = p.id) primer
            FROM movimientos m JOIN productos p ON p.id = m.producto_id
           WHERE m.tipo IN ('salida','devolucion') AND m.creado >= NOW() - INTERVAL ? DAY AND p.activo = 1 AND p.es_kit = 0
           GROUP BY p.id HAVING vendidas > 0 ORDER BY vendidas DESC LIMIT 1000",
@@ -437,12 +465,13 @@ function pagina_sugeridos(string $metodo): void
     $reab = (int)ajuste_app('dias_reabasto', 30);
     $rows = [];
     foreach ($base as $r) {
-        $prom = $r['vendidas'] / $dias;
+        $vida = $r['primer'] ? (int)ceil((time() - strtotime($r['primer'])) / 86400) : $dias;
+        $prom = $r['vendidas'] / max(7, min($dias, $vida));
         $sug = (int)ceil($prom * $reab * 1.2);
         if ($sug === (int)$r['stock_min']) continue;
         $r['prom'] = $prom;
         $r['sugerido'] = $sug;
-        $r['dias_alcanza'] = $prom > 0 ? $r['stock'] / $prom : null;
+        $r['dias_alcanza'] = $prom > 0 && $r['stock'] > 0 ? $r['stock'] / $prom : ($r['stock'] <= 0 ? 0 : null);
         $rows[] = $r;
     }
     vista('sugeridos', compact('rows', 'dias', 'reab') + ['titulo' => 'Stock mínimo sugerido']);
@@ -542,6 +571,10 @@ function importar_csv(string $archivo, bool $actualizar_stock, int $usuario_id):
             $get = fn($c) => isset($mapa[$c]) ? trim((string)($r[$mapa[$c]] ?? '')) : '';
             $sku = limpiar_codigo($get('sku'));
             $upc = normalizar_upc($get('upc'));
+            if (preg_match('/^\d+(\.\d+)?e\+?\d+$/i', $upc)) {
+                if (count($res['avisos']) < 200) $res['avisos'][] = "Fila $fila_n: el UPC \"$upc\" viene en notación científica (Excel lo recortó); no se guardó. Da formato de texto a esa columna y vuelve a exportar.";
+                $upc = '';
+            }
             if ($sku === '' && $upc === '') { $res['omitidos']++; continue; }
             if ($sku === '') $sku = $upc; // complemento sin SKU: su UPC funciona como SKU
             $marca = mb_substr($get('marca'), 0, 100);
@@ -585,7 +618,8 @@ function importar_csv(string $archivo, bool $actualizar_stock, int $usuario_id):
         $pdo->commit();
     } catch (Throwable $ex) {
         $pdo->rollBack();
-        throw new RuntimeException("Error en la fila $fila_n: " . $ex->getMessage());
+        error_log('importar: ' . $ex->getMessage());
+        throw new RuntimeException("No se pudo importar: la fila $fila_n tiene un dato que no cabe o no es válido. No se guardó nada de este archivo.");
     }
     fclose($fh);
     return $res;

@@ -5,8 +5,14 @@ $alc = function ($x) {
     return match ($x['alcance']) { 'marca' => 'Marca: ' . $x['alcance_valor'], 'sku' => 'SKU: ' . $x['alcance_valor'], default => 'Todos los productos' };
 };
 ?>
-<p><a href="?p=alertas">← Alertas</a></p>
-<h1>Crear y editar alertas</h1>
+<?php $seg = function ($act) { ?>
+<nav class="segmentos" aria-label="Alertas">
+  <a href="?p=alertas" class="<?= $act === 'alertas' ? 'activo' : '' ?>">Alertas</a>
+  <?php if (puede('reglas')): ?><a href="?p=reglas" class="<?= $act === 'reglas' ? 'activo' : '' ?>">Reglas de aviso</a><?php endif; ?>
+</nav>
+<?php }; ?>
+<div class="encabezado"><div><h1>Alertas</h1><p class="bajada">Define cuándo avisar y a quién. Cada regla se revisa en cada movimiento y cada hora.</p></div></div>
+<?php $seg('reglas'); ?>
 
 <div class="dos-col">
 <section class="tarjeta">
@@ -40,14 +46,14 @@ $alc = function ($x) {
     <label>Correos extra (separados por coma) <input name="correos" value="<?= e($r['correos']) ?>" placeholder="compras@xtremechiwas.com"></label>
     <label>Nombre de la alerta (opcional) <input name="nombre" value="<?= e($r['nombre']) ?>"></label>
     <label class="check"><input type="checkbox" name="activa" <?= $r['activa'] ? 'checked' : '' ?>> Activa</label>
-    <div><button class="btn btn-primario">Guardar alerta</button> <?php if ($r['id']): ?><a href="?p=reglas" class="btn">Nueva</a><?php endif; ?></div>
+    <div><button class="btn btn-primario">Guardar regla</button> <?php if ($r['id']): ?><a href="?p=reglas" class="btn">Nueva</a><?php endif; ?></div>
   </form>
 </section>
 
 <section class="tarjeta">
-  <h2>Alertas configuradas</h2>
-  <table class="tabla">
-    <tr><th>Alerta</th><th>Aplica a</th><th>Avisa a</th><th class="num">Abiertas</th><th></th></tr>
+  <h2>Reglas configuradas</h2>
+  <div class="tabla-scroll"><table class="tabla">
+    <thead><tr><th>Regla</th><th>Aplica a</th><th>Avisa a</th><th class="num">Abiertas</th><th></th></tr></thead><tbody>
     <?php foreach ($reglas as $x): ?>
       <tr class="<?= $x['activa'] ? '' : 'tachado' ?>">
         <td><strong><?= e($x['nombre']) ?></strong><?php $sub = (TIPOS_ALERTA[$x['tipo']][0] !== $x['nombre'] ? TIPOS_ALERTA[$x['tipo']][0] : '') . ($x['umbral'] !== null ? ($x['tipo'] === 'sin_movimiento' || $x['tipo'] === 'baja_acelerada' ? ' · ' . (int)$x['umbral'] . ' días' : ' · ' . (int)$x['umbral'] . ' piezas') : ''); if ($sub !== ''): ?><br><span class="sutil"><?= e(ltrim($sub, ' ·')) ?></span><?php endif; ?></td>
@@ -56,14 +62,14 @@ $alc = function ($x) {
         <td class="num"><a href="?p=alertas&regla=<?= (int)$x['id'] ?>"><?= (int)$x['abiertas'] ?></a></td>
         <td class="der">
           <a href="?p=reglas&id=<?= (int)$x['id'] ?>">Editar</a>
-          <form method="post" class="en-linea" onsubmit="return confirm('¿Borrar esta alerta y su historial?')">
+          &nbsp;<form method="post" class="en-linea" data-confirmar="¿Borrar la regla «<?= e($x['nombre']) ?>»?" data-detalle="También se borra su historial de alertas." data-si="Borrar">
             <?= campo_csrf() ?><input type="hidden" name="accion" value="borrar"><input type="hidden" name="id" value="<?= (int)$x['id'] ?>">
             <button class="link-rojo">Borrar</button>
           </form>
         </td>
       </tr>
     <?php endforeach; ?>
-  </table>
+  </tbody></table></div>
   <form method="post" style="margin-top:1rem">
     <?= campo_csrf() ?><input type="hidden" name="accion" value="revisar_ahora">
     <button class="btn">Revisar todo el inventario ahora</button>
@@ -74,7 +80,7 @@ $alc = function ($x) {
 <?php if (usuario()['rol'] === 'admin'): ?>
 <section class="tarjeta">
   <h2>Ajustes de cálculo</h2>
-  <form method="post" class="form-grid form-4">
+  <form method="post" class="form-grid form-2">
     <?= campo_csrf() ?><input type="hidden" name="accion" value="ajustes">
     <label>Días que tarda el reabasto <input name="dias_reabasto" type="number" min="1" max="365" value="<?= e(ajuste_app('dias_reabasto', 30)) ?>"></label>
     <label>Días de historial para el promedio <input name="dias_historial" type="number" min="14" max="365" value="<?= e(ajuste_app('dias_historial', 60)) ?>"></label>

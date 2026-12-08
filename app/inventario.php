@@ -51,11 +51,27 @@ function piezas_kit(int $kit_id): array
  * Un kit no tiene stock: su salida o devolución se aplica a cada pieza.
  * Regresa la lista de movimientos creados.
  */
-function registrar_movimiento(int $producto_id, string $tipo, int $cantidad, ?string $referencia, ?string $nota, ?int $usuario_id): array
+// Tope de piezas por movimiento: evita que un código escaneado en "Cantidad" se registre como cantidad.
+const MAX_CANTIDAD = 9999;
+const MAX_CONTEO = 99999;
+
+/** Una salida dejaría el stock en negativo y nadie lo confirmó todavía. */
+class StockInsuficiente extends RuntimeException
+{
+    public function __construct(public array $faltantes)
+    {
+        $txt = array_map(fn($f) => "{$f['sku']}: hay {$f['stock']} y salen {$f['salen']}", $faltantes);
+        parent::__construct('No alcanza el stock (' . implode('; ', $txt) . ').');
+    }
+}
+
+function registrar_movimiento(int $producto_id, string $tipo, int $cantidad, ?string $referencia, ?string $nota, ?int $usuario_id, bool $confirmar_sin_stock = false): array
 {
     if (!isset(TIPOS_MOVIMIENTO[$tipo])) throw new InvalidArgumentException('Tipo de movimiento no válido.');
     if ($tipo !== 'ajuste' && $cantidad <= 0) throw new InvalidArgumentException('La cantidad debe ser mayor a 0.');
+    if ($tipo !== 'ajuste' && $cantidad > MAX_CANTIDAD) throw new InvalidArgumentException('La cantidad máxima por movimiento es ' . number_format(MAX_CANTIDAD) . ' piezas. ¿Se escaneó un código en el campo Cantidad?');
     if ($tipo === 'ajuste' && $cantidad < 0) throw new InvalidArgumentException('El conteo no puede ser negativo.');
+    if ($tipo === 'ajuste' && $cantidad > MAX_CONTEO) throw new InvalidArgumentException('Ese conteo es demasiado grande. Revisa el número.');
 
     $p = producto($producto_id);
     if (!$p || !$p['activo']) throw new RuntimeException('Producto no encontrado.');
@@ -75,6 +91,15 @@ function registrar_movimiento(int $producto_id, string $tipo, int $cantidad, ?st
     $creados = [];
     $pdo->beginTransaction();
     try {
+        // Una salida que deja el stock en negativo necesita confirmación (casi siempre es un error de captura).
+        if ($tipo === 'salida' && !$confirmar_sin_stock) {
+            $faltantes = [];
+            foreach ($partes as [$pid, $cant]) {
+                $r = fila('SELECT sku, stock FROM productos WHERE id = ? FOR UPDATE', [$pid]);
+                if ((int)$r['stock'] - $cant < 0) $faltantes[] = ['sku' => $r['sku'], 'stock' => (int)$r['stock'], 'salen' => $cant];
+            }
+            if ($faltantes) throw new StockInsuficiente($faltantes);
+        }
         foreach ($partes as [$pid, $cant, $kit_id]) {
             $actual = (int)valor('SELECT stock FROM productos WHERE id = ? FOR UPDATE', [$pid]);
             $delta = match ($tipo) {
@@ -124,6 +149,10 @@ function deshacer_movimiento(int $mov_id, array $usuario): array
     if ($usuario['rol'] !== 'admin' && ($minutos > 15 || (int)$m['usuario_id'] !== (int)$usuario['id'])) {
         throw new RuntimeException('Solo puedes deshacer tus propios movimientos de los últimos 15 minutos. Pide ayuda a un administrador.');
     }
+    // Después de un conteo el stock ya es el real: deshacer algo anterior lo descuadraría.
+    if (valor("SELECT id FROM movimientos WHERE producto_id = ? AND tipo = 'ajuste' AND id > ? AND revierte_id IS NULL LIMIT 1", [$m['producto_id'], $mov_id])) {
+        throw new RuntimeException('Este producto se contó después de ese movimiento, así que su stock ya es el real. Si hace falta, haz un nuevo conteo.');
+    }
     $pdo = db();
     $pdo->beginTransaction();
     try {
@@ -136,10 +165,17 @@ function deshacer_movimiento(int $mov_id, array $usuario): array
              VALUES (?,?,?,?,?,?,?,?,?,?)',
             [$m['producto_id'], $m['tipo'], $delta, $actual, $nuevo, $m['referencia'], 'Deshace el movimiento #' . $mov_id, $m['kit_id'], $mov_id, $usuario['id']]
         );
+        $mov = ['id' => (int)$pdo->lastInsertId(), 'producto_id' => (int)$m['producto_id'], 'tipo' => $m['tipo'],
+                'cantidad' => $delta, 'stock_antes' => $actual, 'stock_despues' => $nuevo];
         $pdo->commit();
     } catch (Throwable $ex) {
         $pdo->rollBack();
         throw $ex;
+    }
+    try {
+        evaluar_alertas_por_movimiento($mov);
+    } catch (Throwable $ex) {
+        error_log('Alertas: ' . $ex->getMessage());
     }
     return ['producto_id' => (int)$m['producto_id'], 'stock' => $nuevo];
 }
@@ -166,7 +202,12 @@ function ritmo_venta(int $producto_id, ?int $stock = null): array
     $dias_reab = max(1, (int)ajuste_app('dias_reabasto', 30));
     $v7 = max(0, venta_neta($producto_id, 7));
     $vh = max(0, venta_neta($producto_id, $dias_hist));
-    $prom_hist = $vh / $dias_hist;
+    // Si el producto lleva poco tiempo en la app, se promedia sobre los días que lleva (mínimo 7),
+    // para no comparar contra días sin datos y dar avisos falsos de "baja acelerada".
+    $primer = valor('SELECT MIN(creado) FROM movimientos WHERE producto_id = ?', [$producto_id]);
+    $dias_vida = $primer ? (int)ceil((time() - strtotime($primer)) / 86400) : $dias_hist;
+    $dias_base = max(7, min($dias_hist, $dias_vida));
+    $prom_hist = $vh / $dias_base;
     $prom_7 = $v7 / 7;
     if ($stock === null) $stock = (int)valor('SELECT stock FROM productos WHERE id = ?', [$producto_id]);
     $ritmo = max($prom_7, $prom_hist);

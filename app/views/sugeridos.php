@@ -1,6 +1,5 @@
-<h1>Stock mínimo sugerido</h1>
-<p class="sutil">Calculado con la venta real de los últimos <?= (int)$dias ?> días × <?= (int)$reab ?> días de reabasto + 20% de seguridad.
-Solo aparecen productos con ventas cuyo mínimo actual es distinto del sugerido. Revisa y aplica los que te convenzan.</p>
+<div class="encabezado"><div><h1>Mínimos sugeridos</h1>
+<p class="bajada">Venta diaria real (hasta <?= (int)$dias ?> días) × <?= (int)$reab ?> días de reabasto + 20% de seguridad. Marca los que te convenzan y aplícalos.</p></div></div>
 
 <form method="post">
   <?= campo_csrf() ?>
@@ -12,28 +11,27 @@ Solo aparecen productos con ventas cuyo mínimo actual es distinto del sugerido.
       <th class="num">Stock</th><th class="num">Alcanza (días)</th><th class="num">Mínimo actual</th><th class="num">Sugerido</th>
     </tr></thead>
     <tbody>
-    <?php if (!$rows): ?><tr><td colspan="10" class="sutil">No hay sugerencias. Se llenan conforme se registran salidas.</td></tr><?php endif; ?>
+    <?php if (!$rows): ?><tr><td colspan="10" class="vacio">Todavía no hay sugerencias. Aparecen conforme se registran salidas.</td></tr><?php endif; ?>
     <?php foreach ($rows as $r): ?>
-      <tr class="<?= $r['dias_alcanza'] !== null && $r['dias_alcanza'] < $reab ? 'fila-aviso' : '' ?>">
-        <td><input type="checkbox" class="sel-sug" data-id="<?= (int)$r['id'] ?>"></td>
+      <tr>
+        <td><input type="checkbox" class="sel-sug" data-id="<?= (int)$r['id'] ?>" aria-label="Seleccionar"></td>
         <td><?= e($r['marca']) ?></td>
         <td><a href="?p=producto&id=<?= (int)$r['id'] ?>"><?= e($r['modelo']) ?></a></td>
         <td class="mono"><?= e($r['sku']) ?></td>
         <td class="num"><?= (int)$r['vendidas'] ?></td>
         <td class="num"><?= number_format($r['prom'], 2) ?></td>
         <td class="num"><?= (int)$r['stock'] ?></td>
-        <td class="num"><?= $r['dias_alcanza'] === null ? '—' : (int)floor($r['dias_alcanza']) ?></td>
+        <td class="num"><?php if ($r['dias_alcanza'] === null): ?>—<?php else: ?><span class="stock <?= $r['dias_alcanza'] < $reab ? ($r['dias_alcanza'] <= 0 ? 'stock-rojo' : 'stock-ambar') : '' ?>"><?= (int)floor($r['dias_alcanza']) ?></span><?php endif; ?></td>
         <td class="num"><?= (int)$r['stock_min'] ?></td>
-        <td class="num"><input type="number" min="0" value="<?= (int)$r['sugerido'] ?>" class="val-sug" data-id="<?= (int)$r['id'] ?>" style="width:6em"></td>
+        <td class="num"><input type="number" min="0" value="<?= (int)$r['sugerido'] ?>" class="val-sug" data-id="<?= (int)$r['id'] ?>" style="width:6em;text-align:right" aria-label="Mínimo sugerido"></td>
       </tr>
     <?php endforeach; ?>
     </tbody>
   </table>
   </div>
   <div id="campos-sug"></div>
-  <?php if ($rows): ?><p><button class="btn btn-primario" id="aplicar-sug">Aplicar a los seleccionados</button></p><?php endif; ?>
+  <?php if ($rows): ?><p style="margin-top:1rem"><button class="btn btn-primario" id="aplicar-sug">Aplicar a los seleccionados</button></p><?php endif; ?>
 </form>
-<p class="sutil">Próximo paso: cruzar estos números con la demanda en Mercado Libre (visitas y ventas de la competencia) cuando la app se conecte a la API.</p>
 <script>
 (function () {
   var todos = document.getElementById('todos-sug');
@@ -46,7 +44,7 @@ Solo aparecen productos con ventas cuyo mínimo actual es distinto del sugerido.
       var v = document.querySelector('.val-sug[data-id="' + c.dataset.id + '"]').value;
       var i = document.createElement('input'); i.type = 'hidden'; i.name = 'aplicar[' + c.dataset.id + ']'; i.value = v; cont.appendChild(i); n++;
     });
-    if (!n) { ev.preventDefault(); alert('Selecciona al menos un producto.'); }
+    if (!n) { ev.preventDefault(); window.avisar('Selecciona al menos un producto', 'Marca la casilla de los mínimos que quieres aplicar.'); }
   });
 })();
 </script>

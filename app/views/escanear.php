@@ -81,4 +81,4 @@ foreach (['entrada', 'salida', 'devolucion', 'ajuste', 'chequeo', 'ok', 'x', 'av
   </section>
 </div>
 <script src="assets/vendor/zxing.min.js" defer></script>
-<script src="assets/escaner.js?v=2" defer></script>
+<script src="assets/escaner.js?v=3" defer></script>

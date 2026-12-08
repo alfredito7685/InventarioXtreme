@@ -41,8 +41,11 @@ function validar_csrf(): void
 {
     $t = $_POST['csrf'] ?? ($_SERVER['HTTP_X_CSRF'] ?? '');
     if (!is_string($t) || !hash_equals(token_csrf(), $t)) {
+        $msg = 'La sesión expiró o la página llevaba mucho tiempo abierta. Recarga e intenta de nuevo; no se guardó nada.';
+        if (isset($_SERVER['HTTP_X_CSRF'])) json_respuesta(['error' => $msg], 419);
         http_response_code(419);
-        exit('La sesión expiró. Recarga la página e intenta de nuevo.');
+        vista('error', ['titulo' => 'No se guardó', 'mensaje' => $msg, 'sin_menu' => true]);
+        exit;
     }
 }
 

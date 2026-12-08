@@ -85,13 +85,16 @@ function pagina_inicio(string $metodo): void
 
 function filtros_inventario(): array
 {
-    $where = ['p.activo = 1'];
+    $where = [($_GET['f'] ?? '') === 'baja' ? 'p.activo = 0' : 'p.activo = 1'];
     $par = [];
     $buscar = trim((string)($_GET['q'] ?? ''));
     if ($buscar !== '') {
-        $like = '%' . str_replace(['%', '_'], ['\%', '\_'], $buscar) . '%';
-        $where[] = '(p.sku LIKE ? OR p.modelo LIKE ? OR p.marca LIKE ? OR EXISTS (SELECT 1 FROM codigos c WHERE c.producto_id = p.id AND c.codigo LIKE ?))';
-        array_push($par, $like, $like, $like, $like);
+        // Cada palabra debe aparecer en algún campo: "umarex brodax" encuentra marca + modelo
+        foreach (array_filter(preg_split('/\s+/', $buscar)) as $w) {
+            $like = '%' . str_replace(['%', '_'], ['\%', '\_'], $w) . '%';
+            $where[] = '(p.sku LIKE ? OR p.modelo LIKE ? OR p.marca LIKE ? OR EXISTS (SELECT 1 FROM codigos c WHERE c.producto_id = p.id AND c.codigo LIKE ?))';
+            array_push($par, $like, $like, $like, $like);
+        }
     }
     $marca = trim((string)($_GET['marca'] ?? ''));
     if ($marca !== '') { $where[] = 'p.marca = ?'; $par[] = $marca; }
@@ -110,7 +113,12 @@ function orden_inventario(): string
     $o = $_GET['o'] ?? 'marca';
     $col = $cols[$o] ?? 'p.marca';
     $dir = ($_GET['d'] ?? 'a') === 'd' ? 'DESC' : 'ASC';
-    return "$col $dir, p.modelo ASC";
+    // Al buscar, el SKU o código exacto va primero
+    $q = trim((string)($_GET['q'] ?? ''));
+    $exacto = $q !== '' && !isset($_GET['o'])
+        ? '(p.sku = ' . db()->quote($q) . ' OR EXISTS (SELECT 1 FROM codigos ce WHERE ce.producto_id = p.id AND ce.codigo = ' . db()->quote($q) . ')) DESC, '
+        : '';
+    return "$exacto$col $dir, p.modelo ASC";
 }
 
 function pagina_inventario(string $metodo): void
@@ -167,13 +175,20 @@ function pagina_producto(string $metodo): void
                     if ($sku === '') throw new RuntimeException('El SKU es obligatorio.');
                     $dup = valor('SELECT id FROM productos WHERE sku = ? AND id <> ?', [$sku, $id]);
                     if ($dup) throw new RuntimeException('Ya existe otro producto con ese SKU.');
-                    $datos = [$sku, trim($_POST['marca'] ?? ''), trim($_POST['modelo'] ?? ''), max(0, entero($_POST['stock_min'] ?? 0)),
-                              isset($_POST['es_kit']) ? 1 : 0, isset($_POST['activo']) || !$id ? 1 : 0];
+                    $kit = isset($_POST['es_kit']) ? 1 : 0;
+                    if ($id && $kit && !$p['es_kit']) {
+                        if ((int)$p['stock'] !== 0) throw new RuntimeException('Para convertirlo en kit su stock debe estar en 0 (tiene ' . (int)$p['stock'] . '). Haz un conteo en 0 primero.');
+                        if (valor('SELECT 1 FROM kit_piezas WHERE pieza_id = ?', [$id])) throw new RuntimeException('Es pieza de otro kit; un kit no puede estar dentro de otro.');
+                    }
+                    if ($id && !$kit && $p['es_kit'] && valor('SELECT 1 FROM kit_piezas WHERE kit_id = ?', [$id])) {
+                        throw new RuntimeException('Quita primero las piezas del kit para convertirlo en producto normal.');
+                    }
+                    $datos = [$sku, trim($_POST['marca'] ?? ''), trim($_POST['modelo'] ?? ''), max(0, entero($_POST['stock_min'] ?? 0)), $kit];
                     if ($id) {
-                        q('UPDATE productos SET sku=?, marca=?, modelo=?, stock_min=?, es_kit=?, activo=? WHERE id=?', array_merge($datos, [$id]));
+                        q('UPDATE productos SET sku=?, marca=?, modelo=?, stock_min=?, es_kit=? WHERE id=?', array_merge($datos, [$id]));
                         flash('Producto guardado.');
                     } else {
-                        q('INSERT INTO productos (sku, marca, modelo, stock_min, es_kit, activo) VALUES (?,?,?,?,?,?)', $datos);
+                        q('INSERT INTO productos (sku, marca, modelo, stock_min, es_kit, activo) VALUES (?,?,?,?,?,1)', $datos);
                         $id = (int)db()->lastInsertId();
                         $upc = normalizar_upc($_POST['upc'] ?? '');
                         if ($upc !== '') q("INSERT IGNORE INTO codigos (producto_id, codigo, tipo) VALUES (?,?,'upc')", [$id, $upc]);
@@ -181,6 +196,17 @@ function pagina_producto(string $metodo): void
                         if ($ini > 0 && !isset($_POST['es_kit'])) registrar_movimiento($id, 'entrada', $ini, null, 'Stock inicial al crear el producto', usuario()['id']);
                         flash('Producto creado.');
                     }
+                    break;
+                case 'baja':
+                    $kits = filas('SELECT k.sku FROM kit_piezas kp JOIN productos k ON k.id = kp.kit_id WHERE kp.pieza_id = ? AND k.activo = 1', [$id]);
+                    if ($kits) throw new RuntimeException('No se puede dar de baja: es pieza del kit ' . implode(', ', array_column($kits, 'sku')) . '. Quítalo del kit primero.');
+                    q('UPDATE productos SET activo = 0 WHERE id = ?', [$id]);
+                    q("UPDATE alertas SET estado = 'resuelta', resuelta = NOW(), resuelta_por = ? WHERE producto_id = ? AND estado = 'abierta'", [usuario()['id'], $id]);
+                    flash('Producto dado de baja. Ya no aparece en el inventario ni se puede escanear. Lo encuentras en el filtro "Dados de baja".');
+                    break;
+                case 'reactivar':
+                    q('UPDATE productos SET activo = 1 WHERE id = ?', [$id]);
+                    flash('Producto reactivado.');
                     break;
                 case 'agregar_codigo':
                     $c = normalizar_upc($_POST['codigo'] ?? '');
@@ -277,8 +303,39 @@ function api_producto(array $p): array
 function pagina_api_buscar(string $metodo): void
 {
     exigir('ver');
-    $res = buscar_por_codigo((string)($_GET['codigo'] ?? ''));
-    json_respuesta(['productos' => array_map('api_producto', $res)]);
+    $codigo = (string)($_GET['codigo'] ?? '');
+    $res = buscar_por_codigo($codigo);
+    $inactivos = $res ? [] : array_map('api_producto', buscar_por_codigo($codigo, false));
+    json_respuesta(['productos' => array_map('api_producto', $res), 'dados_de_baja' => $inactivos]);
+}
+
+/**
+ * Sugerencias mientras se escribe: primero coincidencias exactas de SKU o código,
+ * luego los que empiezan igual y al final por modelo o marca.
+ */
+function pagina_api_sugerir(string $metodo): void
+{
+    exigir('ver');
+    $q = limpiar_codigo((string)($_GET['q'] ?? ''));
+    if (mb_strlen($q) < 1) json_respuesta(['productos' => []]);
+    $esc = str_replace(['\\', '%', '_'], ['\\\\', '\\%', '\\_'], $q);
+    $palabras = array_values(array_filter(preg_split('/\s+/', $esc)));
+    $cond = []; $par = [];
+    foreach ($palabras as $w) {
+        $cond[] = '(p.modelo LIKE ? OR p.marca LIKE ? OR p.sku LIKE ? OR EXISTS (SELECT 1 FROM codigos c2 WHERE c2.producto_id = p.id AND c2.codigo LIKE ?))';
+        array_push($par, "%$w%", "%$w%", "$w%", "$w%");
+    }
+    $rows = filas(
+        "SELECT p.id, p.sku, p.marca, p.modelo, p.stock, p.stock_min, p.es_kit,
+                (p.sku = ? OR EXISTS (SELECT 1 FROM codigos c WHERE c.producto_id = p.id AND c.codigo = ?)) exacto,
+                (p.sku LIKE ?) empieza
+           FROM productos p
+          WHERE p.activo = 1 AND " . implode(' AND ', $cond) . "
+          ORDER BY exacto DESC, empieza DESC, p.marca, p.modelo
+          LIMIT 8",
+        array_merge([$q, $q, "$esc%"], $par)
+    );
+    json_respuesta(['productos' => array_map(fn($r) => api_producto($r) + ['exacto' => (bool)$r['exacto']], $rows)]);
 }
 
 function pagina_api_mover(string $metodo): void
@@ -490,9 +547,9 @@ function filtros_historial(): array
     if (!empty($_GET['tipo']) && isset(TIPOS_MOVIMIENTO[$_GET['tipo']])) { $w[] = 'm.tipo = ?'; $par[] = $_GET['tipo']; }
     if (!empty($_GET['usuario'])) { $w[] = 'm.usuario_id = ?'; $par[] = entero($_GET['usuario']); }
     if (!empty($_GET['q'])) {
-        $like = '%' . trim((string)$_GET['q']) . '%';
-        $w[] = '(p.sku LIKE ? OR p.modelo LIKE ? OR m.referencia LIKE ?)';
-        array_push($par, $like, $like, $like);
+        $like = '%' . str_replace(['%', '_'], ['\%', '\_'], trim((string)$_GET['q'])) . '%';
+        $w[] = '(p.sku LIKE ? OR p.modelo LIKE ? OR p.marca LIKE ? OR m.referencia LIKE ?)';
+        array_push($par, $like, $like, $like, $like);
     }
     return [implode(' AND ', $w), $par, $desde, $hasta];
 }
@@ -633,12 +690,16 @@ function pagina_importar(string $metodo): void
         @set_time_limit(600);
         try {
             if (empty($_FILES['archivo']['tmp_name']) || $_FILES['archivo']['error'] !== UPLOAD_ERR_OK) throw new RuntimeException('Sube un archivo CSV.');
-            $resultado = importar_csv($_FILES['archivo']['tmp_name'], isset($_POST['actualizar_stock']), (int)usuario()['id']);
+            $_SESSION['resultado_importar'] = importar_csv($_FILES['archivo']['tmp_name'], isset($_POST['actualizar_stock']), (int)usuario()['id']);
             evaluar_todas_las_alertas();
         } catch (Throwable $ex) {
             flash($ex->getMessage(), 'error');
         }
+        // Redirige para que recargar la página no vuelva a importar el archivo
+        redirigir('?p=importar');
     }
+    $resultado = $_SESSION['resultado_importar'] ?? null;
+    unset($_SESSION['resultado_importar']);
     vista('importar', ['titulo' => 'Importar inventario', 'resultado' => $resultado]);
 }
 

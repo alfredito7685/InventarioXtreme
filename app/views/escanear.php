@@ -27,7 +27,8 @@ foreach (['entrada', 'salida', 'devolucion', 'ajuste', 'chequeo', 'ok', 'x', 'av
   <div class="escaner-panel">
     <div class="campo-codigo">
       <?= icono('codigo') ?>
-      <input id="codigo" class="codigo-grande" placeholder="Escanea o escribe el código" aria-label="Código a escanear" autocomplete="off" autocapitalize="none" spellcheck="false" enterkeyhint="go" autofocus>
+      <input id="codigo" class="codigo-grande" placeholder="Escanea, o escribe para buscar" aria-label="Escanea un código o escribe para buscar un producto" aria-autocomplete="list" aria-controls="sugerencias" autocomplete="off" autocapitalize="none" spellcheck="false" enterkeyhint="go" autofocus>
+      <ul class="sugerencias" id="sugerencias" role="listbox" hidden></ul>
       <button type="button" class="btn btn-camara" id="btn-camara" aria-label="Escanear con la cámara"><?= icono('camara') ?><span>Cámara</span></button>
     </div>
     <div class="estado-lector" id="estado-lector" role="status">

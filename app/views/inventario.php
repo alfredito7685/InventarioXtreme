@@ -18,10 +18,10 @@ $paginas = max(1, (int)ceil($total / $por_pagina));
   </div>
 </div>
 
-<form class="filtros" method="get" role="search">
+<form class="filtros" method="get" role="search" id="form-buscar">
   <input type="hidden" name="p" value="inventario">
   <?php if ($f !== ''): ?><input type="hidden" name="f" value="<?= e($f) ?>"><?php endif; ?>
-  <div class="buscador"><?= icono('buscar') ?><input type="search" name="q" value="<?= e($_GET['q'] ?? '') ?>" placeholder="Buscar por SKU, UPC, modelo o marca" aria-label="Buscar"></div>
+  <div class="buscador"><?= icono('buscar') ?><input type="search" name="q" id="q-inventario" value="<?= e($_GET['q'] ?? '') ?>" placeholder="Busca mientras escribes: SKU, código, modelo o marca" aria-label="Buscar" autocomplete="off" spellcheck="false"><span class="buscando" id="buscando" hidden></span></div>
   <select name="marca" onchange="this.form.submit()" aria-label="Marca">
     <option value="">Todas las marcas</option>
     <?php foreach ($marcas as $m): ?>
@@ -30,7 +30,7 @@ $paginas = max(1, (int)ceil($total / $por_pagina));
   </select>
 </form>
 <div class="chips">
-  <?php foreach (['' => 'Todos', 'minimo' => 'En stock mínimo', 'agotado' => 'Agotados', 'sin_upc' => 'Sin código de barras', 'kits' => 'Kits'] as $k => $t): ?>
+  <?php foreach (['' => 'Todos', 'minimo' => 'En stock mínimo', 'agotado' => 'Agotados', 'sin_upc' => 'Sin código de barras', 'kits' => 'Kits', 'baja' => 'Dados de baja'] as $k => $t): ?>
     <a class="chip <?= $f === $k ? 'chip-activo' : '' ?>" href="<?= e(url_pagina(['f' => $k, 'pag' => null])) ?>"><?= e($t) ?></a>
   <?php endforeach; ?>
 </div>
@@ -39,6 +39,8 @@ $paginas = max(1, (int)ceil($total / $por_pagina));
   <span><span class="punto punto-ambar"></span>En su stock mínimo o abajo</span>
 </div>
 
+<div id="resultados-inventario" aria-live="polite">
+<?php if ($f === 'baja'): ?><div class="aviso aviso-aviso"><?= icono('aviso') ?><span>Productos dados de baja: no aparecen en el inventario ni se pueden escanear. Entra a uno para reactivarlo.</span></div><?php endif; ?>
 <div class="tabla-scroll">
 <table class="tabla tabla-clic tabla-lista">
   <thead><tr>
@@ -49,7 +51,7 @@ $paginas = max(1, (int)ceil($total / $por_pagina));
     <th class="num"><?= $orden('stock', 'Stock') ?></th>
   </tr></thead>
   <tbody>
-  <?php if (!$rows): ?><tr><td colspan="5" class="vacio">No hay productos con ese filtro.</td></tr><?php endif; ?>
+  <?php if (!$rows): ?><tr><td colspan="5" class="vacio"><?= ($_GET['q'] ?? '') !== '' ? 'No encontré productos con «' . e($_GET['q']) . '».' : 'No hay productos con ese filtro.' ?></td></tr><?php endif; ?>
   <?php foreach ($rows as $r):
       $st = (int)$r['stock'];
       $clase = $r['es_kit'] ? '' : ($st <= 0 ? 'stock-rojo' : (((int)$r['stock_min'] > 0 && $st <= (int)$r['stock_min']) ? 'stock-ambar' : '')); ?>
@@ -72,3 +74,47 @@ $paginas = max(1, (int)ceil($total / $por_pagina));
   <?php if ($pag < $paginas): ?><a class="btn" href="<?= e(url_pagina(['pag' => $pag + 1])) ?>">Siguiente <?= icono('flecha') ?></a><?php endif; ?>
 </nav>
 <?php endif; ?>
+</div>
+<script>
+// Búsqueda en vivo: filtra mientras escribes, sin tener que dar Enter
+(function () {
+  var q = document.getElementById('q-inventario'), f = document.getElementById('form-buscar');
+  var zona = document.getElementById('resultados-inventario'), cuenta = document.querySelector('.encabezado .cuenta');
+  var reloj = null, ultimo = q.value, pedido = 0;
+  function buscar() {
+    var params = new URLSearchParams(new FormData(f));
+    params.delete('pag');
+    if (!q.value.trim()) params.delete('q');
+    var url = '?' + params.toString();
+    var n = ++pedido;
+    document.getElementById('buscando').hidden = false;
+    fetch(url, { credentials: 'same-origin' }).then(function (r) { return r.text(); }).then(function (html) {
+      if (n !== pedido) return; // llegó una respuesta vieja
+      var doc = new DOMParser().parseFromString(html, 'text/html');
+      var nueva = doc.getElementById('resultados-inventario');
+      if (!nueva) return;
+      zona.innerHTML = nueva.innerHTML;
+      var c = doc.querySelector('.encabezado .cuenta'); if (c && cuenta) cuenta.textContent = c.textContent;
+      zona.querySelectorAll('tr[data-href]').forEach(function (tr) {
+        tr.addEventListener('click', function (ev) { if (!ev.target.closest('a, button, input')) location.href = tr.dataset.href; });
+      });
+      history.replaceState(null, '', url);
+    }).catch(function () {}).then(function () { if (n === pedido) document.getElementById('buscando').hidden = true; });
+  }
+  q.addEventListener('input', function () {
+    if (q.value === ultimo) return;
+    ultimo = q.value;
+    clearTimeout(reloj);
+    reloj = setTimeout(buscar, 220);
+  });
+  f.addEventListener('submit', function (ev) { ev.preventDefault(); clearTimeout(reloj); buscar(); });
+  // Mantiene el texto al cambiar de filtro
+  document.querySelectorAll('.chips a').forEach(function (a) {
+    a.addEventListener('click', function () {
+      var u = new URL(a.href, location.href);
+      if (q.value.trim()) u.searchParams.set('q', q.value.trim()); else u.searchParams.delete('q');
+      a.href = u.toString();
+    });
+  });
+})();
+</script>

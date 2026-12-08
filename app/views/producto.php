@@ -17,7 +17,15 @@
       <label>Stock inicial <input name="stock_inicial" type="number" min="0" max="9999" value="<?= $val('stock_inicial', '0') ?>"></label>
       <label>Stock mínimo <input name="stock_min" type="number" min="0" value="<?= $val('stock_min', '0') ?>"></label>
     </div>
-    <label class="check"><input type="checkbox" name="es_kit" <?= isset($v['es_kit']) ? 'checked' : '' ?>> Es un kit: se vende junto y al sacarlo se descuenta cada pieza</label>
+    <label class="check"><input type="checkbox" name="es_kit" id="es-kit-nuevo" <?= isset($v['es_kit']) ? 'checked' : '' ?>> Es un kit: se vende junto y al sacarlo se descuenta cada pieza</label>
+    <p class="ayuda" id="kit-ayuda" hidden>Un kit no tiene stock propio: el stock inicial no aplica. Después de crearlo agrega sus piezas.</p>
+    <script>
+    (function () {
+      var k = document.getElementById('es-kit-nuevo'), s = document.querySelector('[name=stock_inicial]');
+      function act() { s.disabled = k.checked; if (k.checked) s.value = 0; document.getElementById('kit-ayuda').hidden = !k.checked; }
+      k.addEventListener('change', act); act();
+    })();
+    </script>
     <div><button class="btn btn-primario btn-grande"><?= icono('ok') ?> Crear producto</button></div>
   </form>
   <?php return; ?>
@@ -30,7 +38,7 @@ $tono = $st <= 0 ? 'rojo' : ((int)$p['stock_min'] > 0 && $st <= (int)$p['stock_m
   <div>
     <p class="marca-prod"><?= e($p['marca']) ?><?= $p['es_kit'] ? ' · Kit' : '' ?></p>
     <h1><?= e($p['modelo']) ?></h1>
-    <div class="sku"><span class="chip chip-mini mono">SKU <?= e($p['sku']) ?></span><?= $p['activo'] ? '' : '<span class="chip chip-mini chip-rojo">Inactivo</span>' ?></div>
+    <div class="sku"><span class="chip chip-mini mono">SKU <?= e($p['sku']) ?></span><?= $p['activo'] ? '' : '<span class="chip chip-mini chip-rojo">Dado de baja</span>' ?></div>
   </div>
   <div class="acciones">
     <a class="btn" href="?p=etiquetas&id=<?= (int)$p['id'] ?>" target="_blank" rel="noopener"><?= icono('imprimir') ?> Etiqueta</a>
@@ -38,6 +46,11 @@ $tono = $st <= 0 ? 'rojo' : ((int)$p['stock_min'] > 0 && $st <= (int)$p['stock_m
   </div>
 </div>
 
+<?php if (!$p['activo']): ?>
+  <div class="aviso aviso-error"><?= icono('aviso') ?><span style="flex:1">Este producto está <strong>dado de baja</strong>: no aparece en el inventario ni se puede escanear.</span>
+    <?php if ($editar): ?><form method="post" class="en-linea"><?= campo_csrf() ?><input type="hidden" name="accion" value="reactivar"><button class="btn btn-chico">Reactivar</button></form><?php endif; ?>
+  </div>
+<?php endif; ?>
 <?php foreach ($alertas as $a): ?>
   <div class="aviso aviso-aviso"><?= icono('aviso') ?><span><strong><?= e($a['regla']) ?>:</strong> <?= e($a['mensaje']) ?></span></div>
 <?php endforeach; ?>
@@ -60,10 +73,7 @@ $tono = $st <= 0 ? 'rojo' : ((int)$p['stock_min'] > 0 && $st <= (int)$p['stock_m
         <label>SKU <input name="sku" value="<?= e($p['sku']) ?>" class="mono" <?= $editar ? '' : 'disabled' ?>></label>
         <label>Stock mínimo <input name="stock_min" type="number" min="0" value="<?= (int)$p['stock_min'] ?>" <?= $editar ? '' : 'disabled' ?>></label>
       </div>
-      <div style="display:flex;gap:1.4rem;flex-wrap:wrap">
-        <label class="check"><input type="checkbox" name="es_kit" <?= $p['es_kit'] ? 'checked' : '' ?> <?= $editar ? '' : 'disabled' ?>> Es un kit</label>
-        <label class="check"><input type="checkbox" name="activo" <?= $p['activo'] ? 'checked' : '' ?> <?= $editar ? '' : 'disabled' ?>> Activo</label>
-      </div>
+      <label class="check"><input type="checkbox" name="es_kit" <?= $p['es_kit'] ? 'checked' : '' ?> <?= $editar ? '' : 'disabled' ?>> Es un kit</label>
       <?php if ($editar): ?><div><button class="btn btn-primario">Guardar cambios</button></div><?php endif; ?>
     </form>
   </section>
@@ -122,7 +132,7 @@ $tono = $st <= 0 ? 'rojo' : ((int)$p['stock_min'] > 0 && $st <= (int)$p['stock_m
         <td class="num"><?= (int)$k['cantidad'] ?></td>
         <td class="num"><?= (int)$k['stock'] ?></td>
         <td class="der"><?php if ($editar): ?>
-          <form method="post" class="en-linea"><?= campo_csrf() ?><input type="hidden" name="accion" value="quitar_pieza"><input type="hidden" name="pieza_id" value="<?= (int)$k['pieza_id'] ?>"><button class="link-rojo">Quitar</button></form>
+          <form method="post" class="en-linea" data-confirmar="¿Quitar <?= e($k['sku']) ?> del kit?" data-si="Quitar"><?= campo_csrf() ?><input type="hidden" name="accion" value="quitar_pieza"><input type="hidden" name="pieza_id" value="<?= (int)$k['pieza_id'] ?>"><button class="link-rojo">Quitar</button></form>
         <?php endif; ?></td>
       </tr>
     <?php endforeach; ?>
@@ -178,3 +188,16 @@ $tono = $st <= 0 ? 'rojo' : ((int)$p['stock_min'] > 0 && $st <= (int)$p['stock_m
   </table>
   </div>
 </section>
+
+<?php if ($editar && $p['activo']): ?>
+<section class="tarjeta zona-baja">
+  <div>
+    <h2>Dar de baja del catálogo</h2>
+    <p class="ayuda">Deja de aparecer en el inventario y ya no se puede escanear. Su historial se conserva y puedes reactivarlo cuando quieras.</p>
+  </div>
+  <form method="post" data-confirmar="¿Dar de baja «<?= e($p['modelo']) ?>»?" data-detalle="No se borra nada: deja de aparecer y de poder escanearse. Lo puedes reactivar desde el filtro «Dados de baja»." data-si="Dar de baja">
+    <?= campo_csrf() ?><input type="hidden" name="accion" value="baja">
+    <button class="btn btn-peligro">Dar de baja</button>
+  </form>
+</section>
+<?php endif; ?>

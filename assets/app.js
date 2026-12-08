@@ -92,6 +92,26 @@
     }, 60000);
   }
 
+  /* ---------- Filtros en vivo: <form data-vivo="id-de-la-zona"> ---------- */
+  document.querySelectorAll('form[data-vivo]').forEach(function (f) {
+    var zona = document.getElementById(f.dataset.vivo);
+    if (!zona) return;
+    var reloj = null, pedido = 0;
+    function cargar() {
+      var params = new URLSearchParams(new FormData(f));
+      Array.from(params.keys()).forEach(function (k) { if (params.get(k) === '') params.delete(k); });
+      var url = '?' + params.toString(), n = ++pedido;
+      zona.style.opacity = '.55';
+      fetch(url, { credentials: 'same-origin' }).then(function (r) { return r.text(); }).then(function (html) {
+        if (n !== pedido) return;
+        var nueva = new DOMParser().parseFromString(html, 'text/html').getElementById(f.dataset.vivo);
+        if (nueva) { zona.innerHTML = nueva.innerHTML; history.replaceState(null, '', url); }
+      }).catch(function () {}).then(function () { if (n === pedido) zona.style.opacity = ''; });
+    }
+    f.addEventListener('input', function (ev) { clearTimeout(reloj); reloj = setTimeout(cargar, ev.target.type === 'search' ? 250 : 0); });
+    f.addEventListener('submit', function (ev) { ev.preventDefault(); clearTimeout(reloj); cargar(); });
+  });
+
   /* ---------- Seleccionar todo ---------- */
   document.querySelectorAll('[data-todos]').forEach(function (c) {
     c.addEventListener('change', function () {

@@ -5,7 +5,7 @@ declare(strict_types=1);
  * Busca productos por lo que se escaneó: SKU exacto o cualquiera de sus códigos.
  * Puede regresar varios (un UPC compartido por variantes).
  */
-function buscar_por_codigo(string $codigo): array
+function buscar_por_codigo(string $codigo, bool $activos = true): array
 {
     $codigo = limpiar_codigo($codigo);
     if ($codigo === '') return [];
@@ -16,7 +16,7 @@ function buscar_por_codigo(string $codigo): array
         "SELECT DISTINCT p.id, p.sku, p.marca, p.modelo, p.stock, p.stock_min, p.es_kit
            FROM productos p
            LEFT JOIN codigos c ON c.producto_id = p.id
-          WHERE p.activo = 1 AND (p.sku IN ($marcas) OR c.codigo IN ($marcas))
+          WHERE p.activo = " . ($activos ? 1 : 0) . " AND (p.sku IN ($marcas) OR c.codigo IN ($marcas))
           ORDER BY p.marca, p.modelo
           LIMIT 20",
         array_merge($variantes, $variantes)

@@ -48,6 +48,8 @@
     res.hidden = false;
     // Reinicia la animación de entrada en cada resultado
     res.style.animation = 'none'; void res.offsetWidth; res.style.animation = '';
+    // En celular el resultado queda abajo: se desplaza para que se vea completo (botones incluidos)
+    if (window.innerWidth < 760) setTimeout(function () { res.scrollIntoView({ block: 'nearest', behavior: 'smooth' }); }, 60);
   }
   function error(msg, cuerpo) {
     beep(false);
@@ -89,6 +91,7 @@
       cant.value = 1;
     }
     pendienteAjuste = null;
+    if (typeof cerrarSug === 'function') cerrarSug();
     res.hidden = true;
     enfocar();
   }
@@ -143,7 +146,7 @@
   function pintarEstado() {
     var activo = document.activeElement === inp;
     estado.classList.toggle('dormido', !activo);
-    $('estado-txt').textContent = activo ? 'Listo para escanear' : 'Toca aquí para que el lector escriba en la caja';
+    $('estado-txt').textContent = activo ? 'Listo: escanea con el lector o escribe para buscar' : 'Toca aquí para que el lector escriba en la caja';
     var n = cola.length + (trabajando ? 1 : 0);
     $('cola').hidden = n < 2;
     $('cola').textContent = n + ' en fila';
@@ -170,8 +173,9 @@
         });
     }, function () { throw new Error('Sin conexión con el servidor. Revisa el internet e intenta otra vez.'); });
   }
+  var ultimosDeBaja = [];
   function buscar(codigo) {
-    return api('api_buscar&codigo=' + encodeURIComponent(codigo)).then(function (j) { return j.productos; });
+    return api('api_buscar&codigo=' + encodeURIComponent(codigo)).then(function (j) { ultimosDeBaja = j.dados_de_baja || []; return j.productos; });
   }
 
   /* ---------- Elegir entre varios productos ---------- */
@@ -205,6 +209,7 @@
     if (!trabajando) siguiente();
   }
   function siguiente() {
+    if (trabajando && !cola.length) return;
     if (!cola.length || pendienteAjuste || eligiendo) { trabajando = false; pintarEstado(); return; }
     trabajando = true;
     pintarEstado();
@@ -234,6 +239,13 @@
   }
 
   function noEncontrado(codigo) {
+    if (ultimosDeBaja.length) {
+      var b = ultimosDeBaja[0];
+      return error('Este producto está dado de baja',
+        '<div class="res-producto"><div><div class="res-nombre">' + esc(nombre(b)) + '</div><span class="mono sutil">' + esc(b.sku) + '</span></div></div>' +
+        '<p class="res-nota">No se registró nada. Si debe seguir en el inventario, reactívalo desde su ficha.</p>' +
+        '<div class="res-acciones"><a class="btn" href="?p=producto&id=' + b.id + '">Ver producto</a></div>');
+    }
     error('Código no registrado',
       '<div class="res-producto"><span class="mono">' + esc(codigo) + '</span></div>' +
       (puedeCrear ? '<div class="res-acciones"><a class="btn btn-primario" href="?p=producto&codigo=' + encodeURIComponent(codigo) + '" target="_blank" rel="noopener">Crear producto con este código</a></div>'
@@ -314,10 +326,11 @@
     });
   }
 
-  function verificar(codigo) {
+  function verificar(codigo, idElegido) {
     var usarEsperado = $('usar-esperado').checked;
     if (usarEsperado && !esperado) {
       return buscar(codigo).then(function (lista) {
+        if (idElegido) lista = lista.filter(function (x) { return x.id === idElegido; });
         if (!lista.length) return noEncontrado(codigo);
         return (lista.length === 1 ? Promise.resolve(lista[0]) : elegir(lista)).then(function (p) {
           if (!p) { res.hidden = true; return; }
@@ -328,7 +341,7 @@
         });
       });
     }
-    return api('api_chequeo', { codigo: codigo, esperado_id: esperado ? esperado.id : null, referencia: ref.value.trim() }).then(function (j) {
+    return api('api_chequeo', { codigo: codigo, producto_id: idElegido || null, esperado_id: esperado ? esperado.id : null, referencia: ref.value.trim() }).then(function (j) {
       var lista = j.productos;
       if (j.resultado === 'no_encontrado') {
         error('Código no registrado', '<div class="res-producto"><span class="mono">' + esc(codigo) + '</span></div>');
@@ -412,10 +425,156 @@
     });
   }
 
-  /* ---------- Lector USB / Bluetooth y teclado ---------- */
-  inp.addEventListener('keydown', function (ev) {
-    if (ev.key === 'Enter') { ev.preventDefault(); var v = inp.value; inp.value = ''; encolar(v); }
+  /* ---------- Lector USB / Bluetooth o persona escribiendo ----------
+     Un lector escribe todo el código en unos milisegundos y da Enter: se registra al momento.
+     Una persona escribe más lento: se muestran sugerencias y se pide confirmar antes de mover stock. */
+  var teclas = [], pegado = false, relojSug = null, sugs = [], sugActiva = -1, pedidoSug = 0;
+  var lista_sug = $('sugerencias');
+  function esLector() {
+    if (pegado || teclas.length < 3) return false;
+    var prom = (teclas[teclas.length - 1] - teclas[0]) / (teclas.length - 1);
+    return prom <= 35;
+  }
+  function reiniciarTeclas() { teclas = []; pegado = false; }
+  function cerrarSug() { lista_sug.hidden = true; lista_sug.innerHTML = ''; sugs = []; sugActiva = -1; inp.setAttribute('aria-expanded', 'false'); }
+  function resaltar(txt, q) {
+    var t = esc(txt), palabras = q.trim().split(/\s+/).filter(Boolean);
+    palabras.forEach(function (w) {
+      var i = t.toLowerCase().indexOf(esc(w).toLowerCase());
+      if (i >= 0) t = t.slice(0, i) + '<mark>' + t.slice(i, i + esc(w).length) + '</mark>' + t.slice(i + esc(w).length);
+    });
+    return t;
+  }
+  function pintarSug(q) {
+    lista_sug.innerHTML = '';
+    if (!sugs.length) {
+      lista_sug.innerHTML = '<li class="sug-vacio">No hay productos con «' + esc(q) + '».</li>';
+    }
+    sugs.forEach(function (p, i) {
+      var li = document.createElement('li');
+      li.setAttribute('role', 'option');
+      var b = document.createElement('button');
+      b.type = 'button'; b.className = 'sug' + (i === sugActiva ? ' activa' : '');
+      b.innerHTML = '<strong>' + resaltar(nombre(p), q) + '</strong><span class="mono">SKU ' + resaltar(p.sku, q) + '</span>' +
+        '<span class="stock' + (p.es_kit ? '' : (p.stock <= 0 ? ' stock-rojo' : (p.stock_min > 0 && p.stock <= p.stock_min ? ' stock-ambar' : ''))) + '">' + (p.es_kit ? 'Kit' : fmt(p.stock)) + '</span>';
+      b.addEventListener('mousedown', function (ev) { ev.preventDefault(); });
+      b.addEventListener('click', function () { elegirManual(p); });
+      li.appendChild(b); lista_sug.appendChild(li);
+    });
+    if (sugs.length) {
+      var pie = document.createElement('li');
+      pie.className = 'sug-pie';
+      pie.innerHTML = '<span><kbd>↑</kbd> <kbd>↓</kbd> elegir</span><span><kbd>Enter</kbd> seleccionar</span><span><kbd>Esc</kbd> cerrar</span>';
+      lista_sug.appendChild(pie);
+    }
+    lista_sug.hidden = false;
+    inp.setAttribute('aria-expanded', 'true');
+  }
+  function pedirSug(q) {
+    var n = ++pedidoSug;
+    return api('api_sugerir&q=' + encodeURIComponent(q)).then(function (j) {
+      if (n !== pedidoSug) return null;
+      sugs = j.productos; sugActiva = sugs.length ? 0 : -1;
+      return sugs;
+    });
+  }
+  inp.addEventListener('paste', function () { pegado = true; });
+  inp.addEventListener('input', function () {
+    if (!inp.value) { reiniciarTeclas(); cerrarSug(); return; }
+    clearTimeout(relojSug);
+    var q = inp.value.trim();
+    if (!q) { cerrarSug(); return; }
+    // Espera a que se deje de escribir; un lector termina antes y nunca ve sugerencias.
+    relojSug = setTimeout(function () {
+      if (esLector()) return;
+      pedirSug(q).then(function (r) { if (r && inp.value.trim() === q) pintarSug(q); }).catch(function () {});
+    }, 180);
   });
+  inp.addEventListener('keydown', function (ev) {
+    if (ev.key.length === 1) { if (!inp.value) reiniciarTeclas(); teclas.push(performance.now()); return; }
+    if (ev.key === 'ArrowDown' || ev.key === 'ArrowUp') {
+      if (lista_sug.hidden || !sugs.length) return;
+      ev.preventDefault();
+      sugActiva = (sugActiva + (ev.key === 'ArrowDown' ? 1 : -1) + sugs.length) % sugs.length;
+      lista_sug.querySelectorAll('.sug').forEach(function (b, i) { b.classList.toggle('activa', i === sugActiva); if (i === sugActiva) b.scrollIntoView({ block: 'nearest' }); });
+      return;
+    }
+    if (ev.key === 'Escape') { cerrarSug(); return; }
+    if (ev.key !== 'Enter') return;
+    ev.preventDefault();
+    clearTimeout(relojSug);
+    var v = inp.value.trim();
+    if (!v) return;
+    if (esLector()) {
+      inp.value = ''; reiniciarTeclas(); cerrarSug();
+      encolar(v);
+      return;
+    }
+    // Lo escribió una persona: elige de la lista y confirma antes de mover nada.
+    if (!lista_sug.hidden && sugActiva >= 0 && sugs[sugActiva]) { elegirManual(sugs[sugActiva]); return; }
+    pedirSug(v).then(function (r) {
+      if (!r) return;
+      var exactos = r.filter(function (p) { return p.exacto; });
+      if (exactos.length === 1) { elegirManual(exactos[0]); return; }
+      if (r.length) { pintarSug(v); return; }
+      cerrarSug();
+      buscar(v).then(function () { noEncontrado(v); });
+    }).catch(function (e) { error(e.message); });
+  });
+  inp.addEventListener('blur', function () { setTimeout(function () { if (document.activeElement !== inp) cerrarSug(); }, 150); });
+
+  function elegirManual(p) {
+    cerrarSug();
+    inp.value = ''; reiniciarTeclas();
+    if (modo === 'chequeo') {
+      verificar(p.sku, p.id).catch(function (e) { error(e.message); }).then(enfocar);
+      return;
+    }
+    if (modo === 'ajuste') {
+      trabajando = true;
+      pedirConteo(p).catch(function (e) { error(e.message); }).then(function () { trabajando = false; enfocar(); siguiente(); });
+      return;
+    }
+    confirmarMovimiento(p);
+  }
+
+  function confirmarMovimiento(p) {
+    var n = piezas();
+    pendienteAjuste = p;
+    var signo = modo === 'salida' ? -1 : 1;
+    var titulo = { entrada: '¿Registrar entrada?', salida: '¿Registrar salida?', devolucion: '¿Registrar devolución?' }[modo];
+    var cuerpo = '<div class="res-producto"><div><div class="res-nombre">' + esc(nombre(p)) + '</div><span class="mono sutil">' + esc(p.sku) + '</span></div>' +
+      (p.es_kit ? '<div class="res-stock"><span class="res-delta neg">Kit</span></div>'
+                : '<div class="res-stock"><span class="res-delta ' + (signo < 0 ? 'neg' : 'pos') + '">' + (signo < 0 ? '−' : '+') + fmt(n) + '</span><span>' + fmt(p.stock) + ' →</span><b>' + fmt(p.stock + signo * n) + '</b></div>') +
+      '</div>' + (p.es_kit ? '<p class="res-nota">Es un kit: se descuenta cada pieza.</p>' : '') +
+      (ref.value.trim() ? '<p class="res-nota">Referencia: <span class="mono">' + esc(ref.value.trim()) + '</span></p>' : '') +
+      '<div class="confirmar-mov"><button type="button" class="btn btn-primario btn-grande" id="conf-si">' + titulo.replace('¿', '').replace('?', '') + '</button>' +
+      '<button type="button" class="btn btn-grande" id="conf-no">Cancelar</button></div>' +
+      '<p class="res-nota">Lo escribiste a mano, por eso te pido confirmar. Con el lector se registra directo.</p>';
+    mostrar('res-espera', ICO[modo], titulo, cuerpo);
+    var si = $('conf-si'), no = $('conf-no');
+    setTimeout(function () { si.focus(); }, 30);
+    function fin() { pendienteAjuste = null; document.removeEventListener('keydown', teclasConf, true); }
+    function teclasConf(ev) {
+      if (ev.key === 'Escape') { ev.preventDefault(); no.click(); return; }
+      // Si llega un escaneo (o empiezas a escribir otra cosa), se cancela esta confirmación
+      // y lo tecleado va a la caja de código para no perder nada.
+      if (ev.key.length === 1 && ev.key !== ' ' && document.activeElement !== inp && !ev.ctrlKey && !ev.metaKey) {
+        ev.preventDefault();
+        fin(); res.hidden = true; siguiente();
+        inp.focus();
+        inp.value = ev.key; reiniciarTeclas(); teclas.push(performance.now());
+      }
+    }
+    document.addEventListener('keydown', teclasConf, true);
+    no.onclick = function () { fin(); res.hidden = true; enfocar(); siguiente(); };
+    si.onclick = function () {
+      si.disabled = true; no.disabled = true;
+      fin();
+      trabajando = true;
+      mover(p, n).catch(function (e) { error(e.message); }).then(function () { trabajando = false; enfocar(); siguiente(); });
+    };
+  }
   // Si se pierde el foco por un clic en zona vacía, regresa a la caja de código
   document.addEventListener('click', function (ev) {
     if (pendienteAjuste || eligiendo) return;
@@ -487,6 +646,11 @@
   }
   $('btn-camara').addEventListener('click', abrirCamara);
   $('cerrar-camara').addEventListener('click', cerrarCamara);
+
+  // Avisa si cierras la página con escaneos todavía en fila
+  window.addEventListener('beforeunload', function (ev) {
+    if (cola.length || trabajando || pendienteAjuste) { ev.preventDefault(); ev.returnValue = ''; }
+  });
 
   cambiarModo(modo, true);
   pintarRef();
